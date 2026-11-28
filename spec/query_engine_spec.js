@@ -2,6 +2,12 @@ var { createEngine, execute, lexiconTermCount, rejection } = require("./helpers/
 var fs = require("fs");
 
 describe("QueryEngine", function () {
+    // the title of book3 alone, or with its page count; book4 likewise
+    var book3Title = "<http://example/book3> <http://example.com/vocab#title> <http://test.com/example>";
+    var book3WithPages = book3Title + "; <http://example.com/vocab#pages> 95";
+    var book4WithPages =
+        "<http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96";
+
     // "local name=value^^type" (type only for typed literals, "-" for unbound) for the given variables, in result order
     var termRows = function (results, vars) {
         return results.map(function (result) {
@@ -173,10 +179,7 @@ describe("QueryEngine", function () {
             it("should join two triple patterns on their subject (SimpleJoin1)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 . <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 . }",
-                );
+                await execute(engine, "INSERT DATA { " + book3WithPages + " . " + book4WithPages + " . }");
 
                 var result = await execute(
                     engine,
@@ -274,19 +277,26 @@ describe("QueryEngine", function () {
         });
 
         describe("UNION", function () {
+            // book _:a uses Dublin Core 1.0 terms, _:b 1.1 terms, _:c has a title in each
+            var insertBooks = async function (engine) {
+                await execute(
+                    engine,
+                    "PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/>\
+                     INSERT DATA {\
+                         _:a  dc10:title     'SPARQL Query Language Tutorial' .\
+                         _:a  dc10:creator   'Alice' .\
+                         _:b  dc11:title     'SPARQL Protocol Tutorial' .\
+                         _:b  dc11:creator   'Bob' .\
+                         _:c  dc10:title     'SPARQL' .\
+                         _:c  dc11:title     'SPARQL (updated)' .\
+                     }",
+                );
+            };
+
             it("should return the solutions of both alternatives (UnionBasic1)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -310,17 +320,7 @@ describe("QueryEngine", function () {
             it("should bind a different variable in each alternative (UnionBasic2)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { \
-                                _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -353,17 +353,7 @@ describe("QueryEngine", function () {
             it("should match several triple patterns in each alternative (UnionBasic3)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { \
-                                _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(
                     engine,
@@ -391,16 +381,7 @@ describe("QueryEngine", function () {
             it("should return blank nodes as blank node terms (UnionBasic4)", async function () {
                 var engine = await createEngine();
 
-                await execute(
-                    engine,
-                    " PREFIX dc10:  <http://purl.org/dc/elements/1.0/> PREFIX dc11:  <http://purl.org/dc/elements/1.1/> INSERT DATA { _:a  dc10:title     'SPARQL Query Language Tutorial' .\
-                                _:a  dc10:creator   'Alice' .\
-                                _:b  dc11:title     'SPARQL Protocol Tutorial' .\
-                                _:b  dc11:creator   'Bob' .\
-                                _:c  dc10:title     'SPARQL' .\
-                                _:c  dc11:title     'SPARQL (updated)' .\
-                                }",
-                );
+                await insertBooks(engine);
 
                 var results = await execute(engine, "SELECT ?book WHERE { ?book ?p ?o }");
                 expect(results.length).toBe(6);
@@ -533,7 +514,24 @@ describe("QueryEngine", function () {
                                                      OPTIONAL { ?y foaf:nick ?nickY }\
                                                    }",
                 );
-                expect(results.length === 2).toBe(true);
+                expect(results.length).toBe(2);
+
+                // Alice knows Bob (no nick) and Clare (nick "CT"); the order of the two solutions is not fixed
+                var values = function (variable) {
+                    return results.map(function (result) {
+                        return result[variable] && result[variable].value;
+                    });
+                };
+                var tokens = function (variable) {
+                    return results.map(function (result) {
+                        return result[variable] && result[variable].token;
+                    });
+                };
+                expect(values("nickY").sort()).toEqual(["CT", null]);
+                expect(tokens("x")).toEqual(["blank", "blank"]);
+                expect(values("x")[1]).toBe(values("x")[0]);
+                expect(tokens("y")).toEqual(["blank", "blank"]);
+                expect(values("y")[1]).not.toBe(values("y")[0]);
             });
 
             it("should unbind the optional variables of a solution that fails the filter (OptionalFilterUnmatchedSolution)", async function () {
@@ -1440,112 +1438,57 @@ describe("QueryEngine", function () {
             expect(results[1].name.value).toBe("Alice");
         });
 
-        it("should order solutions ascending (OrderBy1)", async function () {
-            var engine = await createEngine();
+        // data: the triples inserted into the default graph; values: the ordered values of the variable
+        [
+            {
+                name: "should order solutions ascending (OrderBy1)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
+                variable: "name",
+                values: ["Alice", "Bob", "Marie"],
+            },
+            {
+                name: "should order solutions descending (OrderBy2)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:alice@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:asmith@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:alice.smith@example.com> .",
+                query: "SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
+                variable: "name",
+                values: ["Marie", "Bob", "Alice"],
+            },
+            {
+                name: "should order IRIs with ASC (OrderBy3)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:mbox <mailto:bob@example.com> .\
+                       _:y foaf:name 'Alice' . _:y foaf:mbox <mailto:alice@example.com> .\
+                       _:z foaf:name 'Marie' . _:z foaf:mbox <mailto:marie@example.com> .",
+                query: "SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
+                variable: "mbox",
+                values: ["mailto:alice@example.com", "mailto:bob@example.com", "mailto:marie@example.com"],
+            },
+            {
+                name: "should order by several keys (OrderBy4)",
+                data: "_:x foaf:name 'Bob' . _:x foaf:test1 'b' .\
+                       _:y foaf:name 'Alice' . _:y foaf:test1 'a' .\
+                       _:z foaf:name 'Marie' . _:z foaf:test1 'a' .",
+                query: "SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
+                variable: "name",
+                values: ["Alice", "Marie", "Bob"],
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
+                var prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
 
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-            );
+                await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY ?name",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Alice");
-            expect(results[1].name.value).toBe("Bob");
-            expect(results[2].name.value).toBe("Marie");
-        });
-
-        it("should order solutions descending (OrderBy2)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:asmith@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:alice.smith@example.com> .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:name ?name } ORDER BY DESC(?name)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Marie");
-            expect(results[1].name.value).toBe("Bob");
-            expect(results[2].name.value).toBe("Alice");
-        });
-
-        it("should order IRIs with ASC (OrderBy3)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:mbox   <mailto:bob@example.com> .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:mbox   <mailto:alice@example.com> .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:mbox   <mailto:marie@example.com> .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?mbox WHERE { ?x foaf:mbox ?mbox } ORDER BY ASC(?mbox)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].mbox.value).toBe("mailto:alice@example.com");
-            expect(results[1].mbox.value).toBe("mailto:bob@example.com");
-            expect(results[2].mbox.value).toBe("mailto:marie@example.com");
-        });
-
-        it("should order by several keys (OrderBy4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                "PREFIX  foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {\
-                                 _:x    foaf:name   'Bob' .\
-                                 _:x    foaf:test1   'b' .\
-                                 _:y    foaf:name   'Alice' .\
-                                 _:y    foaf:test1   'a' .\
-                                 _:z    foaf:name   'Marie' .\
-                                 _:z    foaf:test1   'a' .\
-                               }",
-            );
-
-            var results = await execute(
-                engine,
-                "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
-                                                   SELECT ?name WHERE { ?x foaf:test1 ?test . ?x foaf:name ?name } ORDER BY ASC(?test) ASC(?name)",
-            );
-            expect(results.length).toBe(3);
-            expect(results[0].name.value).toBe("Alice");
-            expect(results[1].name.value).toBe("Marie");
-            expect(results[2].name.value).toBe("Bob");
+                var results = await execute(engine, prefix + testCase.query);
+                var values = results.map(function (result) {
+                    return result[testCase.variable].value;
+                });
+                expect(values).toEqual(testCase.values);
+            });
         });
 
         it("should order by a projected expression (OrderByProjectedExpression)", async function () {
@@ -1618,184 +1561,77 @@ describe("QueryEngine", function () {
             expect(results[1].t.value).toBe("http://example/s2");
         });
 
-        it("should compute MAX per group (GroupMax1)", async function () {
-            var engine = await createEngine();
+        // data: the triples inserted into the default graph; values: the aggregate of each group (:s1, :s2)
+        [
+            {
+                name: "should compute MAX per group (GroupMax1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
+                query: "SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "maxv",
+                values: ["9", "2"],
+            },
+            {
+                name: "should compute MIN per group (GroupMin1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s2 :p 2 . :s2 :p 0",
+                query: "SELECT (MIN(?v) AS ?minv) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "minv",
+                values: ["1", "0"],
+            },
+            {
+                name: "should compute COUNT per group (GroupCount1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
+                query: "SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "count",
+                values: ["3", "2"],
+            },
+            {
+                name: "should compute COUNT(DISTINCT) per group (GroupCountDistinct1)",
+                data: ":s1 :p 1 . :s1 :q 9 . :s1 :v 9 . :s2 :p 2 . :s2 :p 0",
+                query: "SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "count",
+                values: ["2", "2"],
+            },
+            {
+                name: "should compute AVG(DISTINCT) per group (GroupAvg1)",
+                data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
+                query: "SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "avg",
+                values: ["2", "6"],
+            },
+            {
+                name: "should compute AVG per group (GroupAvg2)",
+                data: ":s1 :p 2 . :s1 :q 3 . :s2 :p 1 . :s2 :p 11",
+                query: "SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "avg",
+                values: ["2.5", "6"],
+            },
+            {
+                name: "should compute SUM(DISTINCT) per group (GroupSum1)",
+                data: ":s1 :p 1 . :s1 :q 3 . :s1 :v 3 . :s2 :p 1 . :s2 :p 11",
+                query: "SELECT (SUM( distinct ?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "sum",
+                values: ["4", "12"],
+            },
+            {
+                name: "should compute SUM per group (GroupSum2)",
+                data: ":s1 :p 2 . :s1 :q 3.5 . :s2 :p 1 . :s2 :p 11",
+                query: "SELECT (SUM(?v) AS ?sum) {  ?s ?p ?v . } GROUP BY ?s ORDER BY ?s",
+                variable: "sum",
+                values: ["5.5", "12"],
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
+                var prefix = "PREFIX : <http://example/> ";
 
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
+                await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (MAX(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].maxv.value).toBe("9");
-            expect(results[1].maxv.value).toBe("2");
-        });
-
-        it("should compute MIN per group (GroupMin1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (MIN(?v) AS ?maxv) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].maxv.value).toBe("1");
-            expect(results[1].maxv.value).toBe("0");
-        });
-
-        it("should compute COUNT per group (GroupCount1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s1 :v 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (COUNT(?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].count.value).toBe("3");
-            expect(results[1].count.value).toBe("2");
-        });
-
-        it("should compute COUNT(DISTINCT) per group (GroupCountDistinct1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 9 .\
-                            :s1 :v 9 .\
-                            :s2 :p 2 .\
-                            :s2 :p 0 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (COUNT( distinct ?v) AS ?count) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].count.value).toBe("2");
-            expect(results[1].count.value).toBe("2");
-        });
-
-        it("should compute AVG(DISTINCT) per group (GroupAvg1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 3 .\
-                            :s1 :v 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (AVG( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("2");
-            expect(results[1].avg.value).toBe("6");
-        });
-
-        it("should compute AVG per group (GroupAvg2)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 2 .\
-                            :s1 :q 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (AVG(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("2.5");
-            expect(results[1].avg.value).toBe("6");
-        });
-
-        it("should compute SUM(DISTINCT) per group (GroupSum1)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 1 .\
-                            :s1 :q 3 .\
-                            :s1 :v 3 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (SUM( distinct ?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("4");
-            expect(results[1].avg.value).toBe("12");
-        });
-
-        it("should compute SUM per group (GroupSum2)", async function () {
-            var engine = await createEngine();
-
-            var query =
-                "PREFIX : <http://example/>\
-                            INSERT DATA {\
-                            :s1 :p 2 .\
-                            :s1 :q 3.5 .\
-                            :s2 :p 1 .\
-                            :s2 :p 11 }";
-
-            await execute(engine, query);
-
-            var results = await execute(
-                engine,
-                "PREFIX : <http://example/> SELECT (SUM(?v) AS ?avg) {  ?s ?p ?v . } GROUP BY ?s",
-            );
-            expect(results.length).toBe(2);
-            expect(results[0].avg.value).toBe("5.5");
-            expect(results[1].avg.value).toBe("12");
+                var results = await execute(engine, prefix + testCase.query);
+                var values = results.map(function (result) {
+                    return result[testCase.variable].value;
+                });
+                expect(values).toEqual(testCase.values);
+            });
         });
 
         it("should group by a function call (GroupByFunctionCall)", async function () {
@@ -2326,10 +2162,7 @@ describe("QueryEngine", function () {
         it("should insert a triple with INSERT DATA (InsertDataTrivialRecovery)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "INSERT DATA { " + book3Title + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(1);
@@ -2341,10 +2174,7 @@ describe("QueryEngine", function () {
         it("should insert triples with a shared subject (InsertDataTrivialRecovery2)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 }",
-            );
+            await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(2);
@@ -2373,15 +2203,9 @@ describe("QueryEngine", function () {
         it("should insert data in two requests (InsertDataTrivialRecovery3)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 95 }",
-            );
+            await execute(engine, "INSERT DATA { " + book3WithPages + " }");
 
-            await execute(
-                engine,
-                "INSERT DATA { <http://example/book4> <http://example.com/vocab#title> <http://test.com/example>; <http://example.com/vocab#pages> 96 }",
-            );
+            await execute(engine, "INSERT DATA { " + book4WithPages + " }");
 
             var result = await execute(engine, "SELECT * { <http://example/book3> ?p ?o }");
             expect(result.length).toBe(2);
@@ -2408,10 +2232,7 @@ describe("QueryEngine", function () {
         it("should delete an inserted triple with DELETE DATA (InsertionDeletionTrivial1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "INSERT DATA { " + book3Title + " }");
 
             var result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(1);
@@ -2419,10 +2240,7 @@ describe("QueryEngine", function () {
             expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
             expect(result[0]["o"].value).toBe("http://test.com/example");
 
-            await execute(
-                engine,
-                "DELETE DATA { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }",
-            );
+            await execute(engine, "DELETE DATA { " + book3Title + " }");
 
             result = await execute(engine, "SELECT * { ?s ?p ?o }");
             expect(result.length).toBe(0);
@@ -2434,15 +2252,9 @@ describe("QueryEngine", function () {
         it("should delete a triple from one named graph only (InsertionDeletion2)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                "INSERT DATA {  GRAPH <a> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> } }",
-            );
+            await execute(engine, "INSERT DATA { GRAPH <a> { " + book3Title + " } }");
 
-            await execute(
-                engine,
-                "INSERT DATA {  GRAPH <b> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> } }",
-            );
+            await execute(engine, "INSERT DATA { GRAPH <b> { " + book3Title + " } }");
 
             var result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
             expect(result.length).toBe(1);
@@ -2456,10 +2268,7 @@ describe("QueryEngine", function () {
             expect(result[0]["p"].value).toBe("http://example.com/vocab#title");
             expect(result[0]["o"].value).toBe("http://test.com/example");
 
-            await execute(
-                engine,
-                "DELETE DATA { GRAPH <a> { <http://example/book3> <http://example.com/vocab#title> <http://test.com/example> }  }",
-            );
+            await execute(engine, "DELETE DATA { GRAPH <a> { " + book3Title + " } }");
 
             result = await execute(engine, "SELECT * FROM NAMED <a> { GRAPH <a> { ?s ?p ?o } }");
             expect(result.length).toBe(0);
@@ -2474,23 +2283,29 @@ describe("QueryEngine", function () {
             expect(count).toBe(8);
         });
 
+        // given and family name of the presidents the update specs insert
+        var presidents = {
+            22: { givenName: "Grover", familyName: "Cleveland" },
+            25: { givenName: "Bill", familyName: "McKinley" },
+            27: { givenName: "Bill", familyName: "Taft" },
+            42: { givenName: "Bill", familyName: "Clinton" },
+        };
+
+        // inserts the two name triples of a president into the given graph, or into the default graph
+        var insertPresident = async function (engine, number, graph) {
+            var president = "<http://example/president" + number + ">";
+            var name = presidents[number];
+            var triples = `${president} foaf:givenName "${name.givenName}" . ${president} foaf:familyName "${name.familyName}" .`;
+            var data = graph ? "GRAPH <" + graph + "> { " + triples + " }" : triples;
+            await execute(engine, "PREFIX foaf: <http://xmlns.com/foaf/0.1/> INSERT DATA { " + data + " }");
+        };
+
         it("should modify a named graph with WITH, DELETE and INSERT (Modify1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2527,18 +2342,9 @@ describe("QueryEngine", function () {
         it("should modify the default graph with DELETE and INSERT (ModifyDefaultGraph)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                               }',
-            );
+            await insertPresident(engine, 25);
+            await insertPresident(engine, 27);
+            await insertPresident(engine, 42);
 
             await execute(
                 engine,
@@ -2573,20 +2379,9 @@ describe("QueryEngine", function () {
         it("should insert into another graph with WITH and USING (ModifyOnlyInsert)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2617,20 +2412,9 @@ describe("QueryEngine", function () {
         it("should delete with WITH and USING (ModifyOnlyDelete)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/addresses> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   } \
-                               }',
-            );
+            await insertPresident(engine, 25, "http://example/addresses");
+            await insertPresident(engine, 27, "http://example/addresses");
+            await insertPresident(engine, 42, "http://example/addresses");
 
             await execute(
                 engine,
@@ -2651,179 +2435,73 @@ describe("QueryEngine", function () {
             expect(results.length).toBe(3);
         });
 
-        it("should clear one named graph with CLEAR GRAPH (ClearGraph1)", async function () {
-            var engine = await createEngine();
+        [
+            {
+                name: "should clear one named graph with CLEAR GRAPH (ClearGraph1)",
+                update: "CLEAR GRAPH <http://example/president27>",
+                triplesLeft: { default: 2, president25: 2, president27: 0 },
+            },
+            {
+                name: "should clear the default graph with CLEAR DEFAULT (ClearGraph2)",
+                update: "CLEAR DEFAULT",
+                triplesLeft: { default: 0, president25: 2, president27: 2 },
+            },
+            {
+                name: "should clear all named graphs with CLEAR NAMED (ClearGraph3)",
+                update: "CLEAR NAMED",
+                triplesLeft: { default: 2, president25: 0, president27: 0 },
+            },
+            {
+                name: "should clear all graphs with CLEAR ALL (ClearGraph4)",
+                update: "CLEAR ALL",
+                triplesLeft: { default: 0, president25: 0, president27: 0 },
+                registeredGraphs: 0,
+            },
+            {
+                name: "should drop one named graph with DROP GRAPH (Drop1)",
+                update: "DROP GRAPH <http://example/president27>",
+                triplesLeft: { default: 2, president25: 2, president27: 0 },
+            },
+            {
+                name: "should drop the default graph with DROP DEFAULT (Drop2)",
+                update: "DROP DEFAULT",
+                triplesLeft: { default: 0, president25: 2, president27: 2 },
+            },
+            {
+                name: "should drop all named graphs with DROP NAMED (Drop3)",
+                update: "DROP NAMED",
+                triplesLeft: { default: 2, president25: 0, president27: 0 },
+            },
+            {
+                name: "should drop all graphs with DROP ALL (Drop4)",
+                update: "DROP ALL",
+                triplesLeft: { default: 0, president25: 0, president27: 0 },
+                registeredGraphs: 0,
+            },
+        ].forEach(function (testCase) {
+            it(testCase.name, async function () {
+                var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
+                await insertPresident(engine, 22);
+                await insertPresident(engine, 25, "http://example/president25");
+                await insertPresident(engine, 27, "http://example/president27");
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
+                await execute(engine, testCase.update);
 
-            await execute(engine, "CLEAR GRAPH <http://example/president27>");
+                var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
+                expect(results.length).toBe(testCase.triplesLeft.default);
 
-            var results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
+                results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
+                expect(results.length).toBe(testCase.triplesLeft.president25);
 
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
+                results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
+                expect(results.length).toBe(testCase.triplesLeft.president27);
 
-        it("should clear the default graph with CLEAR DEFAULT (ClearGraph2)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR DEFAULT");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should clear all named graphs with CLEAR NAMED (ClearGraph3)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR NAMED");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-        });
-
-        it("should clear all graphs with CLEAR ALL (ClearGraph4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "CLEAR ALL");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            var graphs = await registeredGraphs(engine.lexicon);
-            expect(graphs.length).toBe(0);
+                if (testCase.registeredGraphs !== undefined) {
+                    var graphs = await registeredGraphs(engine.lexicon);
+                    expect(graphs.length).toBe(testCase.registeredGraphs);
+                }
+            });
         });
 
         it("should accept CREATE GRAPH (Create)", async function () {
@@ -2833,197 +2511,12 @@ describe("QueryEngine", function () {
             expect(result).toBe(true);
         });
 
-        it("should drop one named graph with DROP GRAPH (Drop1)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP GRAPH <http://example/president27>");
-
-            var results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should drop the default graph with DROP DEFAULT (Drop2)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP DEFAULT");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(2);
-        });
-
-        it("should drop all named graphs with DROP NAMED (Drop3)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP NAMED");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(2);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-        });
-
-        it("should drop all graphs with DROP ALL (Drop4)", async function () {
-            var engine = await createEngine();
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                                 INSERT DATA { \
-                                      <http://example/president22> foaf:givenName "Grover" .\
-                                      <http://example/president22> foaf:familyName "Cleveland" .\
-                                 }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president25> \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                   } \
-                               }',
-            );
-
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA {  GRAPH <http://example/president27> \
-                                   { \
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                   } \
-                               }',
-            );
-
-            await execute(engine, "DROP ALL");
-
-            var results = await execute(engine, "SELECT *  { ?s ?p ?o } ");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president27> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            results = await execute(engine, "SELECT * { GRAPH <http://example/president25> { ?s ?p ?o } }");
-            expect(results.length).toBe(0);
-
-            var graphs = await registeredGraphs(engine.lexicon);
-            expect(graphs.length).toBe(0);
-        });
-
         it("should delete the matching triples with DELETE WHERE (DeleteWhere1)", async function () {
             var engine = await createEngine();
 
-            await execute(
-                engine,
-                'PREFIX foaf:  <http://xmlns.com/foaf/0.1/>\
-                               INSERT DATA \
-                                   { \
-                                        <http://example/president25> foaf:givenName "Bill" .\
-                                        <http://example/president25> foaf:familyName "McKinley" .\
-                                        <http://example/president27> foaf:givenName "Bill" .\
-                                        <http://example/president27> foaf:familyName "Taft" .\
-                                        <http://example/president42> foaf:givenName "Bill" .\
-                                        <http://example/president42> foaf:familyName "Clinton" .\
-                                   }',
-            );
+            await insertPresident(engine, 25);
+            await insertPresident(engine, 27);
+            await insertPresident(engine, 42);
 
             await execute(
                 engine,
