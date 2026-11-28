@@ -1,17 +1,16 @@
-var QuadIndex = require("../src/quad_index").QuadIndex;
-var NodeKey = require("../src/quad_index").NodeKey;
-var Pattern = require("../src/quad_index").Pattern;
-var async = require("async");
+const QuadIndex = require("../src/quad_index").QuadIndex;
+const NodeKey = require("../src/quad_index").NodeKey;
+const Pattern = require("../src/quad_index").Pattern;
 
 describe("NodeKey", function () {
     it("should compare NodeKey objects", function () {
-        var order = ["subject", "predicate", "object"];
+        const order = ["subject", "predicate", "object"];
 
-        var comps1 = { subject: 1, predicate: 2, object: 3, graph: 4 };
-        var comps2 = { subject: 1, predicate: 2, object: 5, graph: 4 };
+        const comps1 = { subject: 1, predicate: 2, object: 3, graph: 4 };
+        const comps2 = { subject: 1, predicate: 2, object: 5, graph: 4 };
 
-        var quad1 = new NodeKey(comps1, order);
-        var quad2 = new NodeKey(comps2, order);
+        const quad1 = new NodeKey(comps1, order);
+        const quad2 = new NodeKey(comps2, order);
 
         expect(quad1.comparator(quad2)).toBe(-1);
 
@@ -34,9 +33,9 @@ describe("NodeKey", function () {
 
 describe("Pattern", function () {
     it("should build patterns", function () {
-        var comps1 = { subject: 1, predicate: "p", object: 3, graph: 4 };
+        const comps1 = { subject: 1, predicate: "p", object: 3, graph: 4 };
 
-        var pattern = new Pattern(comps1);
+        const pattern = new Pattern(comps1);
 
         expect(pattern.subject).toBe(1);
         expect(pattern.predicate).toBe("p");
@@ -48,79 +47,49 @@ describe("Pattern", function () {
         expect(pattern.keyComponents.object).toBe(3);
         expect(pattern.keyComponents.graph).toBe(4);
 
-        expect(pattern.order[0]).toBe("subject");
-        expect(pattern.order[1]).toBe("object");
-        expect(pattern.order[2]).toBe("graph");
-        expect(pattern.order[3]).toBe("predicate");
-        expect(pattern.order.length).toBe(4);
+        expect(pattern.order).toEqual(["subject", "object", "graph", "predicate"]);
     });
 
     it("should build patterns with the right indexKey", function () {
-        var comps1 = { subject: 1, predicate: "p", object: 3, graph: 4 };
-        var pattern = new Pattern(comps1);
+        let pattern = new Pattern({ subject: 1, predicate: "p", object: 3, graph: 4 });
+        expect(pattern.indexKey).toEqual(["subject", "object", "graph"]);
 
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("object");
-        expect(pattern.indexKey[2]).toBe("graph");
-        expect(pattern.indexKey.length).toBe(3);
+        pattern = new Pattern({ subject: 1, predicate: "p", object: 3, graph: "g" });
+        expect(pattern.indexKey).toEqual(["subject", "object"]);
 
-        comps1 = { subject: 1, predicate: "p", object: 3, graph: "g" };
-        pattern = new Pattern(comps1);
-
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("object");
-        expect(pattern.indexKey.length).toBe(2);
-
-        comps1 = { subject: 1, predicate: 4, object: 3, graph: 5 };
-        pattern = new Pattern(comps1);
-
-        expect(pattern.indexKey[0]).toBe("subject");
-        expect(pattern.indexKey[1]).toBe("predicate");
-        expect(pattern.indexKey[2]).toBe("object");
-        expect(pattern.indexKey[3]).toBe("graph");
-
-        expect(pattern.indexKey.length).toBe(4);
+        pattern = new Pattern({ subject: 1, predicate: 4, object: 3, graph: 5 });
+        expect(pattern.indexKey).toEqual(["subject", "predicate", "object", "graph"]);
     });
 });
 
 describe("QuadIndex", function () {
-    var quadBuilder = function (s, p, o) {
+    const quadBuilder = function (s, p, o) {
         return new NodeKey({ subject: s, predicate: p, object: o });
     };
 
-    var patternBuiler = function (s, p, o) {
+    const patternBuilder = function (s, p, o) {
         return new Pattern({ subject: s, predicate: p, object: o });
     };
 
-    it("should run range queries over the QuadIndex", function (done) {
-        new QuadIndex({ order: 2, componentOrder: ["subject", "predicate", "object"] }, function (index) {
-            async.timesSeries(
-                10,
-                function (i, k) {
-                    index.insert(quadBuilder(i, 0, 0), function () {
-                        k();
-                    });
-                },
-                function () {
-                    async.timesSeries(
-                        5,
-                        function (i, k) {
-                            index.insert(quadBuilder(5, 5 + i, 0), function () {
-                                k();
-                            });
-                        },
-                        function () {
-                            index.range(patternBuiler(5, null, null), function (results) {
-                                for (var i = 0; i < results.length; i++) {
-                                    expect(results[i].subject).toBe(5);
-                                }
-                                expect(results.length).toBe(6);
-                                done();
-                            });
-                        },
-                    );
-                },
-            );
+    const insert = function (index, quad) {
+        return new Promise(function (resolve) {
+            index.insert(quad, resolve);
         });
+    };
+
+    it("should run range queries over the QuadIndex", async function () {
+        const index = await new Promise(function (resolve) {
+            new QuadIndex({ order: 2, componentOrder: ["subject", "predicate", "object"] }, resolve);
+        });
+        for (let i = 0; i < 10; i++) await insert(index, quadBuilder(i, 0, 0));
+        for (let i = 0; i < 5; i++) await insert(index, quadBuilder(5, 5 + i, 0));
+        const results = await new Promise(function (resolve) {
+            index.range(patternBuilder(5, null, null), resolve);
+        });
+        expect(
+            results.map(function (quad) {
+                return quad.subject;
+            }),
+        ).toEqual([5, 5, 5, 5, 5, 5]);
     });
 });
