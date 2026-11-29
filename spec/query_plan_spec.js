@@ -1,18 +1,18 @@
-var QueryPlan = require("../src/query_plan").QueryPlan;
+const QueryPlan = require("../src/query_plan").QueryPlan;
 
-var makeVar = function (n) {
+const makeVar = function (n) {
     return { token: "var", value: n };
 };
 
-var pred = { token: "uri", prefix: null, suffix: null, value: "http://test.com/named" };
+const pred = { token: "uri", prefix: null, suffix: null, value: "http://test.com/named" };
 
 // Reference implementations: nested loops over areCompatibleBindings. The hash join must return the
 // same rows in the same order. An unmatched left solution gets every variable of the right side as
 // null (the nested loop before the hash join used only the last right solution's variables).
-var nestedLoopJoin = function (bindingsA, bindingsB) {
-    var result = [];
-    for (var i = 0; i < bindingsA.length; i++) {
-        for (var j = 0; j < bindingsB.length; j++) {
+const nestedLoopJoin = function (bindingsA, bindingsB) {
+    const result = [];
+    for (let i = 0; i < bindingsA.length; i++) {
+        for (let j = 0; j < bindingsB.length; j++) {
             if (QueryPlan.areCompatibleBindings(bindingsA[i], bindingsB[j])) {
                 result.push(QueryPlan.mergeBindings(bindingsA[i], bindingsB[j]));
             }
@@ -21,20 +21,20 @@ var nestedLoopJoin = function (bindingsA, bindingsB) {
     return result;
 };
 
-var nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
-    var result = [];
-    for (var i = 0; i < bindingsA.length; i++) {
-        var bindingA = bindingsA[i];
-        var matched = false;
-        for (var j = 0; j < bindingsB.length; j++) {
-            var bindingB = bindingsB[j];
+const nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
+    const result = [];
+    for (let i = 0; i < bindingsA.length; i++) {
+        const bindingA = bindingsA[i];
+        let matched = false;
+        for (let j = 0; j < bindingsB.length; j++) {
+            const bindingB = bindingsB[j];
             if (QueryPlan.areCompatibleBindings(bindingA, bindingB)) {
                 matched = true;
                 result.push(QueryPlan.mergeBindings(bindingA, bindingB));
             }
         }
         if (matched === false) {
-            for (j = 0; j < bindingsB.length; j++) {
+            for (let j = 0; j < bindingsB.length; j++) {
                 QueryPlan.augmentMissingBindings(bindingA, bindingsB[j]);
             }
             result.push(bindingA);
@@ -44,26 +44,26 @@ var nestedLoopLeftOuterJoin = function (bindingsA, bindingsB) {
 };
 
 // Deterministic PRNG (mulberry32), so a failing case can be reproduced.
-var makeRandom = function (seed) {
+const makeRandom = function (seed) {
     return function () {
         seed = (seed + 0x6d2b79f5) | 0;
-        var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+        let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
         t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
         return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
 };
 
 // Two shared objects stand in for BIND results: the same RDF term.
-var objA = { token: "literal", value: "a" };
-var objB = { token: "literal", value: "a" };
-var oddValues = [null, objA, objB, false, "1"];
+const objA = { token: "literal", value: "a" };
+const objB = { token: "literal", value: "a" };
+const oddValues = [null, objA, objB, false, "1"];
 
-var randomRows = function (random, vars, count) {
-    var rows = [];
-    for (var i = 0; i < count; i++) {
-        var row = {};
-        for (var j = 0; j < vars.length; j++) {
-            var r = random();
+const randomRows = function (random, vars, count) {
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+        const row = {};
+        for (let j = 0; j < vars.length; j++) {
+            const r = random();
             if (r < 0.1) {
                 continue; // variable absent
             } else if (r < 0.25) {
@@ -78,11 +78,11 @@ var randomRows = function (random, vars, count) {
 };
 
 // augmentMissingBindings mutates the left rows, so each implementation gets its own copies.
-var copyRows = function (rows) {
-    var copies = [];
-    for (var i = 0; i < rows.length; i++) {
-        var copy = {};
-        for (var p in rows[i]) {
+const copyRows = function (rows) {
+    const copies = [];
+    for (let i = 0; i < rows.length; i++) {
+        const copy = {};
+        for (const p in rows[i]) {
             copy[p] = rows[i][p];
         }
         copies.push(copy);
@@ -93,13 +93,13 @@ var copyRows = function (rows) {
 describe("QueryPlan", function () {
     describe("executeAndBGPsGroups", function () {
         it("should group BGPs sharing variables", function () {
-            var dataIn = [
+            let dataIn = [
                 { subject: makeVar("s"), predicate: pred, object: makeVar("o") },
 
                 { subject: makeVar("s"), predicate: pred, object: makeVar("o2") },
             ];
 
-            var solution = QueryPlan.executeAndBGPsGroups(dataIn);
+            let solution = QueryPlan.executeAndBGPsGroups(dataIn);
 
             expect(solution.length).toBe(1);
             expect(solution[0].length).toBe(2);
@@ -154,13 +154,13 @@ describe("QueryPlan", function () {
 
     describe("joins", function () {
         it("should return the same rows in the same order as the nested loop", function () {
-            var random = makeRandom(4711);
-            var varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
-            for (var n = 0; n < 3000; n++) {
-                var varsA = varSets[Math.floor(random() * varSets.length)];
-                var varsB = varSets[Math.floor(random() * varSets.length)];
-                var rowsA = randomRows(random, varsA, Math.floor(random() * 8));
-                var rowsB = randomRows(random, varsB, Math.floor(random() * 8));
+            const random = makeRandom(4711);
+            const varSets = [["s", "x"], ["x", "y"], ["x", "y", "z"], ["s"], []];
+            for (let n = 0; n < 3000; n++) {
+                const varsA = varSets[Math.floor(random() * varSets.length)];
+                const varsB = varSets[Math.floor(random() * varSets.length)];
+                const rowsA = randomRows(random, varsA, Math.floor(random() * 8));
+                const rowsB = randomRows(random, varsB, Math.floor(random() * 8));
 
                 expect(QueryPlan.joinBindings(copyRows(rowsA), copyRows(rowsB))).toEqual(
                     nestedLoopJoin(copyRows(rowsA), copyRows(rowsB)),
@@ -193,7 +193,7 @@ describe("QueryPlan", function () {
         });
 
         it("should add every variable of the right side to an unmatched left solution", function () {
-            var result = QueryPlan.leftOuterJoinBindings(
+            const result = QueryPlan.leftOuterJoinBindings(
                 [{ s: 1 }],
                 [
                     { s: 2, x: 5 },
@@ -204,17 +204,17 @@ describe("QueryPlan", function () {
         });
 
         it("should compare bound rows only with the rows sharing their key", function () {
-            var left = [];
-            var right = [];
-            for (var i = 0; i < 2000; i++) {
+            const left = [];
+            const right = [];
+            for (let i = 0; i < 2000; i++) {
                 left.push({ s: i, o: 100000 + i });
             }
-            for (i = 0; i < 1000; i++) {
+            for (let i = 0; i < 1000; i++) {
                 right.push({ s: i * 2, x: 200000 + i });
             }
             spyOn(QueryPlan, "areCompatibleBindings").and.callThrough();
 
-            var result = QueryPlan.leftOuterJoinBindings(left, right);
+            const result = QueryPlan.leftOuterJoinBindings(left, right);
 
             expect(result.length).toBe(2000);
             expect(result[0]).toEqual({ s: 0, o: 100000, x: 200000 });

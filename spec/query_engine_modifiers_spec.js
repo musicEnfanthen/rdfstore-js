@@ -1,8 +1,8 @@
-var { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
+const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine");
 
 describe("QueryEngine solution modifiers", function () {
     it("should remove duplicate solutions with DISTINCT (OptionalDistinct1)", async function () {
-        var engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(
             engine,
@@ -17,7 +17,7 @@ describe("QueryEngine solution modifiers", function () {
                                }",
         );
 
-        var results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                                                    SELECT DISTINCT ?name WHERE { ?x foaf:name ?name }",
@@ -27,7 +27,7 @@ describe("QueryEngine solution modifiers", function () {
     });
 
     it("should return at most LIMIT solutions (Limit1)", async function () {
-        var engine = await createEngine();
+        const engine = await createEngine();
 
         await execute(
             engine,
@@ -42,7 +42,7 @@ describe("QueryEngine solution modifiers", function () {
                                }",
         );
 
-        var results = await execute(
+        const results = await execute(
             engine,
             "PREFIX foaf:    <http://xmlns.com/foaf/0.1/>\
                                     SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2",
@@ -92,13 +92,13 @@ describe("QueryEngine solution modifiers", function () {
         },
     ].forEach(function (testCase) {
         it(testCase.name, async function () {
-            var engine = await createEngine();
-            var prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
+            const engine = await createEngine();
+            const prefix = "PREFIX foaf: <http://xmlns.com/foaf/0.1/> ";
 
             await execute(engine, prefix + "INSERT DATA { " + testCase.data + " }");
 
-            var results = await execute(engine, prefix + testCase.query);
-            var values = results.map(function (result) {
+            const results = await execute(engine, prefix + testCase.query);
+            const values = results.map(function (result) {
                 return result[testCase.variable].value;
             });
             expect(values).toEqual(testCase.values);
@@ -106,13 +106,13 @@ describe("QueryEngine solution modifiers", function () {
     });
 
     it("should order by a projected expression (OrderByProjectedExpression)", async function () {
-        var engine = await createEngine();
+        const engine = await createEngine();
 
-        var query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 . :d :p :u }";
+        const query = "PREFIX : <http://example/> INSERT DATA { :b :p 2 . :c :p 3 . :d :p :u }";
 
         await execute(engine, query);
 
-        var results = await execute(
+        let results = await execute(
             engine,
             "PREFIX : <http://example/> SELECT ?s (?v * 2 AS ?d) { ?s :p ?v } ORDER BY DESC(?d) LIMIT 2",
         );

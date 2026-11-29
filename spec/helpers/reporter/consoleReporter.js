@@ -1,6 +1,6 @@
-var reporters = require("jasmine-reporters");
+const reporters = require("jasmine-reporters");
 
-var terminalReporter = new reporters.TerminalReporter({
+const terminalReporter = new reporters.TerminalReporter({
     color: true,
     showStack: true,
     verbosity: 3,
