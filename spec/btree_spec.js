@@ -1,259 +1,134 @@
-var btree = require('../src/btree');
-var async = require('async');
+const btree = require("../src/btree");
+const { walkTree } = require("./helpers/lexicon_helper");
 
-var shuffle = function(o){ //v1.0
-    for(var j, x, i = o.length; i; j = parseInt(Math.random() * i), x = o[--i], o[i] = o[j], o[j] = x);
-    return o;
+const shuffle = function (values) {
+    for (let i = values.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const x = values[i];
+        values[i] = values[j];
+        values[j] = x;
+    }
+    return values;
 };
 
+const newTree = function (order) {
+    return new Promise(function (resolve) {
+        new btree.Tree(order, resolve);
+    });
+};
 
-describe('BTree', function(){
+const insert = function (tree, key, data) {
+    return new Promise(function (resolve) {
+        tree.insert(key, data, resolve);
+    });
+};
 
+const search = function (tree, key) {
+    return new Promise(function (resolve) {
+        tree.search(key, resolve);
+    });
+};
 
-    it("Should be possible to find data that has been inserted in the tree as well as walk through it.", function(done){
-        async.seq(function(_,c){
-            new btree.Tree(2,function(tree){
-                c(null,tree);
-            });
-        },function(tree,c){
-            async.eachSeries([11, 2, 14, 15, 1, 7, 5, 8, 4, 6, 3],
-                function(i,cc){
-                    tree.insert(i,i,function(){ cc(); });
-                },function(e){
-                    c(null, tree);
-                });
+const remove = function (tree, key) {
+    return new Promise(function (resolve) {
+        tree.delete(key, resolve);
+    });
+};
 
-        },function(tree,c){
+const keysOf = function (nodes) {
+    return nodes.map(function (node) {
+        return node.key;
+    });
+};
 
-            tree.search(6,function(result){
-                expect(result).toBe(6);
-                c(null,tree);
-            });
+const dataOf = function (nodes) {
+    return nodes.map(function (node) {
+        return node.data;
+    });
+};
 
-        }, function(tree,c){
+describe("BTree", function () {
+    it("should find inserted data and walk through it", async function () {
+        const tree = await newTree(2);
+        for (const i of [11, 2, 14, 15, 1, 7, 5, 8, 4, 6, 3]) await insert(tree, i, i);
+        const result = await search(tree, 6);
+        expect(result).toBe(6);
 
-            var found = [];
-            var mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15];
-            tree.walk(function(n){
-                found.push(n);
-            }, function(){
-                for(var i=0; i<found.length; i++) {
-                    expect(""+found[i].key).toBe(""+mustFind[i]);
-                    expect(found[i].data).toBe(mustFind[i]);
-                }
-                expect(found.length).toBe(mustFind.length);
-                c();
-            })
-
-        })(null, function(c){
-
-            done();
-
-        });
-
+        const mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 11, 14, 15];
+        const found = await walkTree(tree);
+        expect(keysOf(found)).toEqual(mustFind);
+        expect(dataOf(found)).toEqual(mustFind);
     });
 
+    it("should delete inserted data", async function () {
+        const tree = await newTree(2);
+        for (const i of [9, 2, 10, 11, 1, 7, 5, 8, 14, 15, 4, 6, 3]) await insert(tree, i, i);
+        const result = await search(tree, 9);
+        expect(result).toBe(9);
 
-    it("Should be possible to delete data inserted in the tree.", function(done) {
+        let found = await walkTree(tree);
+        expect(keysOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15]);
+        expect(dataOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15]);
 
-        async.seq(function(_,c){
-            new btree.Tree(2,function(tree){
-                c(null,tree);
-            });
-        },function(tree,c) {
-            async.eachSeries([9, 2, 10, 11, 1, 7, 5, 8, 14, 15, 4, 6, 3],
-                function (i,cc) {
-                    tree.insert(i, i, function(){
-                        cc();
-                    });
-                }, function (e) {
-                    c(null,tree);
-                });
+        await remove(tree, 9);
+        found = await walkTree(tree);
+        expect(dataOf(found)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14, 15]);
 
+        await remove(tree, 3);
+        found = await walkTree(tree);
+        expect(dataOf(found)).toEqual([1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15]);
 
-        }, function(tree,c) {
-
-            tree.search(9, function(result){
-                expect(result).toBe(9);
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            var mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 15];
-            var found = [];
-
-            tree.walk(function (n) {
-                found.push(n);
-            }, function () {
-
-                for (var i = 0; i < mustFind.length; i++) {
-                    expect(""+found[i].key).toBe(""+mustFind[i]);
-                    expect(found[i].data).toBe(mustFind[i]);
-                }
-                expect(found.length).toBe(mustFind.length);
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            tree.delete(9,function(){
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            var mustFind = [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 14, 15];
-            var found = [];
-
-            tree.walk(function (n) {
-                found.push(n);
-            }, function () {
-
-                for (var i = 0; i < mustFind.length; i++) {
-                    expect(mustFind[i]).toBe(found[i].data);
-                }
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            tree.delete(3,function(){
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            var mustFind = [ 1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15 ];
-            var found= [];
-
-            tree.walk(function(n) {
-                found.push(n);
-            }, function(){
-                for(var i=0; i<mustFind.length; i++) {
-                    expect(mustFind[i]).toBe(found[i].data);
-                }
-
-                c(null,tree);
-            });
-
-        }, function(tree,c) {
-
-            var mustFind = [ 1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15 ];
-            async.eachSeries(mustFind, function(e,cc){
-                tree.delete(e,function(){ cc(); });
-            },function(){
-                c(null,tree);
-            });
-
-        },function(tree,c){
-
-            var found = [];
-            tree.walk(function(n) {
-                found.push(n);
-            }, function(){
-                expect(found.length).toBe(0);
-                c();
-            });
-
-        })(null, function(){
-            done();
-        });
+        for (const key of [1, 2, 4, 5, 6, 7, 8, 10, 11, 14, 15]) await remove(tree, key);
+        found = await walkTree(tree);
+        expect(found).toEqual([]);
     });
 
-    it("Should be possible to insert and delete big collections on data", function(done){
+    it("should insert and delete large collections", async function () {
+        const maxData = 10000;
+        const data = [];
+        for (let j = 0; j < maxData; j++) data.push(j);
+        shuffle(data);
 
-        var max = 1;
-        var max_data = 10000;
-        var i = 0;
-        var j=0;
-        var data = [];
-
-        async.whilst(function(cb){
-            cb(null, i<max);
-        }, function(c){
-            var next = i * 100 /max;
-            async.seq(function(_,c){
-                new btree.Tree(2, function(tree){
-                    c(null,tree);
-                });
-            },function(tree,c){
-
-                for(j=0; j<max_data; j++) {
-                    data.push(j);
-                }
-                shuffle(data);
-                j = 0;
-
-                async.whilst(function(cb){
-                    cb(null, j<max_data);
-                }, function(cc){
-                    tree.insert(data[j],data[j], function(){
-                        j++;
-                        cc();
-                    })
-                }, function(){
-                    c(null,tree);
-                })
-            },function(tree,c){
-
-                j=0;
-                async.whilst(function(cb){
-                    cb(null, j<max_data);
-                }, function(cc){
-                    tree.delete(data[j],function(){
-                        j++;
-                        cc();
-                    })
-                }, function(){
-
-                    var found = [];
-                    tree.walk(function(n) {
-                        found.push(n);
-                    }, function(){
-                        expect(found.length).toBe(0);
-                        c();
-                    });
-
-                });
-
-            })(null,function(){
-                i++;
-                c();
-            })
-
-
-        }, function(){
-            done();
-        });
+        const tree = await newTree(2);
+        for (const key of data) await insert(tree, key, key);
+        for (const key of data) await remove(tree, key);
+        const found = await walkTree(tree);
+        expect(found).toEqual([]);
     });
 
-    it("Should be possible to update a key in the tree", function(done){
-        var tree;
-        async.seq(function(c) {
-            new btree.Tree(2, function (t) {
-                tree = t;
-                c();
-            });
-        }, function(c){
-            tree.insert(1,5, function(){
-                c();
-            })
-        }, function(c) {
-            tree.search(1,function(val){
-                expect(val).toBe(5);
-                tree.insert(1,55, function(){
-                    c();
-                })
-            })
-        }, function(c){
-            tree.search(1,function(val){
-                expect(val).toBe(55);
-                c();
-            })
-        })(function(){
-            done();
-        });
-    })
+    it("should update a key", async function () {
+        const tree = await newTree(2);
+        await insert(tree, 1, 5);
+        let val = await search(tree, 1);
+        expect(val).toBe(5);
 
+        await insert(tree, 1, 55);
+        val = await search(tree, 1);
+        expect(val).toBe(55);
+    });
+
+    [2, 3, 5].forEach(function (order) {
+        it(
+            "should replace the data of an existing key instead of adding a duplicate (order " + order + ")",
+            async function () {
+                const keys = [];
+                for (let i = 1; i <= 20; i++) keys.push(i);
+                const tree = await newTree(order);
+                for (const key of keys) await insert(tree, key, key);
+                // the keys sit in leaves and in inner nodes
+                for (const key of keys) await insert(tree, key, key * 10);
+                let found = await walkTree(tree);
+                expect(keysOf(found)).toEqual(keys);
+                expect(dataOf(found)).toEqual(
+                    keys.map(function (key) {
+                        return key * 10;
+                    }),
+                );
+
+                for (const key of keys) await remove(tree, key);
+                found = await walkTree(tree);
+                expect(found).toEqual([]);
+            },
+        );
+    });
 });

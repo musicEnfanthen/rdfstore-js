@@ -1,821 +1,372 @@
-var RVN3Parser = require('../src/rvn3_parser').RVN3Parser;
-var path = require('path');
+const RVN3Parser = require("../src/rvn3_parser").RVN3Parser;
+const Utils = require("../src/utils");
+const fs = require("fs");
+const path = require("path");
 
 // Auxiliary functions
-var compare = function(compa, compb) {
-    if(compa == null) {
-        expect(compb == null);
-    } else if(compa.token && compa.token === "uri") {
+const compare = function (compa, compb) {
+    if (compa == null) {
+        expect(compb == null).toBe(true);
+    } else if (compa.token && compa.token === "uri") {
         expect(compa.token).toBe(compb.token);
         expect(compa.value).toBe(compb.value);
-    } else if(compa.literal) {
+    } else if (compa.literal) {
         expect(compa.literal).toBe(compb.literal);
-    } else if(compa.blank) {
+    } else if (compa.blank) {
         expect(compa.blank).toBe(compb.blank);
     } else {
-        expect(false);
+        fail("unexpected term " + JSON.stringify(compa));
     }
 };
 
-var compareTriple = function(ta,tb) {
-    //console.log("TA");
-    //console.log(ta);
-    //console.log("TB");
-    //console.log(tb);
-    compare(ta.subject,tb.subject);
-    compare(ta.predicate,tb.predicate);
-    compare(ta.object,tb.object);
-    compare(ta.graph,tb.graph);
+const compareTriple = function (ta, tb) {
+    compare(ta.subject, tb.subject);
+    compare(ta.predicate, tb.predicate);
+    compare(ta.object, tb.object);
+    compare(ta.graph, tb.graph);
 };
 
-var shouldParse = function(input, output, done, options) {
+// expected terms and triples in the shape the parser returns them
+const uri = function (value) {
+    return { token: "uri", value: value, prefix: null, suffix: null };
+};
+
+// a term in the rdf: namespace, e.g. rdf("first")
+const rdf = function (name) {
+    return uri("http://www.w3.org/1999/02/22-rdf-syntax-ns#" + name);
+};
+
+const blank = function (label) {
+    return { blank: label };
+};
+
+const literal = function (lexical) {
+    return { literal: lexical };
+};
+
+const triple = function (subject, predicate, object) {
+    return { subject: subject, predicate: predicate, object: object, graph: null };
+};
+
+// promise form of RVN3Parser.parser.parse: takes its arguments without the callback
+const parse = function (...args) {
+    return Utils.toPromise(function (cb) {
+        RVN3Parser.parser.parse(...args, cb);
+    });
+};
+
+const shouldParse = async function (input, output, options) {
     options = options || {};
     RVN3Parser.parser.resetBlankNodeIds();
-    RVN3Parser.parser.parse(input, options, function(err, result) {
-        //console.log("PARSED? "+success);
-        //console.log("------------");
-        //console.log(input);
-        //console.log("------------");
-        //console.log(result);
-        //console.log("!!!!!!!!!!!!");
-        expect(err != true);
-        expect(result.constructor).toBe(output.constructor);
-        expect(result.length).toBe(output.length);
-        for(var i=0; i<result.length; i++) {
-            compareTriple(result[i],output[i],done);
-        }
-        done();
-    });
+    const result = await parse(input, options);
+    expect(result.constructor).toBe(output.constructor);
+    expect(result.length).toBe(output.length);
+
+    for (let i = 0; i < result.length; i++) {
+        compareTriple(result[i], output[i]);
+    }
 };
 
-
-describe("RVN3Parser#parse", function(){
-
-    it("Should be able to parse N3 data with a provided graph", function(done){
-        fs = require('fs');
-        fs.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"), function(err, data) {
-            if(err) throw err;
-            data = data.toString('utf8');
-            RVN3Parser.parser.parse(data, 'http://test.com/graph1', {}, function(err, result){
-                expect(err == null);
+describe("RVN3Parser", function () {
+    describe("parse", function () {
+        describe("documents and graphs", function () {
+            it("should parse N3 data with a provided graph", async function () {
+                let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
+                data = data.toString("utf8");
+                const result = await parse(data, "http://test.com/graph1", {});
                 expect(result.length).toBe(43);
 
-                for(var i=0; i<result.length; i++) {
-                    expect(result[i].graph['value']).toBe('http://test.com/graph1');
+                for (let i = 0; i < result.length; i++) {
+                    expect(result[i].graph["value"]).toBe("http://test.com/graph1");
                 }
-                done();
             });
-        });
-    });
 
-    it("Should be able to parse N3 data with a null graph", function(done){
-        fs = require('fs');
-        fs.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"), function(err, data) {
-            if(err) throw err;
-            data = data.toString('utf8');
-            RVN3Parser.parser.parse(data, {}, function(err, result){
-                expect(err == null);
+            it("should parse N3 data with a null graph", async function () {
+                let data = await fs.promises.readFile(path.resolve(__dirname, "data/sp2b_10k.n3"));
+                data = data.toString("utf8");
+                const result = await parse(data, {});
                 expect(result.length).toBe(43);
 
-                for(var i=0; i<result.length; i++) {
+                for (let i = 0; i < result.length; i++) {
                     expect(result[i].graph).toBe(null);
                 }
-                done();
             });
-        });
-    });
 
-    it("Should parse N3 data with comments", function(done){
-        fs = require('fs');
-        fs.readFile(path.resolve(__dirname, "./data/with_comments.n3"), function(err, data) {
-            if(err) throw err;
-            data = data.toString('utf8');
-            var result = RVN3Parser.parser.parse(data, {}, function(err, result) {
+            it("should parse N3 data with comments", async function () {
+                let data = await fs.promises.readFile(path.resolve(__dirname, "./data/with_comments.n3"));
+                data = data.toString("utf8");
+                const result = await parse(data, {});
                 expect(result.length).toBe(9);
-                done();
+            });
+
+            it("should parse an empty string", async function () {
+                await shouldParse("", []);
+            });
+
+            it("should parse spaces", async function () {
+                await shouldParse(" \t \n  ", []);
+            });
+
+            it("should parse a single triple", async function () {
+                await shouldParse("<a> <b> <c>.", [triple(uri("a"), uri("b"), uri("c"))]);
+            });
+
+            it("should parse document triples", async function () {
+                await shouldParse(
+                    "<#a> <#b> <#c>.",
+                    [
+                        triple(
+                            uri("http://test.com/something#a"),
+                            uri("http://test.com/something#b"),
+                            uri("http://test.com/something#c"),
+                        ),
+                    ],
+                    { baseURI: "http://test.com/something" },
+                );
+            });
+
+            it("should parse triples", async function () {
+                await shouldParse("<a> <b> <c>.\n<d> <e> <f>.\n<g> <h> <i>.", [
+                    triple(uri("a"), uri("b"), uri("c")),
+                    triple(uri("d"), uri("e"), uri("f")),
+                    triple(uri("g"), uri("h"), uri("i")),
+                ]);
+            });
+        });
+
+        describe("literals and prefixes", function () {
+            it("should parse literals", async function () {
+                await shouldParse('<a> <b> "string".', [triple(uri("a"), uri("b"), literal('"string"'))]);
+            });
+
+            it("should parse numeric literals", async function () {
+                await shouldParse("<a> <b> 3.0.", [
+                    triple(uri("a"), uri("b"), literal('"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>')),
+                ]);
+            });
+
+            it("should parse literals with language tags", async function () {
+                await shouldParse('<a> <b> "string"@en.', [triple(uri("a"), uri("b"), literal('"string"@en'))]);
+            });
+
+            it("should parse literals with normalised language tags", async function () {
+                await shouldParse('<a> <b> "string"@EN.', [triple(uri("a"), uri("b"), literal('"string"@en'))]);
+            });
+
+            it("should parse a literal with a URI type", async function () {
+                await shouldParse('<a> <b> "string"^^<type>.', [
+                    triple(uri("a"), uri("b"), literal('"string"^^<type>')),
+                ]);
+            });
+
+            it("should parse a literal with a QName type", async function () {
+                await shouldParse('@prefix x: <y#>. <a> <b> "string"^^x:z.', [
+                    triple(uri("a"), uri("b"), literal('"string"^^<y#z>')),
+                ]);
+            });
+
+            it("should parse triples with SPARQL prefixes", async function () {
+                await shouldParse("PREFIX : <#>\n" + "PrEfIX a: <a#> " + ":x a:a a:b.", [
+                    triple(uri("#x"), uri("a#a"), uri("a#b")),
+                ]);
+            });
+        });
+
+        describe("shared subjects and predicates", function () {
+            it("should parse statements with shared subjects", async function () {
+                await shouldParse("<a> <b> <c>;\n<d> <e>.", [
+                    triple(uri("a"), uri("b"), uri("c")),
+                    triple(uri("a"), uri("d"), uri("e")),
+                ]);
+            });
+
+            it("should parse statements with shared subjects and trailing statements", async function () {
+                await shouldParse("<a> <b> <c>;\n<d> <e>;\n.", [
+                    triple(uri("a"), uri("b"), uri("c")),
+                    triple(uri("a"), uri("d"), uri("e")),
+                ]);
+            });
+
+            it("should parse statements with shared subjects and multiple semicolons", async function () {
+                await shouldParse("<a> <b> <c>;;\n<d> <e>.", [
+                    triple(uri("a"), uri("b"), uri("c")),
+                    triple(uri("a"), uri("d"), uri("e")),
+                ]);
+            });
+
+            it("should parse statements with shared subjects and predicates", async function () {
+                await shouldParse("<a> <b> <c>, <d>.", [
+                    triple(uri("a"), uri("b"), uri("c")),
+                    triple(uri("a"), uri("b"), uri("d")),
+                ]);
+            });
+        });
+
+        describe("blank nodes", function () {
+            it("should parse statements with named blank nodes", async function () {
+                await shouldParse("_:a <b> _:c.", [triple(blank("_:0_a"), uri("b"), blank("_:1_c"))]);
+            });
+
+            it("should parse statements with empty blank nodes", async function () {
+                await shouldParse("[] <b> [].", [triple(blank("_:0"), uri("b"), blank("_:1"))]);
+            });
+
+            it("should parse statements with unnamed blank nodes in the subject", async function () {
+                await shouldParse("[<a> <b>] <c> <d>.", [
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                    triple(blank("_:0"), uri("c"), uri("d")),
+                ]);
+            });
+
+            it("should parse statements with unnamed blank nodes in the object", async function () {
+                await shouldParse("<a> <b> [<c> <d>].", [
+                    triple(blank("_:0"), uri("c"), uri("d")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse statements with unnamed blank nodes with a string object", async function () {
+                await shouldParse('<a> <b> [<c> "x"].', [
+                    triple(blank("_:0"), uri("c"), literal('"x"')),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse a blank node with several statements", async function () {
+                await shouldParse("<a> <b> [ <u> <v>; <w> <z> ].", [
+                    triple(blank("_:0"), uri("u"), uri("v")),
+                    triple(blank("_:0"), uri("w"), uri("z")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse a blank node with several statements and a trailing semicolon", async function () {
+                await shouldParse("<a> <b> [ <u> <v>; <w> <z>; ].", [
+                    triple(blank("_:0"), uri("u"), uri("v")),
+                    triple(blank("_:0"), uri("w"), uri("z")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse a statement with nested blank nodes as subject", async function () {
+                await shouldParse("[<a> [<x> <y>]] <c> <d>.", [
+                    triple(blank("_:0"), uri("x"), uri("y")),
+                    triple(blank("_:1"), uri("a"), blank("_:0")),
+                    triple(blank("_:1"), uri("c"), uri("d")),
+                ]);
+            });
+
+            it("should parse statements with nested blank nodes as object", async function () {
+                await shouldParse("<a> <b> [<c> [<d> <e>]].", [
+                    triple(blank("_:0"), uri("d"), uri("e")),
+                    triple(blank("_:1"), uri("c"), blank("_:0")),
+                    triple(uri("a"), uri("b"), blank("_:1")),
+                ]);
+            });
+        });
+
+        describe("lists", function () {
+            it("should parse an empty list as subject", async function () {
+                await shouldParse("() <a> <b>.", [triple(rdf("nil"), uri("a"), uri("b"))]);
+            });
+
+            it("should parse an empty list as object", async function () {
+                await shouldParse("<a> <b> ().", [triple(uri("a"), uri("b"), rdf("nil"))]);
+            });
+
+            it("should parse a list with one element as object", async function () {
+                await shouldParse("<a> <b> (<x>).", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), rdf("nil")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse a list with one element as subject", async function () {
+                await shouldParse("(<x>) <a> <b>.", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                ]);
+            });
+
+            it("should parse statements with a list of several elements as subject", async function () {
+                await shouldParse("(<x> <y>) <a> <b>.", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), blank("_:1")),
+                    triple(blank("_:1"), rdf("first"), uri("y")),
+                    triple(blank("_:1"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                ]);
+            });
+
+            it("should parse statements with a list of several elements as object", async function () {
+                await shouldParse("<a> <b> (<x> <y>).", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), blank("_:1")),
+                    triple(blank("_:1"), rdf("first"), uri("y")),
+                    triple(blank("_:1"), rdf("rest"), rdf("nil")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse blank node statements with a list of several elements as object", async function () {
+                await shouldParse('("y") <a> <b>.', [
+                    triple(blank("_:0"), rdf("first"), literal('"y"')),
+                    triple(blank("_:0"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                ]);
+            });
+
+            it("should parse statements with a nested empty list", async function () {
+                await shouldParse("<a> <b> (<x> ()).", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), blank("_:1")),
+                    triple(blank("_:1"), rdf("first"), rdf("nil")),
+                    triple(blank("_:1"), rdf("rest"), rdf("nil")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse statements with a nested non-empty list", async function () {
+                await shouldParse("<a> <b> (<x> (<y>)).", [
+                    triple(blank("_:0"), rdf("first"), uri("x")),
+                    triple(blank("_:0"), rdf("rest"), blank("_:1")),
+                    triple(blank("_:2"), rdf("first"), uri("y")),
+                    triple(blank("_:1"), rdf("first"), blank("_:2")),
+                    triple(blank("_:2"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:1"), rdf("rest"), rdf("nil")),
+                    triple(uri("a"), uri("b"), blank("_:0")),
+                ]);
+            });
+
+            it("should parse a statement with a list containing an empty node", async function () {
+                await shouldParse("([]) <a> <b>.", [
+                    triple(blank("_:0"), rdf("first"), blank("_:1")),
+                    triple(blank("_:0"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                ]);
+            });
+
+            it("should parse statements with a list containing several empty nodes", async function () {
+                await shouldParse("([] [<x> <y>]) <a> <b>.", [
+                    triple(blank("_:0"), rdf("first"), blank("_:1")),
+                    triple(blank("_:0"), rdf("rest"), blank("_:2")),
+                    triple(blank("_:2"), rdf("first"), blank("_:3")),
+                    triple(blank("_:3"), uri("x"), uri("y")),
+                    triple(blank("_:2"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:0"), uri("a"), uri("b")),
+                ]);
+            });
+
+            it("should parse statements with a list containing an empty node that contains a list", async function () {
+                await shouldParse("[<a> (<b>)] <c> <d>.", [
+                    triple(blank("_:0"), rdf("first"), uri("b")),
+                    triple(blank("_:0"), rdf("rest"), rdf("nil")),
+                    triple(blank("_:1"), uri("a"), blank("_:0")),
+                    triple(blank("_:1"), uri("c"), uri("d")),
+                ]);
             });
         });
     });
-
-    it("Should parse an empty string",function(done) {
-        shouldParse('',[],done);
-    });
-
-    it("Should parse spaces", function(done) {
-        shouldParse(' \t \n  ',[],done);
-    });
-
-
-    it("Should parse single triple", function(done) {
-        shouldParse('<a> <b> <c>.',[ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-            predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-            object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-            graph: null } ],done);
-    });
-
-    it("Should parse document triples", function(done) {
-        shouldParse('<#a> <#b> <#c>.',[ { subject: { token: 'uri', value: 'http://test.com/something#a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'http://test.com/something#b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'http://test.com/something#c', prefix: null, suffix: null },
-                graph: null } ],done,
-            {baseURI: 'http://test.com/something'});
-    });
-
-    it("Should parse triples",  function(done) {
-        shouldParse('<a> <b> <c>.\n<d> <e> <f>.\n<g> <h> <i>.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'e', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'f', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'g', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'h', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'i', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse literals",  function(done) {
-        shouldParse('<a> <b> "string".',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"string"' },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse numeric literals",  function(done) {
-        shouldParse('<a> <b> 3.0.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"3.0"^^<http://www.w3.org/2001/XMLSchema#decimal>' },
-                graph: null } ],
-            done);
-    });
-
-
-    it("Should parse literals with lang codes",  function(done) {
-        shouldParse('<a> <b> "string"@en.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"string"@en' },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse literals with normalised lang",  function(done) {
-        shouldParse('<a> <b> "string"@EN.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"string"@en' },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse literal with URI type",  function(done) {
-        shouldParse('<a> <b> "string"^^<type>.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"string"^^<type>' },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse literal with QName type",  function(done) {
-        shouldParse('@prefix x: <y#>. <a> <b> "string"^^x:z.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { literal: '"string"^^<y#z>' },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse triples with SPARQL prefixes",  function(done) {
-        shouldParse('PREFIX : <#>\n' + 'PrEfIX a: <a#> ' + ':x a:a a:b.',
-            [ { subject: { token: 'uri', value: '#x', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'a#a', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'a#b', prefix: null, suffix: null },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with shared subjects",  function(done) {
-        shouldParse('<a> <b> <c>;\n<d> <e>.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'e', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with shared subjects and trailing statements",  function(done) {
-        shouldParse('<a> <b> <c>;\n<d> <e>;\n.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'e', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with shared subjects and multiple semicolons",  function(done) {
-        shouldParse('<a> <b> <c>;;\n<d> <e>.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'e', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with shared subjects and predicates", function(done) {
-        shouldParse('<a> <b> <c>, <d>.',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with named blank nodes",  function(done) {
-        shouldParse('_:a <b> _:c.',
-            [ { subject: { blank: '_:0_a' },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { blank: '_:1_c' },
-                graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with empty blank nodes",  function(done) {
-        shouldParse('[] <b> [].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object: { blank: '_:1' },
-                graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with unnamed blank nodes in subject",  function(done) {
-        shouldParse('[<a> <b>] <c> <d>.',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with unnamed blank nodes in object",  function(done) {
-        shouldParse('<a> <b> [<c> <d>].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with unnamed blank nodes with string object",  function(done) {
-        shouldParse('<a> <b> [<c> "x"].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                object: { literal: '"x"' },
-                graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse multi statement blank node",  function(done) {
-        shouldParse('<a> <b> [ <u> <v>; <w> <z> ].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'u', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'v', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'w', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'z', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse multi statement blank node with trailing semicolon",  function(done) {
-        shouldParse('<a> <b> [ <u> <v>; <w> <z>; ].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'u', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'v', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'w', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'z', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statement with nested blank nodes subject",  function(done) {
-        shouldParse('[<a> [<x> <y>]] <c> <d>.',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'y', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:1' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with nested blank nodes object",  function(done) {
-        shouldParse('<a> <b> [<c> [<d> <e>]].',
-            [ { subject: { blank: '_:0' },
-                predicate: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'e', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:1' },
-                    predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:1' },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse empty list subject",  function(done) {
-        shouldParse('() <a> <b>.',
-            [ { subject:
-            { token: 'uri',
-                value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                prefix: null,
-                suffix: null },
-                predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                graph: null } ],
-            done);
-    });
-
-
-    it("Should parse empty list object",  function(done) {
-        shouldParse('<a> <b> ().',
-            [ { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                object:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                    prefix: null,
-                    suffix: null },
-                graph: null } ],
-            done);
-    });
-
-    it("Should parse single element list object",  function(done) {
-        shouldParse('<a> <b> (<x>).',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse single element list subject",  function(done) {
-        shouldParse('(<x>) <a> <b>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with multi element list subject",  function(done) {
-        shouldParse('(<x> <y>) <a> <b>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:1' },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object: { token: 'uri', value: 'y', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with multi element list object",  function(done) {
-        shouldParse('<a> <b> (<x> <y>).',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:1' },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object: { token: 'uri', value: 'y', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse blank node statements with multi element list object",  function(done) {
-        shouldParse('("y") <a> <b>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { literal: '"y"' },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with nested empty list",  function(done) {
-        shouldParse('<a> <b> (<x> ()).',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:1' },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with nested non empty list",  function(done) {
-        shouldParse('<a> <b> (<x> (<y>)).',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:1' },
-                    graph: null },
-                { subject: { blank: '_:2' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object: { token: 'uri', value: 'y', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:2' },
-                    graph: null },
-                { subject: { blank: '_:2' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    predicate: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statement with list containing empty node",  function(done) {
-        shouldParse('([]) <a> <b>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { blank: '_:1' },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-    it("Should parse statements with list containing multiple empty node",  function(done) {
-        shouldParse('([] [<x> <y>]) <a> <b>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { blank: '_:1' },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:2' },
-                    graph: null },
-                { subject: { blank: '_:2' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                        prefix: null,
-                        suffix: null },
-                    object: { blank: '_:3' },
-                    graph: null },
-                { subject: { blank: '_:3' },
-                    predicate: { token: 'uri', value: 'x', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'y', prefix: null, suffix: null },
-                    graph: null },
-                { subject: { blank: '_:2' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:0' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
-
-    it("Should parse statements with list containing empty node containing list",  function(done) {
-        shouldParse('[<a> (<b>)] <c> <d>.',
-            [ { subject: { blank: '_:0' },
-                predicate:
-                { token: 'uri',
-                    value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#first',
-                    prefix: null,
-                    suffix: null },
-                object: { token: 'uri', value: 'b', prefix: null, suffix: null },
-                graph: null },
-                { subject: { blank: '_:0' },
-                    predicate:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#rest',
-                        prefix: null,
-                        suffix: null },
-                    object:
-                    { token: 'uri',
-                        value: 'http://www.w3.org/1999/02/22-rdf-syntax-ns#nil',
-                        prefix: null,
-                        suffix: null },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate: { token: 'uri', value: 'a', prefix: null, suffix: null },
-                    object: { blank: '_:0' },
-                    graph: null },
-                { subject: { blank: '_:1' },
-                    predicate: { token: 'uri', value: 'c', prefix: null, suffix: null },
-                    object: { token: 'uri', value: 'd', prefix: null, suffix: null },
-                    graph: null } ],
-            done);
-    });
-
 });

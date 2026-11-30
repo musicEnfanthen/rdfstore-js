@@ -1,98 +1,74 @@
-var Lexicon = require("../src/lexicon").Lexicon;
-var async = require('async');
+const Lexicon = require("../src/lexicon").Lexicon;
 
-describe("Lexicon", function(){
+const newLexicon = function () {
+    return new Promise(function (resolve) {
+        new Lexicon(resolve);
+    });
+};
 
-    it("Should be possible to parse literals", function(done){
-        new Lexicon(function(lexicon){
-            var literal1 = '"this is a test"';
-            var parsed = lexicon.parseLiteral(literal1);
-            expect(parsed.value).toBe("this is a test");
+const registerUri = function (lexicon, uri) {
+    return new Promise(function (resolve) {
+        lexicon.registerUri(uri, resolve);
+    });
+};
 
-            var literal2 = '"this is another test"@en';
-            var parsed = lexicon.parseLiteral(literal2);
-            expect(parsed.value).toBe("this is another test");
-            expect(parsed.lang).toBe("en");
+const registerLiteral = function (lexicon, literal) {
+    return new Promise(function (resolve) {
+        lexicon.registerLiteral(literal, resolve);
+    });
+};
 
-            var literal3 = '"this is another test"^^<http://sometypehere.org>';
-            var parsed = lexicon.parseLiteral(literal3);
-            expect(parsed.value).toBe("this is another test");
-            expect(parsed.type).toBe("http://sometypehere.org");
+const retrieve = function (lexicon, oid) {
+    return new Promise(function (resolve) {
+        lexicon.retrieve(oid, resolve);
+    });
+};
 
-            done();
-        });
+describe("Lexicon", function () {
+    it("should parse literals", async function () {
+        const lexicon = await newLexicon();
+        const literal1 = '"this is a test"';
+        let parsed = lexicon.parseLiteral(literal1);
+        expect(parsed.value).toBe("this is a test");
+
+        const literal2 = '"this is another test"@en';
+        parsed = lexicon.parseLiteral(literal2);
+        expect(parsed.value).toBe("this is another test");
+        expect(parsed.lang).toBe("en");
+
+        const literal3 = '"this is another test"^^<http://sometypehere.org>';
+        parsed = lexicon.parseLiteral(literal3);
+        expect(parsed.value).toBe("this is another test");
+        expect(parsed.type).toBe("http://sometypehere.org");
     });
 
-    it("Should be possible to register tokens and retrieve them", function(done){
-        new Lexicon(function(lexicon){
+    it("should register tokens and retrieve them", async function () {
+        const lexicon = await newLexicon();
+        const uri = "http://test.com/1";
+        const literal = '"this is a literal"';
+        const oid1 = await registerUri(lexicon, uri);
+        const oid2 = await registerLiteral(lexicon, literal);
+        let token = await retrieve(lexicon, oid1);
+        expect(token.value).toBe(uri);
 
-            var oid1,oid2;
-            var uri = "http://test.com/1";
-            var literal = '"this is a literal"';
+        token = await retrieve(lexicon, oid2);
+        expect('"' + token.value + '"').toBe(literal);
 
-            async.seq(function(k){
-                lexicon.registerUri(uri,function(oid){
-                    oid1 = oid;
-                    k();
-                });
-            }, function(k){
-                lexicon.registerLiteral(literal, function(oid){
-                    oid2 = oid;
-                    k();
-                });
-            }, function(k){
-                lexicon.retrieve(oid1,function(token){
-                    expect(uri).toBe(token.value);
-                    k();
-                })
-            }, function(k){
-                lexicon.retrieve(oid2, function(token){
-                    expect('"'+token.value+'"').toBe(literal);
-                    k();
-                })
-            }, function(k){
-                lexicon.retrieve(34234234234, function(token){
-                    expect(token).toBe(null);
-                    k();
-                })
-            })(function(){
-                done();
-            });
-
-        });
+        token = await retrieve(lexicon, 34234234234);
+        expect(token).toBe(null);
     });
 
-    it("Should be possible to unregister tokens", function(done){
-        new Lexicon(function(lexicon){
+    it("should unregister tokens", async function () {
+        const lexicon = await newLexicon();
+        const uri = "http://test.com/1";
+        const oid1 = await registerUri(lexicon, uri);
+        let token = await retrieve(lexicon, oid1);
+        expect(token.value).toBe(uri);
 
-            var oid1;
-            var uri = "http://test.com/1";
-            var literal = '"this is a literal"';
-
-            async.seq(function(k){
-                lexicon.registerUri(uri,function(oid){
-                    oid1 = oid;
-                    k();
-                });
-            }, function(k){
-                lexicon.retrieve(oid1,function(token){
-                    expect(token.value).toBe(uri);
-                    k();
-                })
-            }, function(k){
-                lexicon._unregisterTerm('uri', oid1, function(token){
-                    k();
-                })
-            }, function(k){
-                lexicon.retrieve(oid1,function(token){
-                    expect(token).toBe(null);
-                    k();
-                })
-            })(function(){
-                done();
-            });
-
+        await new Promise(function (resolve) {
+            lexicon._unregisterTerm("uri", oid1, resolve);
         });
-    })
-
+        token = await retrieve(lexicon, oid1);
+        expect(token).toBe(null);
+    });
 });
