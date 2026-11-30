@@ -1,4 +1,5 @@
 const Store = require("../src/store");
+const { rejection } = require("./helpers/promises_helper");
 
 describe("Store", function () {
     // two people who know each other
@@ -177,12 +178,55 @@ describe("Store", function () {
             const queries = [
                 "SELECT ?s { ?s ?p ?o } VALUES ?s { <http://example/a> }\n",
                 "SELECT ?s { ?s ?p ?o } VALUES (?s) { (<http://example/a>) }",
+                "PREFIX ex: <http://example/> SELECT ?s { ?s ?p ?o } VALUES ?s { ex:a }",
+                "PREFIX ex: <http://example/> SELECT ?s { ?s ?p ?o } VALUES (?s) { (ex:a) }",
             ];
             for (let i = 0; i < queries.length; i++) {
                 await expectAsync(store.promises.execute(queries[i]))
                     .withContext(JSON.stringify(queries[i]))
                     .toBeRejectedWith(jasmine.objectContaining({ name: "NonSupportedSparqlFeatureError" }));
             }
+        });
+
+        it("should report an inline VALUES block as not supported, not as a syntax error", async function () {
+            const store = await Store.promises.create();
+            const queries = [
+                "SELECT ?s { VALUES ?s { <http://example/a> } ?s ?p ?o }",
+                "PREFIX ex: <http://example/> SELECT ?s { VALUES ?s { ex:a } ?s ?p ?o }",
+                "PREFIX ex: <http://example/> SELECT ?s { VALUES (?s) { (ex:a) } ?s ?p ?o }",
+            ];
+            for (let i = 0; i < queries.length; i++) {
+                await expectAsync(store.promises.execute(queries[i]))
+                    .withContext(JSON.stringify(queries[i]))
+                    .toBeRejectedWith(jasmine.objectContaining({ name: "NonSupportedSparqlFeatureError" }));
+            }
+        });
+
+        it("should report the position of a syntax error in the query text", async function () {
+            const store = await Store.promises.create();
+
+            const err = await rejection(store.promises.execute("# comment\n\nSELECT ?s WHERE { ?s ?p }"));
+
+            expect(err && err.name).toBe("SyntaxError");
+            expect(err && err.location && err.location.start).toEqual(
+                jasmine.objectContaining({ offset: 35, line: 3, column: 25 }),
+            );
+        });
+
+        it("should report the position of a syntax error after \\u escapes in the query text", async function () {
+            const store = await Store.promises.create();
+
+            const sameLine = await rejection(store.promises.execute('SELECT ?s { ?s ?p "\\u00e9\\u00e9" . ?s ?p }'));
+
+            expect(sameLine && sameLine.location && sameLine.location.start).toEqual(
+                jasmine.objectContaining({ offset: 41, line: 1, column: 42 }),
+            );
+
+            const nextLine = await rejection(store.promises.execute('SELECT ?s { ?s ?p "\\u00e9" .\n?s ?p }'));
+
+            expect(nextLine && nextLine.location && nextLine.location.start).toEqual(
+                jasmine.objectContaining({ offset: 35, line: 2, column: 7 }),
+            );
         });
     });
 
