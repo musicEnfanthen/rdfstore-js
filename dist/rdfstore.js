@@ -2486,7 +2486,7 @@ var rdfstore = (() => {
             return s0;
           }
           function peg$parseQuery() {
-            let s0, s1, s2, s3;
+            let s0, s1, s2, s3, s4, s5;
             peg$silentFails++;
             s0 = peg$currPos;
             s1 = peg$parsePrologue();
@@ -2502,6 +2502,14 @@ var rdfstore = (() => {
             }
             if (s2 !== peg$FAILED) {
               s3 = peg$parseValuesClause();
+              s4 = [];
+              for (; ; ) {
+                s5 = peg$parseWS();
+                if (s5 === peg$FAILED) {
+                  break;
+                }
+                s4.push(s5);
+              }
               peg$savedPos = s0;
               s0 = peg$f0(s1, s2, s3);
             } else {
@@ -4509,6 +4517,14 @@ var rdfstore = (() => {
               }
               if (s4 === peg$FAILED) {
                 s4 = null;
+              }
+              s5 = [];
+              for (; ; ) {
+                s6 = peg$parseWS();
+                if (s6 === peg$FAILED) {
+                  break;
+                }
+                s5.push(s6);
               }
               peg$savedPos = s0;
               s0 = peg$f29(s1, s3, s4);
@@ -14945,15 +14961,15 @@ var rdfstore = (() => {
           } else if (term.token === "blank") {
             return "b" + term.value;
           } else if (term.token === "literal") {
-            var l = "l" + term.value;
+            let l = "l" + term.value;
             l = l + (term.type || "");
             l = l + (term.lang || "");
             return l;
           }
         } catch (e) {
           if (typeof term === "object") {
-            var key = "";
-            for (var p in term) {
+            let key = "";
+            for (const p in term) {
               key = key + p + term[p];
             }
             return key;
@@ -14962,12 +14978,12 @@ var rdfstore = (() => {
         }
       };
       var lexicalFormBaseUri = function(term, env) {
-        var uri = null;
+        let uri = null;
         env = env || {};
         if (term.value == null) {
-          var prefix = term.prefix;
-          var suffix = term.suffix;
-          var resolvedPrefix = env.namespaces[prefix];
+          const prefix = term.prefix;
+          const suffix = term.suffix;
+          const resolvedPrefix = env.namespaces[prefix];
           if (resolvedPrefix != null) {
             uri = resolvedPrefix + suffix;
           } else {
@@ -14980,11 +14996,11 @@ var rdfstore = (() => {
       };
       var SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
       var parseReference = function(iri) {
-        var m = /^(([^:/?#]+):)?(\/\/([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$/.exec(iri);
+        const m = /^(([^:/?#]+):)?(\/\/([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?$/.exec(iri);
         return { scheme: m[2], authority: m[4], path: m[5], query: m[7], fragment: m[9] };
       };
       var removeDotSegments = function(input) {
-        var output = "";
+        let output = "";
         while (input.length > 0) {
           if (input.indexOf("../") === 0) {
             input = input.slice(3);
@@ -14998,7 +15014,7 @@ var rdfstore = (() => {
           } else if (input === "." || input === "..") {
             input = "";
           } else {
-            var next = input.indexOf("/", 1);
+            let next = input.indexOf("/", 1);
             if (next === -1) {
               next = input.length;
             }
@@ -15014,10 +15030,10 @@ var rdfstore = (() => {
         } else if (!SCHEME.test(base)) {
           return base + iri;
         }
-        var b = parseReference(base);
-        var r = parseReference(iri);
-        var authority = b.authority;
-        var path, query = r.query;
+        const b = parseReference(base);
+        const r = parseReference(iri);
+        let authority = b.authority;
+        let path, query = r.query;
         if (r.authority !== void 0) {
           authority = r.authority;
           path = removeDotSegments(r.path);
@@ -15053,16 +15069,16 @@ var rdfstore = (() => {
         return date.toISOString();
       };
       var lexicalFormLiteral = function(term, env) {
-        var value = term.value;
-        var lang = term.lang;
-        var type = term.type;
-        var indexedValue = null;
+        const value = term.value;
+        const lang = term.lang;
+        const type = term.type;
+        let indexedValue = null;
         if (value != null && type != null && typeof type != "string") {
-          var typeValue = type.value;
+          let typeValue = type.value;
           if (typeValue == null) {
-            var typePrefix = type.prefix;
-            var typeSuffix = type.suffix;
-            var resolvedPrefix = env.namespaces[typePrefix];
+            const typePrefix = type.prefix;
+            const typeSuffix = type.suffix;
+            const resolvedPrefix = env.namespaces[typePrefix];
             term.type = resolvedPrefix + typeSuffix;
             typeValue = resolvedPrefix + typeSuffix;
           }
@@ -15092,7 +15108,7 @@ var rdfstore = (() => {
         });
       };
       var registerIndexedDB = function(that) {
-        var context = globalThis;
+        const context = globalThis;
         context.indexedDB = context.indexedDB || context.mozIndexedDB || context.webkitIndexedDB || context.msIndexedDB;
         context.IDBKeyRange = context.IDBKeyRange || context.webkitIDBKeyRange || context.msIDBKeyRange;
         if (!context.indexedDB) {
@@ -15109,8 +15125,8 @@ var rdfstore = (() => {
         return s4() + s4() + "-" + s4() + "-" + s4() + "-" + s4() + "-" + s4() + s4() + s4();
       };
       var reject = function(xs, p) {
-        var acc = [];
-        for (var i = 0; i < xs.length; i++) {
+        const acc = [];
+        for (let i = 0; i < xs.length; i++) {
           if (!p(xs[i])) {
             acc.push(xs[i]);
           }
@@ -15118,9 +15134,9 @@ var rdfstore = (() => {
         return acc;
       };
       var remove = function(xs, p) {
-        var removed = [];
-        var kept = 0;
-        for (var i = 0; i < xs.length; i++) {
+        const removed = [];
+        let kept = 0;
+        for (let i = 0; i < xs.length; i++) {
           if (p(xs[i])) {
             removed.push(xs[i]);
           } else {
@@ -15131,9 +15147,8 @@ var rdfstore = (() => {
         return removed;
       };
       var include = function(xs, p) {
-        for (var i = 0; i < xs.length; i++) {
-          if (xs[i] === p)
-            return true;
+        for (let i = 0; i < xs.length; i++) {
+          if (xs[i] === p) return true;
         }
         return false;
       };
@@ -15141,39 +15156,34 @@ var rdfstore = (() => {
         if (xs.forEach) {
           xs.forEach(f);
         } else {
-          for (var i = 0; i < xs.length; i++)
-            f(xs[i]);
+          for (let i = 0; i < xs.length; i++) f(xs[i]);
         }
       };
       var map = function(xs, f) {
         if (xs.map) {
           return xs.map(f);
         } else {
-          var acc = [];
-          for (var i = 0; i < xs.length; i++)
-            acc[i] = f(xs[i]);
+          const acc = [];
+          for (let i = 0; i < xs.length; i++) acc[i] = f(xs[i]);
           return acc;
         }
       };
       var keys = function(xs) {
-        var acc = [];
-        for (var p in xs)
-          acc.push(p);
+        const acc = [];
+        for (const p in xs) acc.push(p);
         return acc;
       };
       var values = function(xs) {
-        var acc = [];
-        for (var p in xs)
-          acc.push(xs[p]);
+        const acc = [];
+        for (const p in xs) acc.push(xs[p]);
         return acc;
       };
       var size = function(xs) {
         if (xs.length) {
           return xs.length;
         } else {
-          var acc = 0;
-          for (var p in xs)
-            acc++;
+          let acc = 0;
+          for (const p in xs) acc++;
           return acc;
         }
       };
@@ -15181,16 +15191,17 @@ var rdfstore = (() => {
         return JSON.parse(JSON.stringify(value));
       };
       var isObject = function(value) {
-        var type = typeof value;
+        const type = typeof value;
         return type == "function" || value && type == "object" || false;
       };
       var create = /* @__PURE__ */ (function() {
         function Object2() {
         }
         return function(prototype) {
+          let result;
           if (isObject(prototype)) {
             Object2.prototype = prototype;
-            var result = new Object2();
+            result = new Object2();
             Object2.prototype = null;
           }
           return result || Object2();
@@ -15216,8 +15227,8 @@ var rdfstore = (() => {
         if (!arr.length) {
           return callback();
         }
-        var completed = 0;
-        var iterate = function() {
+        let completed = 0;
+        const iterate = function() {
           iterator(arr[completed], function(err) {
             if (err) {
               callback(err);
@@ -15241,20 +15252,19 @@ var rdfstore = (() => {
         if (!arr.length) {
           return callback();
         }
-        var failed = false;
-        var completed = 0;
-        var innerCallback = function(err) {
+        let failed = false;
+        let completed = 0;
+        const innerCallback = function(err) {
           if (err) {
             failed = true;
             throw new Error(err);
           }
           if (!failed) {
             completed++;
-            if (completed === arr.length)
-              callback();
+            if (completed === arr.length) callback();
           }
         };
-        for (var i = 0; i < arr.length; i++) {
+        for (let i = 0; i < arr.length; i++) {
           (function(arr2, i2, callback2, iterator2) {
             nextTick(function() {
               try {
@@ -15269,30 +15279,39 @@ var rdfstore = (() => {
         }
       };
       var reduce = function(arr, memo, iterator, callback) {
-        eachSeries(arr, function(x, callback2) {
-          iterator(memo, x, function(err, v) {
-            memo = v;
-            callback2(err);
-          });
-        }, function(err) {
-          callback(err, memo);
-        });
+        eachSeries(
+          arr,
+          function(x, callback2) {
+            iterator(memo, x, function(err, v) {
+              memo = v;
+              callback2(err);
+            });
+          },
+          function(err) {
+            callback(err, memo);
+          }
+        );
       };
       var seq = function() {
-        var fns = arguments;
+        const fns = arguments;
         return function() {
-          var that = this;
-          var args = Array.prototype.slice.call(arguments);
-          var callback = args.pop();
+          const that = this;
+          const args = Array.prototype.slice.call(arguments);
+          const callback = args.pop();
           reduce(
             fns,
             args,
             function(newargs, fn, cb) {
-              fn.apply(that, newargs.concat([function() {
-                var err = arguments[0];
-                var nextargs = Array.prototype.slice.call(arguments, 1);
-                cb(err, nextargs);
-              }]));
+              fn.apply(
+                that,
+                newargs.concat([
+                  function() {
+                    const err = arguments[0];
+                    const nextargs = Array.prototype.slice.call(arguments, 1);
+                    cb(err, nextargs);
+                  }
+                ])
+              );
             },
             function(err, results) {
               callback.apply(that, [err].concat(results));
@@ -15304,7 +15323,7 @@ var rdfstore = (() => {
         return e instanceof Error ? e : new Error(String(e));
       };
       var once = function(callback) {
-        var wrapped = function() {
+        const wrapped = function() {
           if (wrapped.called) {
             return;
           }
@@ -15315,8 +15334,8 @@ var rdfstore = (() => {
         return wrapped;
       };
       var toPromise = function(fn) {
-        var settle;
-        var promise = new Promise(function(resolve, reject2) {
+        let settle;
+        const promise = new Promise(function(resolve, reject2) {
           settle = function(err, result) {
             if (err) {
               reject2(toError(err));
@@ -15325,7 +15344,7 @@ var rdfstore = (() => {
             }
           };
         });
-        var done = once(settle);
+        const done = once(settle);
         try {
           fn(done);
         } catch (e) {
@@ -15390,7 +15409,6 @@ var rdfstore = (() => {
       "use strict";
       var SparqlParser = require_parser();
       var Utils = require_utils();
-      var _ = Utils;
       function NonSupportedSparqlFeatureError(feature, message) {
         this.name = "NonSupportedSparqlFeatureError";
         this.feature = feature;
@@ -15407,7 +15425,9 @@ var rdfstore = (() => {
       var AbstractQueryTree = function() {
       };
       AbstractQueryTree.prototype.parseQueryString = function(query_string) {
-        return SparqlParser.parse(query_string);
+        const syntaxTree = SparqlParser.parse(query_string);
+        if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
+        return syntaxTree;
       };
       AbstractQueryTree.prototype.parseExecutableUnit = function(executableUnit) {
         if (executableUnit.kind === "select") {
@@ -15436,27 +15456,26 @@ var rdfstore = (() => {
       };
       AbstractQueryTree.prototype.parseSelect = function(syntaxTree, graph) {
         if (syntaxTree == null) {
-          console.log("error parsing query");
           return null;
         } else {
-          var env = {};
+          const env = {};
           syntaxTree.pattern = this.build(syntaxTree.pattern, env, graph);
-          var scope = AbstractQueryTree.inScopeVariables(syntaxTree.pattern, {});
-          var introduce = function(clause, variable2) {
+          const scope = AbstractQueryTree.inScopeVariables(syntaxTree.pattern, {});
+          const introduce = function(clause, variable2) {
             if (scope[variable2.value] === true) {
               throw new SparqlParserError(clause + ": variable ?" + variable2.value + " is already in scope");
             }
             scope[variable2.value] = true;
           };
           if (Array.isArray(syntaxTree.group)) {
-            for (var i = 0; i < syntaxTree.group.length; i++) {
+            for (let i = 0; i < syntaxTree.group.length; i++) {
               if (syntaxTree.group[i].token === "aliased_expression") {
                 introduce("GROUP BY", syntaxTree.group[i].alias);
               }
             }
           }
           if (syntaxTree.projection != null) {
-            for (var j = 0; j < syntaxTree.projection.length; j++) {
+            for (let j = 0; j < syntaxTree.projection.length; j++) {
               if (syntaxTree.projection[j].kind === "aliased") {
                 introduce("SELECT", syntaxTree.projection[j].alias);
               }
@@ -15467,7 +15486,6 @@ var rdfstore = (() => {
       };
       AbstractQueryTree.prototype.parseInsertData = function(syntaxTree) {
         if (syntaxTree == null) {
-          console.log("error parsing query");
           return null;
         } else {
           return syntaxTree;
@@ -15479,29 +15497,29 @@ var rdfstore = (() => {
           return this._buildGroupGraphPattern(node, env, graph);
         } else if (node.token === "basicgraphpattern") {
           if (graph != null) {
-            for (var i = 0; i < node.triplesContext.length; i++) {
-              node.triplesContext[i].graph = _.clone(graph, true);
+            for (let i = 0; i < node.triplesContext.length; i++) {
+              node.triplesContext[i].graph = Utils.clone(graph, true);
             }
           }
-          var bgp = {
+          let bgp = {
             kind: "BGP",
             value: node.triplesContext
           };
           bgp = AbstractQueryTree.translatePathExpressionsInBGP(bgp, env);
           return bgp;
         } else if (node.token === "graphunionpattern") {
-          var a = this.build(node.value[0], env, graph);
-          var b = this.build(node.value[1], env, graph);
+          const a = this.build(node.value[0], env, graph);
+          const b = this.build(node.value[1], env, graph);
           return {
             kind: "UNION",
             value: [a, b]
           };
         } else if (node.token === "graphgraphpattern") {
-          var internal = null;
+          let internal = null;
           if (node.graph.token === "var") {
             internal = { token: "var", value: "graph:" + internalVariableCounter++ };
           }
-          var c = this.build(node.value, env, internal || node.graph);
+          const c = this.build(node.value, env, internal || node.graph);
           return {
             kind: "GRAPH",
             value: c,
@@ -15510,23 +15528,26 @@ var rdfstore = (() => {
           };
         } else {
           if (node.token != null) {
-            throw new NonSupportedSparqlFeatureError(node.token, "Non implemented SPARQL graph pattern: '" + node.token + "'");
+            throw new NonSupportedSparqlFeatureError(
+              node.token,
+              "Non implemented SPARQL graph pattern: '" + node.token + "'"
+            );
           } else {
             throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
           }
         }
       };
       AbstractQueryTree.translatePathExpressionsInBGP = function(bgp, env) {
-        var triples = [];
-        var paths = [];
-        for (var i = 0; i < bgp.value.length; i++) {
-          var triple = bgp.value[i];
+        const triples = [];
+        const paths = [];
+        for (let i = 0; i < bgp.value.length; i++) {
+          const triple = bgp.value[i];
           if (triple.predicate != null && triple.predicate.token === "path") {
-            var path = AbstractQueryTree.normalizePath(triple.predicate);
+            const path = AbstractQueryTree.normalizePath(triple.predicate);
             if (isPlainPath(path)) {
               expandPlainPath(triple.subject, path, triple.object, triple.graph, triples);
             } else {
-              var pathPattern = { kind: "PATH", subject: triple.subject, path, object: triple.object };
+              const pathPattern = { kind: "PATH", subject: triple.subject, path, object: triple.object };
               if (triple.graph != null) {
                 pathPattern.graph = triple.graph;
               }
@@ -15540,26 +15561,32 @@ var rdfstore = (() => {
           bgp.value = triples;
           return bgp;
         }
-        var parts = triples.length > 0 ? [{ kind: "BGP", value: triples, scoped: true }].concat(paths) : paths;
+        const parts = triples.length > 0 ? [{ kind: "BGP", value: triples, scoped: true }].concat(paths) : paths;
         return { kind: "BGP_SCOPE", value: parts };
       };
       AbstractQueryTree.normalizePath = function(node) {
         if (node.token !== "path") {
           return { type: "link", iri: node };
         }
-        var path;
+        let path;
         if (node.kind === "element") {
           path = AbstractQueryTree.normalizePath(node.value);
         } else if (node.kind === "sequence" || node.kind === "alternative") {
-          path = { type: node.kind === "sequence" ? "seq" : "alt", paths: node.value.map(AbstractQueryTree.normalizePath) };
+          path = {
+            type: node.kind === "sequence" ? "seq" : "alt",
+            paths: node.value.map(AbstractQueryTree.normalizePath)
+          };
         } else if (node.kind === "inversePath") {
           path = { type: "inverse", path: AbstractQueryTree.normalizePath(node.value) };
         } else if (node.kind === "negatedPropertySet") {
-          throw new NonSupportedSparqlFeatureError("negated property set", "Negated property sets (!) in property paths are not supported");
+          throw new NonSupportedSparqlFeatureError(
+            "negated property set",
+            "Negated property sets (!) in property paths are not supported"
+          );
         } else {
           throw new NonSupportedSparqlFeatureError("path expression " + node.kind);
         }
-        var modifier = node.modifier;
+        const modifier = node.modifier;
         if (modifier == null) {
           return path;
         } else if (modifier === "*") {
@@ -15569,7 +15596,10 @@ var rdfstore = (() => {
         } else if (modifier === "?") {
           return { type: "zeroOrOne", path };
         } else {
-          throw new NonSupportedSparqlFeatureError("property path modifier", "Property path modifiers {n,m} are not supported");
+          throw new NonSupportedSparqlFeatureError(
+            "property path modifier",
+            "Property path modifiers {n,m} are not supported"
+          );
         }
       };
       var isPlainPath = function(path) {
@@ -15585,17 +15615,17 @@ var rdfstore = (() => {
       };
       var expandPlainPath = function(subject, path, object, graph, acum) {
         if (path.type === "link") {
-          var triple = { subject: _.clone(subject, true), predicate: path.iri, object: _.clone(object, true) };
+          const triple = { subject: Utils.clone(subject, true), predicate: path.iri, object: Utils.clone(object, true) };
           if (graph != null) {
-            triple.graph = _.clone(graph, true);
+            triple.graph = Utils.clone(graph, true);
           }
           acum.push(triple);
         } else if (path.type === "inverse") {
           expandPlainPath(object, path.path, subject, graph, acum);
         } else {
-          var current = subject;
-          for (var i = 0; i < path.paths.length; i++) {
-            var next = i === path.paths.length - 1 ? object : { token: "var", value: "fresh:" + internalVariableCounter++ };
+          let current = subject;
+          for (let i = 0; i < path.paths.length; i++) {
+            const next = i === path.paths.length - 1 ? object : { token: "var", value: "fresh:" + internalVariableCounter++ };
             expandPlainPath(current, path.paths[i], next, graph, acum);
             current = next;
           }
@@ -15605,7 +15635,7 @@ var rdfstore = (() => {
         if (path.type === "link") {
           acum.push(path.iri);
         } else if (path.type === "seq" || path.type === "alt") {
-          for (var i = 0; i < path.paths.length; i++) {
+          for (let i = 0; i < path.paths.length; i++) {
             AbstractQueryTree.pathLinks(path.paths[i], acum);
           }
         } else {
@@ -15614,19 +15644,19 @@ var rdfstore = (() => {
         return acum;
       };
       AbstractQueryTree.prototype._buildGroupGraphPattern = function(node, env, graph) {
-        var f = node.filters || [];
-        var g = { kind: "EMPTY_PATTERN" };
+        const f = node.filters || [];
+        let g = { kind: "EMPTY_PATTERN" };
         if (graph != null) {
-          g.graph = _.clone(graph, true);
-          for (var i = 0; i < f.length; i++) {
+          g.graph = Utils.clone(graph, true);
+          for (let i = 0; i < f.length; i++) {
             AbstractQueryTree.setExistsGraph(f[i].value, graph);
           }
         }
-        var scope = {};
-        for (var i = 0; i < node.patterns.length; i++) {
-          var pattern = node.patterns[i];
+        const scope = {};
+        for (let i = 0; i < node.patterns.length; i++) {
+          const pattern = node.patterns[i];
           if (pattern.token === "bind") {
-            var variable2 = pattern.as.value;
+            const variable2 = pattern.as.value;
             if (scope[variable2] === true) {
               throw new SparqlParserError("BIND: variable ?" + variable2 + " is already in scope");
             }
@@ -15634,50 +15664,28 @@ var rdfstore = (() => {
             if (g.kind === "EXTEND") {
               g.binds.push(pattern);
             } else {
-              g = {
-                kind: "EXTEND",
-                value: g,
-                binds: [pattern]
-              };
+              g = { kind: "EXTEND", value: g, binds: [pattern] };
             }
           } else if (pattern.token === "optionalgraphpattern") {
-            var parsedPattern = this.build(pattern.value, env, graph);
+            const parsedPattern = this.build(pattern.value, env, graph);
             AbstractQueryTree.inScopeVariables(parsedPattern, scope);
             if (parsedPattern.kind === "FILTER") {
-              g = {
-                kind: "LEFT_JOIN",
-                lvalue: g,
-                rvalue: parsedPattern.value,
-                filter: parsedPattern.filter
-              };
+              g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern.value, filter: parsedPattern.filter };
             } else {
-              g = {
-                kind: "LEFT_JOIN",
-                lvalue: g,
-                rvalue: parsedPattern,
-                filter: true
-              };
+              g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: true };
             }
           } else {
-            var parsedPattern = this.build(pattern, env, graph);
+            const parsedPattern = this.build(pattern, env, graph);
             AbstractQueryTree.inScopeVariables(parsedPattern, scope);
             if (g.kind == "EMPTY_PATTERN" && (graph == null || parsedPattern.kind !== "GRAPH")) {
               g = parsedPattern;
             } else {
-              g = {
-                kind: "JOIN",
-                lvalue: g,
-                rvalue: parsedPattern
-              };
+              g = { kind: "JOIN", lvalue: g, rvalue: parsedPattern };
             }
           }
         }
         if (f.length != 0) {
-          return {
-            kind: "FILTER",
-            filter: f,
-            value: g
-          };
+          return { kind: "FILTER", filter: f, value: g };
         } else {
           return g;
         }
@@ -15687,17 +15695,17 @@ var rdfstore = (() => {
           return;
         }
         if (expression.expressionType === "builtincall" && (expression.builtincall === "exists" || expression.builtincall === "notexists")) {
-          expression.graph = _.clone(graph, true);
+          expression.graph = Utils.clone(graph, true);
         } else {
-          for (var p in expression) {
+          for (const p in expression) {
             AbstractQueryTree.setExistsGraph(expression[p], graph);
           }
         }
       };
       AbstractQueryTree.inScopeVariables = function(aqt, acum) {
         if (aqt.kind === "BGP") {
-          for (var i = 0; i < aqt.value.length; i++) {
-            var triple = aqt.value[i];
+          for (let i = 0; i < aqt.value.length; i++) {
+            const triple = aqt.value[i];
             ["subject", "predicate", "object"].forEach(function(component) {
               if (triple[component] != null && triple[component].token === "var") {
                 acum[triple[component].value] = true;
@@ -15729,7 +15737,7 @@ var rdfstore = (() => {
           AbstractQueryTree.inScopeVariables(aqt.value, acum);
         } else if (aqt.kind === "EXTEND") {
           AbstractQueryTree.inScopeVariables(aqt.value, acum);
-          for (var j = 0; j < aqt.binds.length; j++) {
+          for (let j = 0; j < aqt.binds.length; j++) {
             acum[aqt.binds[j].as.value] = true;
           }
         }
@@ -15744,16 +15752,20 @@ var rdfstore = (() => {
         } else if (aqt.kind === "BGP") {
           acum = acum.concat(aqt.value);
         } else if (aqt.kind === "PATH") {
-          var links = AbstractQueryTree.pathLinks(aqt.path, []);
-          for (var i = 0; i < links.length; i++) {
-            var triple = { subject: { token: "var", value: "path:s" }, predicate: links[i], object: { token: "var", value: "path:o" } };
+          const links = AbstractQueryTree.pathLinks(aqt.path, []);
+          for (let i = 0; i < links.length; i++) {
+            const triple = {
+              subject: { token: "var", value: "path:s" },
+              predicate: links[i],
+              object: { token: "var", value: "path:o" }
+            };
             if (aqt.graph != null) {
               triple.graph = aqt.graph;
             }
             acum.push(triple);
           }
         } else if (aqt.kind === "BGP_SCOPE") {
-          for (var j = 0; j < aqt.value.length; j++) {
+          for (let j = 0; j < aqt.value.length; j++) {
             acum = this.collectBasicTriples(aqt.value[j], acum);
           }
         } else if (aqt.kind === "UNION") {
@@ -15775,12 +15787,13 @@ var rdfstore = (() => {
         return acum;
       };
       AbstractQueryTree.prototype.bind = function(aqt, bindings) {
+        const that = this;
         if (aqt.graph != null && aqt.graph.token && aqt.graph.token === "var" && bindings[aqt.graph.value] != null) {
           aqt.graph = bindings[aqt.graph.value];
         }
         if (aqt.filter != null) {
-          var acum = [];
-          for (var i = 0; i < aqt.filter.length; i++) {
+          const acum = [];
+          for (let i = 0; i < aqt.filter.length; i++) {
             aqt.filter[i].value = this._bindFilter(aqt.filter[i].value, bindings);
             acum.push(aqt.filter[i]);
           }
@@ -15798,7 +15811,6 @@ var rdfstore = (() => {
             aqt.object = bindings[aqt.object.value];
           }
         } else if (aqt.kind === "BGP_SCOPE") {
-          var that = this;
           aqt.value = aqt.value.map(function(part) {
             return that.bind(part, bindings);
           });
@@ -15807,8 +15819,8 @@ var rdfstore = (() => {
           aqt.value[1] = this.bind(aqt.value[1], bindings);
         } else if (aqt.kind === "GRAPH") {
           if (aqt.internal != null && aqt.graph.token !== "var") {
-            var graphBindings = {};
-            for (var v in bindings) {
+            const graphBindings = {};
+            for (const v in bindings) {
               graphBindings[v] = bindings[v];
             }
             graphBindings[aqt.internal.value] = aqt.graph;
@@ -15821,13 +15833,11 @@ var rdfstore = (() => {
           aqt.lvalue = this.bind(aqt.lvalue, bindings);
           aqt.rvalue = this.bind(aqt.rvalue, bindings);
         } else if (aqt.kind === "FILTER") {
-          var that = this;
           aqt.value = this.bind(aqt.value, bindings);
           aqt.filter = aqt.filter.map(function(f) {
             return { token: "filter", value: that._bindFilter(f.value, bindings) };
           });
         } else if (aqt.kind === "EXTEND") {
-          var that = this;
           aqt.value = this.bind(aqt.value, bindings);
           aqt.binds = aqt.binds.map(function(b) {
             return { token: "bind", expression: that._bindFilter(b.expression, bindings), as: b.as };
@@ -15839,10 +15849,10 @@ var rdfstore = (() => {
         return aqt;
       };
       AbstractQueryTree.prototype._bindTripleContext = function(triples, bindings) {
-        for (var i = 0; i < triples.length; i++) {
+        for (let i = 0; i < triples.length; i++) {
           delete triples[i]["variables"];
-          for (var p in triples[i]) {
-            var comp = triples[i][p];
+          for (const p in triples[i]) {
+            const comp = triples[i][p];
             if (comp != null && comp.token === "var" && bindings[comp.value] != null) {
               triples[i][p] = bindings[comp.value];
             }
@@ -15852,38 +15862,38 @@ var rdfstore = (() => {
       };
       AbstractQueryTree.prototype._bindFilter = function(filterExpr, bindings) {
         if (filterExpr.expressionType != null) {
-          var expressionType = filterExpr.expressionType;
+          const expressionType = filterExpr.expressionType;
           if (expressionType == "relationalexpression") {
             filterExpr.op1 = this._bindFilter(filterExpr.op1, bindings);
             filterExpr.op2 = this._bindFilter(filterExpr.op2, bindings);
           } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            for (var i = 0; i < filterExpr.operands.length; i++) {
+            for (let i = 0; i < filterExpr.operands.length; i++) {
               filterExpr.operands[i] = this._bindFilter(filterExpr.operands[i], bindings);
             }
           } else if (expressionType == "additiveexpression") {
             filterExpr.summand = this._bindFilter(filterExpr.summand, bindings);
-            for (var i = 0; i < filterExpr.summands.length; i++) {
+            for (let i = 0; i < filterExpr.summands.length; i++) {
               filterExpr.summands[i].expression = this._bindFilter(filterExpr.summands[i].expression, bindings);
             }
           } else if (expressionType == "builtincall") {
-            for (var i = 0; i < filterExpr.args.length; i++) {
+            for (let i = 0; i < filterExpr.args.length; i++) {
               filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
             }
           } else if (expressionType == "multiplicativeexpression") {
             filterExpr.factor = this._bindFilter(filterExpr.factor, bindings);
-            for (var i = 0; i < filterExpr.factors.length; i++) {
+            for (let i = 0; i < filterExpr.factors.length; i++) {
               filterExpr.factors[i].expression = this._bindFilter(filterExpr.factors[i].expression, bindings);
             }
           } else if (expressionType == "unaryexpression") {
             filterExpr.expression = this._bindFilter(filterExpr.expression, bindings);
           } else if (expressionType == "irireforfunction") {
-            for (var i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
+            for (let i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
               filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
             }
           } else if (expressionType == "atomic") {
             if (filterExpr.primaryexpression == "var") {
               if (bindings[filterExpr.value.value] != null) {
-                var val = bindings[filterExpr.value.value];
+                const val = bindings[filterExpr.value.value];
                 if (val.token === "uri") {
                   filterExpr.primaryexpression = "iri";
                 } else {
@@ -15898,11 +15908,11 @@ var rdfstore = (() => {
       };
       AbstractQueryTree.prototype.replace = function(aqt, from, to, ns) {
         if (aqt.graph != null && aqt.graph.token && aqt.graph.token === from.token && aqt.graph.value == from.value) {
-          aqt.graph = _.clone(to, true);
+          aqt.graph = Utils.clone(to, true);
         }
         if (aqt.filter != null) {
-          var acum = [];
-          for (var i = 0; i < aqt.filter.length; i++) {
+          const acum = [];
+          for (let i = 0; i < aqt.filter.length; i++) {
             aqt.filter[i].value = this._replaceFilter(aqt.filter[i].value, from, to, ns);
             acum.push(aqt.filter[i]);
           }
@@ -15913,11 +15923,11 @@ var rdfstore = (() => {
         } else if (aqt.kind === "BGP") {
           aqt.value = this._replaceTripleContext(aqt.value, from, to, ns);
         } else if (aqt.kind === "PATH") {
-          var endpoints = this._replaceTripleContext([{ subject: aqt.subject, object: aqt.object }], from, to, ns)[0];
+          const endpoints = this._replaceTripleContext([{ subject: aqt.subject, object: aqt.object }], from, to, ns)[0];
           aqt.subject = endpoints.subject;
           aqt.object = endpoints.object;
         } else if (aqt.kind === "BGP_SCOPE") {
-          var that = this;
+          const that = this;
           aqt.value = aqt.value.map(function(part) {
             return that.replace(part, from, to, ns);
           });
@@ -15940,9 +15950,9 @@ var rdfstore = (() => {
         return aqt;
       };
       AbstractQueryTree.prototype._replaceTripleContext = function(triples, from, to, ns) {
-        for (var i = 0; i < triples.length; i++) {
-          for (var p in triples[i]) {
-            var comp = triples[i][p];
+        for (let i = 0; i < triples.length; i++) {
+          for (const p in triples[i]) {
+            const comp = triples[i][p];
             if (comp.token === "var" && from.token === "var" && comp.value === from.value) {
               triples[i][p] = to;
             } else if (comp.token === "blank" && from.token === "blank" && comp.value === from.value) {
@@ -15958,36 +15968,41 @@ var rdfstore = (() => {
       };
       AbstractQueryTree.prototype._replaceFilter = function(filterExpr, from, to, ns) {
         if (filterExpr.expressionType != null) {
-          var expressionType = filterExpr.expressionType;
+          const expressionType = filterExpr.expressionType;
           if (expressionType == "relationalexpression") {
             filterExpr.op1 = this._replaceFilter(filterExpr.op1, from, to, ns);
             filterExpr.op2 = this._replaceFilter(filterExpr.op2, from, to, ns);
           } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            for (var i = 0; i < filterExpr.operands.length; i++) {
+            for (let i = 0; i < filterExpr.operands.length; i++) {
               filterExpr.operands[i] = this._replaceFilter(filterExpr.operands[i], from, to, ns);
             }
           } else if (expressionType == "additiveexpression") {
             filterExpr.summand = this._replaceFilter(filterExpr.summand, from, to, ns);
-            for (var i = 0; i < filterExpr.summands.length; i++) {
-              filterExpr.summands[i].expression = this._replaceFilter(filterExpr.summands[i].expression, from, to, ns);
+            for (let i = 0; i < filterExpr.summands.length; i++) {
+              filterExpr.summands[i].expression = this._replaceFilter(
+                filterExpr.summands[i].expression,
+                from,
+                to,
+                ns
+              );
             }
           } else if (expressionType == "builtincall") {
-            for (var i = 0; i < filterExpr.args.length; i++) {
+            for (let i = 0; i < filterExpr.args.length; i++) {
               filterExpr.args[i] = this._replaceFilter(filterExpr.args[i], from, to, ns);
             }
           } else if (expressionType == "multiplicativeexpression") {
             filterExpr.factor = this._replaceFilter(filterExpr.factor, from, to, ns);
-            for (var i = 0; i < filterExpr.factors.length; i++) {
+            for (let i = 0; i < filterExpr.factors.length; i++) {
               filterExpr.factors[i].expression = this._replaceFilter(filterExpr.factors[i].expression, from, to, ns);
             }
           } else if (expressionType == "unaryexpression") {
             filterExpr.expression = this._replaceFilter(filterExpr.expression, from, to, ns);
           } else if (expressionType == "irireforfunction") {
-            for (var i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
+            for (let i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
               filterExpr.args[i] = this._replaceFilter(filterExpr.args[i], from, to, ns);
             }
           } else if (expressionType == "atomic") {
-            var val = null;
+            let val = null;
             if (filterExpr.primaryexpression == from.token && filterExpr.value == from.value) {
               val = to.value;
             } else if (filterExpr.primaryexpression == "iri" && from.token == "uri" && filterExpr.value == from.value) {
@@ -16017,9 +16032,8 @@ var rdfstore = (() => {
   var require_btree = __commonJS({
     "src/btree.js"(exports, module) {
       "use strict";
-      var utils = require_utils();
-      var async = utils;
-      var nextTick = utils.nextTick;
+      var Utils = require_utils();
+      var nextTick = Utils.nextTick;
       var left = -1;
       var right = 1;
       var Tree = function(order, f) {
@@ -16028,7 +16042,7 @@ var rdfstore = (() => {
           this.root = this._allocateNode();
           this.root.isLeaf = true;
           this.root.level = 0;
-          var that = this;
+          const that = this;
           this._diskWrite(this.root, function(root) {
             that.root = root;
             that._updateRootNode(that.root, function(n) {
@@ -16071,12 +16085,12 @@ var rdfstore = (() => {
         f(node);
       };
       Tree.prototype.search = function(key, f, checkExists) {
-        var node = this.root;
-        var tree = this;
+        const node = this.root;
+        const tree = this;
         tree.__search(tree, key, node, f, checkExists);
       };
       Tree.prototype.__search = function(tree, key, node, f, checkExists) {
-        var idx = 0;
+        let idx = 0;
         while (idx < node.numberActives && tree.comparator(key, node.keys[idx].key) === 1) {
           idx++;
         }
@@ -16100,43 +16114,48 @@ var rdfstore = (() => {
         this.__walk(this, this.root, f, e);
       };
       Tree.prototype.__walk = function(tree, node, f, callback) {
-        var max = node.numberActives;
-        var i = 0;
+        const max = node.numberActives;
+        let i = 0;
         if (node.isLeaf) {
           for (i = 0; i < node.numberActives; i++) {
             f(node.keys[i]);
           }
           return callback();
         } else {
-          async.whilst(function() {
-            return i < max;
-          }, function(c) {
-            tree._diskRead(node.children[i], function(n) {
-              tree.__walk(tree, n, f, function() {
-                tree._diskRead(node.keys[i], function(n2) {
-                  f(n2);
-                  i++;
-                  c();
+          Utils.whilst(
+            function() {
+              return i < max;
+            },
+            function(c) {
+              tree._diskRead(node.children[i], function(n) {
+                tree.__walk(tree, n, f, function() {
+                  tree._diskRead(node.keys[i], function(n2) {
+                    f(n2);
+                    i++;
+                    c();
+                  });
                 });
               });
-            });
-          }, function() {
-            tree._diskRead(node.children[max], function(node2) {
-              tree.__walk(tree, node2, f, function() {
-                callback();
+            },
+            function() {
+              tree._diskRead(node.children[max], function(node2) {
+                tree.__walk(tree, node2, f, function() {
+                  callback();
+                });
               });
-            });
-          });
+            }
+          );
         }
       };
       Tree.prototype._splitChild = function(parent, index, child, callback) {
-        var newChild = this._allocateNode();
+        const newChild = this._allocateNode();
         newChild.isLeaf = child.isLeaf;
         newChild.level = child.level;
         newChild.numberActives = this.order - 1;
-        var newParentChild = child.keys[this.order - 1];
+        const newParentChild = child.keys[this.order - 1];
         child.keys[this.order - 1] = null;
-        for (var i = 0; i < this.order - 1; i++) {
+        let i;
+        for (i = 0; i < this.order - 1; i++) {
           newChild.keys[i] = child.keys[i + this.order];
           child.keys[i + this.order] = null;
           if (!child.isLeaf) {
@@ -16158,7 +16177,7 @@ var rdfstore = (() => {
         }
         parent.keys[index] = newParentChild;
         parent.numberActives++;
-        var that = this;
+        const that = this;
         this._diskWrite(newChild, function(newChild2) {
           that._diskWrite(parent, function(parent2) {
             parent2.children[index + 1] = newChild2;
@@ -16170,12 +16189,12 @@ var rdfstore = (() => {
       };
       Tree.prototype.insert = function(key, data, callback) {
         if (this.root.numberActives === 2 * this.order - 1) {
-          var newRoot = this._allocateNode();
+          let newRoot = this._allocateNode();
           newRoot.isLeaf = false;
           newRoot.level = this.root.level + 1;
           newRoot.numberActives = 0;
           newRoot.children[0] = this.root;
-          var that = this;
+          const that = this;
           this._splitChild(newRoot, 0, this.root, function(updatedParent) {
             newRoot = updatedParent;
             that.root = newRoot;
@@ -16188,7 +16207,7 @@ var rdfstore = (() => {
         }
       };
       Tree.prototype._insertNonFull = function(node, key, data, callback) {
-        var idx = node.numberActives - 1;
+        const idx = node.numberActives - 1;
         this.__insertNonFull(this, node, idx, key, data, callback);
       };
       Tree.prototype.__insertNonFull = function(tree, node, idx, key, data, callback) {
@@ -16196,11 +16215,19 @@ var rdfstore = (() => {
           while (idx >= 0 && tree.comparator(key, node.keys[idx].key) === -1) {
             idx--;
           }
+          if (idx >= 0 && tree.comparator(key, node.keys[idx].key) === 0) {
+            node.keys[idx].data = data;
+            return tree._diskWrite(node, callback);
+          }
           idx++;
-          var that = tree;
+          const that = tree;
           tree._diskRead(node.children[idx], function(child) {
             if (child.numberActives === 2 * that.order - 1) {
               that._splitChild(node, idx, child, function() {
+                if (that.comparator(key, node.keys[idx].key) === 0) {
+                  node.keys[idx].data = data;
+                  return that._diskWrite(node, callback);
+                }
                 if (that.comparator(key, node.keys[idx].key) === 1) {
                   idx++;
                 }
@@ -16217,14 +16244,18 @@ var rdfstore = (() => {
             }
           });
         } else {
-          while (idx >= 0 && tree.comparator(key, node.keys[idx].key) === -1) {
-            node.keys[idx + 1] = node.keys[idx];
-            idx--;
+          let pos = idx;
+          while (pos >= 0 && tree.comparator(key, node.keys[pos].key) === -1) {
+            pos--;
           }
-          if (idx >= 0 && tree.comparator(key, node.keys[idx].key) === 0) {
-            node.keys[idx] = { key, data };
+          if (pos >= 0 && tree.comparator(key, node.keys[pos].key) === 0) {
+            node.keys[pos] = { key, data };
           } else {
-            node.keys[idx + 1] = { key, data };
+            while (idx > pos) {
+              node.keys[idx + 1] = node.keys[idx];
+              idx--;
+            }
+            node.keys[pos + 1] = { key, data };
             node.numberActives++;
           }
           tree._diskWrite(node, function(node2) {
@@ -16233,33 +16264,33 @@ var rdfstore = (() => {
         }
       };
       Tree.prototype.delete = function(key, callback) {
-        var node = this.root;
+        const node = this.root;
         Tree.prototype.__deleteSearchNode(this, key, node, callback);
       };
       Tree.prototype.__deleteSearchNode = function(tree, key, node, callback) {
-        var i = 0;
+        let i = 0;
         if (node.numberActives === 0) {
           return callback(false);
         }
         while (i < node.numberActives && tree.comparator(key, node.keys[i].key) === 1) {
           i++;
         }
-        var idx = i;
+        const idx = i;
         if (i < node.numberActives && tree.comparator(key, node.keys[i].key) === 0) {
           return tree.__deleteNodeFound(tree, idx, key, node, callback);
         }
         if (node.isLeaf === true) {
           return callback(false);
         }
-        var parent = node;
+        const parent = node;
         tree._diskRead(node.children[i], function(node2) {
           if (node2 === null) {
             return callback(false);
           }
-          var isLsiblingNull = false;
-          var isRsiblingNull = false;
-          var rsiblingIndex = null;
-          var lsiblingIndex = null;
+          let isLsiblingNull = false;
+          let isRsiblingNull = false;
+          let rsiblingIndex = null;
+          let lsiblingIndex = null;
           if (idx === parent.numberActives) {
             isRsiblingNull = true;
             lsiblingIndex = parent.children[idx - 1];
@@ -16346,7 +16377,8 @@ var rdfstore = (() => {
                   tree._mergeNodes(tmpNode, node.keys[idx], tmpNode2, function(combNode) {
                     node.children[idx] = combNode;
                     idx++;
-                    for (var i = idx; i < node.numberActives; i++) {
+                    let i;
+                    for (i = idx; i < node.numberActives; i++) {
                       node.children[i] = node.children[i + 1];
                       node.keys[i - 1] = node.keys[i];
                     }
@@ -16375,7 +16407,7 @@ var rdfstore = (() => {
         if (position === right) {
           i--;
         }
-        var that = this;
+        const that = this;
         that._diskRead(parent.children[i], function(lchild) {
           that._diskRead(parent.children[i + 1], function(rchild) {
             if (position == left) {
@@ -16384,7 +16416,7 @@ var rdfstore = (() => {
               rchild.children[0] = null;
               lchild.numberActives++;
               parent.keys[i] = rchild.keys[0];
-              for (var _i = 1; _i < rchild.numberActives; _i++) {
+              for (let _i = 1; _i < rchild.numberActives; _i++) {
                 rchild.keys[_i - 1] = rchild.keys[_i];
                 rchild.children[_i - 1] = rchild.children[_i];
               }
@@ -16392,7 +16424,7 @@ var rdfstore = (() => {
               rchild.numberActives--;
             } else {
               rchild.children[rchild.numberActives + 1] = rchild.children[rchild.numberActives];
-              for (var _i = rchild.numberActives; _i > 0; _i--) {
+              for (let _i = rchild.numberActives; _i > 0; _i--) {
                 rchild.children[_i] = rchild.children[_i - 1];
                 rchild.keys[_i] = rchild.keys[_i - 1];
               }
@@ -16417,9 +16449,8 @@ var rdfstore = (() => {
         });
       };
       Tree.prototype._mergeSiblings = function(parent, index, pos, callback) {
-        var i, j;
-        var n1, n2;
-        var tolookn1, tolookn2;
+        let i, j;
+        let tolookn1, tolookn2;
         if (index === parent.numberActives) {
           index--;
           tolookn1 = parent.children[parent.numberActives - 1];
@@ -16428,29 +16459,29 @@ var rdfstore = (() => {
           tolookn1 = parent.children[index];
           tolookn2 = parent.children[index + 1];
         }
-        var that = this;
-        that._diskRead(tolookn1, function(n12) {
-          that._diskRead(tolookn2, function(n22) {
-            var newNode = that._allocateNode();
-            newNode.isLeaf = n12.isLeaf;
-            newNode.level = n12.level;
+        const that = this;
+        that._diskRead(tolookn1, function(n1) {
+          that._diskRead(tolookn2, function(n2) {
+            const newNode = that._allocateNode();
+            newNode.isLeaf = n1.isLeaf;
+            newNode.level = n1.level;
             for (j = 0; j < that.order - 1; j++) {
-              newNode.keys[j] = n12.keys[j];
-              newNode.children[j] = n12.children[j];
+              newNode.keys[j] = n1.keys[j];
+              newNode.children[j] = n1.children[j];
             }
             newNode.keys[that.order - 1] = parent.keys[index];
-            newNode.children[that.order - 1] = n12.children[that.order - 1];
+            newNode.children[that.order - 1] = n1.children[that.order - 1];
             for (j = 0; j < that.order - 1; j++) {
-              newNode.keys[j + that.order] = n22.keys[j];
-              newNode.children[j + that.order] = n22.children[j];
+              newNode.keys[j + that.order] = n2.keys[j];
+              newNode.children[j + that.order] = n2.children[j];
             }
-            newNode.children[2 * that.order - 1] = n22.children[that.order - 1];
+            newNode.children[2 * that.order - 1] = n2.children[that.order - 1];
             parent.children[index] = newNode;
             for (j = index; j < parent.numberActives; j++) {
               parent.keys[j] = parent.keys[j + 1];
               parent.children[j + 1] = parent.children[j + 2];
             }
-            newNode.numberActives = n12.numberActives + n22.numberActives + 1;
+            newNode.numberActives = n1.numberActives + n2.numberActives + 1;
             parent.numberActives--;
             for (i = parent.numberActives; i < 2 * that.order - 1; i++) {
               parent.keys[i] = null;
@@ -16465,8 +16496,8 @@ var rdfstore = (() => {
             }
             that._diskWrite(newNode, function(newNode2) {
               that._diskWrite(parent, function(parent2) {
-                that._diskDelete(n12, function() {
-                  that._diskDelete(n22, function() {
+                that._diskDelete(n1, function() {
+                  that._diskDelete(n2, function() {
                     if (that.root === newNode2) {
                       that._updateRootNode(that.root, function() {
                         return callback(newNode2);
@@ -16482,16 +16513,14 @@ var rdfstore = (() => {
         });
       };
       Tree.prototype._deleteKeyFromNode = function(node, index, callback) {
-        var keysMax = 2 * this.order - 1;
+        let keysMax = 2 * this.order - 1;
         if (node.numberActives < keysMax) {
           keysMax = node.numberActives;
         }
-        ;
-        var i;
+        let i;
         if (node.isLeaf === false) {
           return false;
         }
-        var key = node.keys[index];
         for (i = index; i < keysMax - 1; i++) {
           node.keys[i] = node.keys[i + 1];
         }
@@ -16502,9 +16531,8 @@ var rdfstore = (() => {
         });
       };
       Tree.prototype._mergeNodes = function(n1, key, n2, callback) {
-        var newNode;
-        var i;
-        newNode = this._allocateNode();
+        let i;
+        const newNode = this._allocateNode();
         newNode.isLeaf = true;
         for (i = 0; i < n1.numberActives; i++) {
           newNode.keys[i] = n1.keys[i];
@@ -16520,7 +16548,7 @@ var rdfstore = (() => {
         newNode.numberActives = n1.numberActives + n2.numberActives + 1;
         newNode.isLeaf = n1.isLeaf;
         newNode.level = n1.level;
-        var that = this;
+        const that = this;
         this._diskWrite(newNode, function(newNode2) {
           that._diskDelete(n1, function() {
             that._diskDelete(n2, function() {
@@ -16530,7 +16558,7 @@ var rdfstore = (() => {
         });
       };
       Tree.prototype._getMaxKeyPos = function(tree, node, callback) {
-        var node_pos = {};
+        const node_pos = {};
         if (node === null) {
           return callback(null);
         }
@@ -16547,7 +16575,7 @@ var rdfstore = (() => {
         }
       };
       Tree.prototype._getMinKeyPos = function(tree, node, callback) {
-        var node_pos = {};
+        const node_pos = {};
         if (node === null) {
           callback(null);
         }
@@ -16582,8 +16610,7 @@ var rdfstore = (() => {
     "src/quad_index.js"(exports, module) {
       "use strict";
       var BaseTree = require_btree().Tree;
-      var _ = require_utils();
-      var async = require_utils();
+      var Utils = require_utils();
       var NodeKey = function(components, order) {
         this.subject = components.subject;
         this.predicate = components.predicate;
@@ -16592,8 +16619,8 @@ var rdfstore = (() => {
         this.order = order;
       };
       NodeKey.prototype.comparator = function(keyPattern) {
-        for (var i = 0; i < this.order.length; i++) {
-          var component = this.order[i];
+        for (let i = 0; i < this.order.length; i++) {
+          const component = this.order[i];
           if (keyPattern[component] == null) {
             return 0;
           } else {
@@ -16613,10 +16640,10 @@ var rdfstore = (() => {
         this.graph = components.graph;
         this.indexKey = [];
         this.keyComponents = {};
-        var order = [];
-        var indiferent = [];
-        var that = this;
-        _.forEach(["subject", "predicate", "object", "graph"], function(component) {
+        const order = [];
+        const indiferent = [];
+        const that = this;
+        Utils.forEach(["subject", "predicate", "object", "graph"], function(component) {
           if (typeof that[component] === "string") {
             indiferent.push(component);
             that.keyComponents[component] = null;
@@ -16634,10 +16661,10 @@ var rdfstore = (() => {
           this.componentOrder = params.componentOrder;
           BaseTree.call(this, params.order, function(tree) {
             tree.comparator = function(a, b) {
-              for (var i = 0; i < tree.componentOrder.length; i++) {
-                var component = tree.componentOrder[i];
-                var vala = a[component];
-                var valb = b[component];
+              for (let i = 0; i < tree.componentOrder.length; i++) {
+                const component = tree.componentOrder[i];
+                const vala = a[component];
+                const valb = b[component];
                 if (vala < valb) {
                   return -1;
                 } else if (vala > valb) {
@@ -16647,8 +16674,8 @@ var rdfstore = (() => {
               return 0;
             };
             tree.rangeComparator = function(a, b) {
-              for (var i = 0; i < tree.componentOrder.length; i++) {
-                var component = tree.componentOrder[i];
+              for (let i = 0; i < tree.componentOrder.length; i++) {
+                const component = tree.componentOrder[i];
                 if (b[component] == null || a[component] == null) {
                   return 0;
                 } else {
@@ -16665,60 +16692,73 @@ var rdfstore = (() => {
           });
         }
       };
-      QuadIndex.prototype = _.create(BaseTree.prototype, { "constructor": BaseTree });
+      QuadIndex.prototype = Utils.create(BaseTree.prototype, { constructor: BaseTree });
       QuadIndex.prototype.insert = function(quad2, callback) {
         BaseTree.prototype.insert.call(this, quad2, null, function(result) {
           callback(result);
         });
       };
       QuadIndex.prototype.search = function(quad2, callback) {
-        BaseTree.prototype.search.call(this, quad2, function(result) {
-          callback(result);
-        }, true);
+        BaseTree.prototype.search.call(
+          this,
+          quad2,
+          function(result) {
+            callback(result);
+          },
+          true
+        );
       };
       QuadIndex.prototype.range = function(pattern, callback) {
         this._rangeTraverse(this, this.root, pattern, callback);
       };
       QuadIndex.prototype._rangeTraverse = function(tree, node, pattern, callback) {
-        var patternKey = pattern.key;
-        var acum = [];
-        var pendingNodes = [node];
-        async.whilst(function() {
-          return pendingNodes.length > 0;
-        }, function(k) {
-          var node2 = pendingNodes.shift();
-          var idxMin = 0;
-          while (idxMin < node2.numberActives && tree.rangeComparator(node2.keys[idxMin].key, patternKey) === -1) {
-            idxMin++;
-          }
-          if (node2.isLeaf === true) {
-            var idxMax = idxMin;
-            while (idxMax < node2.numberActives && tree.rangeComparator(node2.keys[idxMax].key, patternKey) === 0) {
-              acum.push(node2.keys[idxMax].key);
-              idxMax++;
+        const patternKey = pattern.key;
+        const acum = [];
+        const pendingNodes = [node];
+        Utils.whilst(
+          function() {
+            return pendingNodes.length > 0;
+          },
+          function(k) {
+            const node2 = pendingNodes.shift();
+            let idxMin = 0;
+            while (idxMin < node2.numberActives && tree.rangeComparator(node2.keys[idxMin].key, patternKey) === -1) {
+              idxMin++;
             }
-            k();
-          } else {
-            tree._diskRead(node2.children[idxMin], function(childNode) {
-              pendingNodes.push(childNode);
-              var idxMax2 = idxMin;
-              async.whilst(function() {
-                return idxMax2 < node2.numberActives && tree.rangeComparator(node2.keys[idxMax2].key, patternKey) === 0;
-              }, function(kk) {
-                acum.push(node2.keys[idxMax2].key);
-                idxMax2++;
-                tree._diskRead(node2.children[idxMax2], function(childNode2) {
-                  pendingNodes.push(childNode2);
-                  kk();
-                });
-              }, function() {
-                k();
+            if (node2.isLeaf === true) {
+              let idxMax = idxMin;
+              while (idxMax < node2.numberActives && tree.rangeComparator(node2.keys[idxMax].key, patternKey) === 0) {
+                acum.push(node2.keys[idxMax].key);
+                idxMax++;
+              }
+              k();
+            } else {
+              tree._diskRead(node2.children[idxMin], function(childNode) {
+                pendingNodes.push(childNode);
+                let idxMax = idxMin;
+                Utils.whilst(
+                  function() {
+                    return idxMax < node2.numberActives && tree.rangeComparator(node2.keys[idxMax].key, patternKey) === 0;
+                  },
+                  function(kk) {
+                    acum.push(node2.keys[idxMax].key);
+                    idxMax++;
+                    tree._diskRead(node2.children[idxMax], function(childNode2) {
+                      pendingNodes.push(childNode2);
+                      kk();
+                    });
+                  },
+                  function() {
+                    k();
+                  }
+                );
               });
-            });
+            }
+          },
+          function() {
+            callback(acum);
           }
-        }, function() {
-          callback(acum);
-        });
+        );
       };
       module.exports = {
         QuadIndex,
@@ -16728,861 +16768,277 @@ var rdfstore = (() => {
     }
   });
 
-  // src/query_plan.js
-  var require_query_plan = __commonJS({
-    "src/query_plan.js"(exports, module) {
-      "use strict";
-      var _ = require_utils();
-      var async = require_utils();
-      var QueryPlanDPSize = {};
-      QueryPlanDPSize.variablesInBGP = function(bgp) {
-        var variables = bgp.variables;
-        if (variables) {
-          return variables;
-        }
-        var components = bgp.value || bgp;
-        variables = [];
-        for (var comp in components) {
-          if (components[comp] && components[comp].token === "var") {
-            variables.push(components[comp].value);
-          } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
-            variables.push("blank:" + components[comp].value);
-          }
-        }
-        bgp.variables = variables;
-        return variables;
-      };
-      QueryPlanDPSize.connected = function(leftPlan, rightPlan) {
-        var varsLeft = "/" + leftPlan.vars.join("/") + "/";
-        for (var i = 0; i < rightPlan.vars.length; i++) {
-          if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
-            return true;
-          }
-        }
-        return false;
-      };
-      var intersection = function(arr1, arr2) {
-        var acc = {};
-        for (var i = 0; i < arr1.lenght; i++) {
-          acc[arr1[i]] = 1;
-        }
-        for (i = 0; i < arr2.length; i++) {
-          var val = acc[arr2[i]] || 0;
-          val++;
-          acc[arr2[i]] = val;
-        }
-        var intersect = [];
-        for (var p in acc) {
-          if (acc[p] == 2)
-            intersect.push(acc[p]);
-        }
-        return intersect;
-      };
-      QueryPlanDPSize.variablesIntersectionBGP = function(bgpa, bgpb) {
-        return intersection(
-          QueryPlanDPSize.variablesInBGP(bgpa),
-          QueryPlanDPSize.variablesInBGP(bgpb)
-        );
-      };
-      QueryPlanDPSize.executeAndBGPsGroups = function(bgps) {
-        var groups = {};
-        var groupVars = {};
-        var groupId = 0;
-        var detectVarsInGroup = function(vars2, groupVars2) {
-          for (var j = 0; j < vars2.length; j++) {
-            var thisVar = "/" + vars2[j] + "/";
-            if (groupVars2.indexOf(thisVar) != -1) {
-              return true;
-            }
-          }
-          return false;
-        };
-        var mergeGroups = function(bgp2, toJoin2, newGroups2, newGroupVars2) {
-          var acumGroups = [];
-          var acumId = "";
-          var acumVars = "";
-          for (var gid in toJoin2) {
-            acumId = acumId + gid;
-            acumGroups = acumGroups.concat(groups[gid]);
-            acumVars = acumVars + groupVars[gid];
-          }
-          acumVars = acumVars + vars.join("/") + "/";
-          acumGroups.push(bgp2);
-          newGroups2[acumId] = acumGroups;
-          newGroupVars2[acumId] = acumVars;
-        };
-        for (var i = 0; i < bgps.length; i++) {
-          var bgp = bgps[i];
-          var newGroups = {};
-          var newGroupVars = {};
-          var vars = QueryPlanDPSize.variablesInBGP(bgp);
-          var toJoin = {};
-          for (var nextGroupId in groupVars) {
-            if (detectVarsInGroup(vars, groupVars[nextGroupId])) {
-              toJoin[nextGroupId] = true;
-            } else {
-              newGroups[nextGroupId] = groups[nextGroupId];
-              newGroupVars[nextGroupId] = groupVars[nextGroupId];
-            }
-          }
-          if (_.size(toJoin) === 0) {
-            newGroups["g" + groupId] = [bgp];
-            newGroupVars["g" + groupId] = "/" + vars.join("/") + "/";
-            groupId++;
-          } else {
-            mergeGroups(bgp, toJoin, newGroups, newGroupVars);
-          }
-          groups = newGroups;
-          groupVars = newGroupVars;
-        }
-        return _.values(groups);
-      };
-      QueryPlanDPSize.intersectionSize = function(leftPlan, rightPlan) {
-        var idsRight = rightPlan.i.split("_");
-        for (var i = 0; i < idsRight.length; i++) {
-          if (idsRight[i] == "")
-            continue;
-          if (leftPlan.i.indexOf("_" + idsRight[i] + "_") != -1) {
-            return 1;
-          }
-        }
-        return 0;
-      };
-      QueryPlanDPSize.createJoinTree = function(leftPlan, rightPlan) {
-        var varsLeft = "/" + leftPlan.vars.join("/") + "/";
-        var accumVars = leftPlan.vars.concat([]);
-        var join = [];
-        for (var i = 0; i < rightPlan.vars.length; i++) {
-          if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
-            join.push(rightPlan.vars[i]);
-          } else {
-            accumVars.push(rightPlan.vars[i]);
-          }
-        }
-        var rightIds = rightPlan.i.split("_");
-        var leftIds = leftPlan.i.split("_");
-        var distinct = {};
-        for (var i = 0; i < rightIds.length; i++) {
-          if (rightIds[i] != "") {
-            distinct[rightIds[i]] = true;
-          }
-        }
-        for (var i = 0; i < leftIds.length; i++) {
-          if (leftIds[i] != "") {
-            distinct[leftIds[i]] = true;
-          }
-        }
-        var ids = _.keys(distinct);
-        return {
-          left: leftPlan,
-          right: rightPlan,
-          cost: leftPlan.cost + rightPlan.cost,
-          i: "_" + ids.sort().join("_") + "_",
-          vars: accumVars,
-          join
-        };
-      };
-      QueryPlanDPSize.executeBushyTree = function(queryPlan, dataset, queryEngine, env, callback) {
-        if (queryPlan.left == null) {
-          QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.right, dataset, queryEngine, env, callback);
-        } else if (queryPlan.right == null) {
-          QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
-        } else {
-          QueryPlanDPSize.executeBushyTree(queryPlan.left, dataset, queryEngine, env, function(resultsLeft) {
-            if (resultsLeft != null) {
-              QueryPlanDPSize.executeBushyTree(queryPlan.right, dataset, queryEngine, env, function(resultsRight) {
-                if (resultsRight != null) {
-                  callback(QueryPlanDPSize.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
-                } else {
-                  callback(null);
-                }
-              });
-            } else {
-              callback(null);
-            }
-          });
-        }
-      };
-      QueryPlanDPSize.executeAndBGPsDPSize = function(allBgps, dataset, queryEngine, env, callback) {
-        var groups = QueryPlanDPSize.executeAndBGPsGroups(allBgps);
-        var groupResults = [];
-        async.eachSeries(groups, function(bgps, k) {
-          var costFactor = 1;
-          queryEngine.computeCosts(bgps, env, function(bgps2) {
-            var bestPlans = {};
-            var plans = {};
-            var sizes = {};
-            var maxSize = 1;
-            var maxPlan = null;
-            var cache = {};
-            sizes["1"] = [];
-            for (var i = 0; i < bgps2.length; i++) {
-              var vars = [];
-              delete bgps2[i]["variables"];
-              for (var comp in bgps2[i]) {
-                if (comp != "_cost") {
-                  if (bgps2[i][comp].token === "var") {
-                    vars.push(bgps2[i][comp].value);
-                  } else if (bgps2[i][comp].token === "blank" && bgps2[i][comp].oid == null) {
-                    vars.push("blank:" + bgps2[i][comp].value);
-                  }
-                }
-              }
-              plans["_" + i + "_"] = { left: bgps2[i], right: null, cost: bgps2[i]._cost, i: "_" + i + "_", vars };
-              var plan = { left: bgps2[i], right: null, cost: bgps2[i]._cost, i: "_" + i + "_", vars };
-              bestPlans["_" + i + "_"] = plan;
-              delete bgps2[i]["_cost"];
-              cache["_" + i + "_"] = true;
-              sizes["1"].push("_" + i + "_");
-              if (maxPlan == null || maxPlan.cost > plan.cost) {
-                maxPlan = plan;
-              }
-            }
-            for (var s = 2; s <= bgps2.length; s++) {
-              for (var sl = 1; sl < s; sl++) {
-                var sr = s - sl;
-                var leftPlans = sizes["" + sl] || [];
-                var rightPlans = sizes["" + sr] || [];
-                for (var i = 0; i < leftPlans.length; i++) {
-                  for (var j = 0; j < rightPlans.length; j++) {
-                    if (leftPlans[i] === rightPlans[j])
-                      continue;
-                    var leftPlan = plans[leftPlans[i]];
-                    var rightPlan = plans[rightPlans[j]];
-                    if (QueryPlanDPSize.intersectionSize(leftPlan, rightPlan) == 0) {
-                      if (QueryPlanDPSize.connected(leftPlan, rightPlan)) {
-                        maxSize = s;
-                        var p1 = bestPlans[leftPlan.i];
-                        var p2 = bestPlans[rightPlan.i];
-                        var currPlan = QueryPlanDPSize.createJoinTree(p1, p2);
-                        if (!cache[currPlan.i]) {
-                          cache[currPlan.i] = true;
-                          var costUnion = currPlan.cost + 1;
-                          if (bestPlans[currPlan.i] != null) {
-                            costUnion = bestPlans[currPlan.i].cost;
-                          }
-                          var acum = sizes[s] || [];
-                          acum.push(currPlan.i);
-                          plans[currPlan.i] = currPlan;
-                          sizes[s] = acum;
-                          if (costUnion > currPlan.cost) {
-                            if (maxSize === s) {
-                              maxPlan = currPlan;
-                            }
-                            bestPlans[currPlan.i] = currPlan;
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            groupResults.push(maxPlan);
-            k();
-          });
-        }, function() {
-          var acum = null;
-          async.eachSeries(groupResults, function(tree, k) {
-            QueryPlanDPSize.executeBushyTree(tree, dataset, queryEngine, env, function(result) {
-              if (result) {
-                if (acum == null) {
-                  acum = result;
-                  k();
-                } else {
-                  acum = QueryPlanDPSize.crossProductBindings(acum, result);
-                  k();
-                }
-              } else {
-                k(new Error("Error executing bushy tree"));
-              }
-            });
-          }, function(err) {
-            if (err) {
-              callback(err);
-            } else {
-              callback(null, acum);
-            }
-          });
-        });
-      };
-      QueryPlanDPSize.executeEmptyJoinBGP = function(bgp, dataset, queryEngine, queryEnv, callback) {
-        return QueryPlanDPSize.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
-      };
-      QueryPlanDPSize.executeBGPDatasets = function(bgp, dataset, queryEngine, queryEnv, callback) {
-        var duplicates = {};
-        if (bgp.graph == null) {
-          var acum = [];
-          async.eachSeries(
-            dataset.implicit,
-            function(implicitGraph, k) {
-              if (duplicates[implicitGraph.oid] == null) {
-                duplicates[implicitGraph.oid] = true;
-                bgp.graph = implicitGraph;
-                queryEngine.rangeQuery(bgp, queryEnv, function(results) {
-                  results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                  acum.push(results);
-                  k();
-                });
-              } else {
-                k();
-              }
-            },
-            function() {
-              callback(acum.length > 1 ? QueryPlanDPSize.distinctUnionBindings(acum) : QueryPlanDPSize.unionManyBindings(acum));
-            }
-          );
-        } else if (bgp.graph.token === "var") {
-          var graphVar = bgp.graph.value;
-          var acum = [];
-          async.eachSeries(
-            dataset.named,
-            function(graph, k) {
-              if (duplicates[graph.oid] == null) {
-                duplicates[graph.oid] = true;
-                bgp.graph = graph;
-                if (acum != null) {
-                  queryEngine.rangeQuery(bgp, queryEnv, function(results) {
-                    if (results != null) {
-                      results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                      for (var j = 0; j < results.length; j++) {
-                        results[j][graphVar] = graph.oid;
-                      }
-                      acum.push(results);
-                    } else {
-                      acum = null;
-                    }
-                    k();
-                  });
-                } else {
-                  k();
-                }
-              } else {
-                k();
-              }
-            },
-            function() {
-              if (acum == null) {
-                callback(null);
-              } else {
-                var acumBindings = QueryPlanDPSize.unionManyBindings(acum);
-                callback(acumBindings);
-              }
-            }
-          );
-        } else {
-          var match = function() {
-            queryEngine.rangeQuery(bgp, queryEnv, function(results) {
-              if (results != null) {
-                results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
-                callback(results);
-              } else {
-                callback(null);
-              }
-            });
-          };
-          if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
-            match();
-          } else {
-            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, function(inDataset) {
-              if (inDataset) {
-                match();
-              } else {
-                callback([]);
-              }
-            });
-          }
-        }
-      };
-      QueryPlanDPSize.buildBindingsFromRange = function(results, bgp) {
-        QueryPlanDPSize.variablesInBGP(bgp);
-        var components = bgp.value || bgp;
-        var bindings = {};
-        for (comp in components) {
-          if (components[comp] && components[comp].token === "var") {
-            bindings[comp] = components[comp].value;
-          } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
-            bindings[comp] = "blank:" + components[comp].value;
-          }
-        }
-        var resultsBindings = [];
-        if (results != null) {
-          for (var i = 0; i < results.length; i++) {
-            var binding = {};
-            var result = results[i];
-            var duplicated = false;
-            for (var comp in bindings) {
-              var value = result[comp];
-              if (binding[bindings[comp]] == null || binding[bindings[comp]] === value) {
-                binding[bindings[comp]] = value;
-              } else {
-                duplicated = true;
-                break;
-              }
-            }
-            if (!duplicated)
-              resultsBindings.push(binding);
-          }
-        }
-        return resultsBindings;
-      };
-      var sameTerm = function(a, b) {
-        return typeof a === "object" && typeof b === "object" && a.token === b.token && a.value == b.value && (a.type || null) === (b.type || null) && (a.lang || null) === (b.lang || null);
-      };
-      QueryPlanDPSize.areCompatibleBindings = function(bindingsA, bindingsB) {
-        for (var variable2 in bindingsA) {
-          var a = bindingsA[variable2];
-          var b = bindingsB[variable2];
-          if (a != null && b != null && a !== b && !sameTerm(a, b)) {
-            return false;
-          }
-        }
-        return true;
-      };
-      QueryPlanDPSize.mergeBindings = function(bindingsA, bindingsB) {
-        var merged = {};
-        for (var variable2 in bindingsA) {
-          merged[variable2] = bindingsA[variable2];
-        }
-        for (var variable2 in bindingsB) {
-          if (bindingsB[variable2] != null || !(variable2 in merged)) {
-            merged[variable2] = bindingsB[variable2];
-          }
-        }
-        return merged;
-      };
-      QueryPlanDPSize.joinBindings2 = function(bindingVars, bindingsA, bindingsB) {
-        var acum = {};
-        var bindings, variable2, variableValue, values, tmp;
-        var joined = [];
-        for (var i = 0; i < bindingsA.length; i++) {
-          bindings = bindingsA[i];
-          tmp = acum;
-          for (var j = 0; j < bindingVars.length; j++) {
-            variable2 = bindingVars[j];
-            variableValue = bindings[variable2];
-            if (j == bindingVars.length - 1) {
-              values = tmp[variableValue] || [];
-              values.push(bindings);
-              tmp[variableValue] = values;
-            } else {
-              values = tmp[variableValue] || {};
-              tmp[variableValue] = values;
-              tmp = values;
-            }
-          }
-        }
-        for (var i = 0; i < bindingsB.length; i++) {
-          bindings = bindingsB[i];
-          tmp = acum;
-          for (var j = 0; j < bindingVars.length; j++) {
-            variable2 = bindingVars[j];
-            variableValue = bindings[variable2];
-            if (tmp[variableValue] != null) {
-              if (j == bindingVars.length - 1) {
-                for (var k = 0; k < tmp[variableValue].length; k++) {
-                  joined.push(QueryPlanDPSize.mergeBindings(tmp[variableValue][k], bindings));
-                }
-              } else {
-                tmp = tmp[variableValue];
-              }
-            }
-          }
-        }
-        return joined;
-      };
-      var oidKey = function(vars, bindings) {
-        var key = "";
-        for (var i = 0; i < vars.length; i++) {
-          var value = bindings[vars[i]];
-          if (typeof value !== "number") {
-            return null;
-          }
-          key += value + "_";
-        }
-        return key;
-      };
-      QueryPlanDPSize.hashJoinBindings = function(bindingsA, bindingsB, leftOuter, leftSolutions) {
-        var varsA = {};
-        var varsB = {};
-        var sharedVars = [];
-        var i, p, key;
-        for (i = 0; i < bindingsA.length; i++) {
-          for (p in bindingsA[i]) {
-            varsA[p] = true;
-          }
-        }
-        for (i = 0; i < bindingsB.length; i++) {
-          for (p in bindingsB[i]) {
-            varsB[p] = true;
-          }
-        }
-        for (p in varsB) {
-          if (varsA[p] === true) {
-            sharedVars.push(p);
-          }
-        }
-        var buckets = {};
-        var wildcards = [];
-        for (i = 0; i < bindingsB.length; i++) {
-          key = oidKey(sharedVars, bindingsB[i]);
-          if (key === null) {
-            wildcards.push(i);
-          } else {
-            (buckets[key] = buckets[key] || []).push(i);
-          }
-        }
-        var result = [];
-        var bindingA, matched;
-        var tryJoin = function(j2) {
-          if (QueryPlanDPSize.areCompatibleBindings(bindingA, bindingsB[j2])) {
-            matched = true;
-            var merged = QueryPlanDPSize.mergeBindings(bindingA, bindingsB[j2]);
-            if (leftSolutions != null) {
-              leftSolutions.set(merged, bindingA);
-            }
-            result.push(merged);
-          }
-        };
-        for (i = 0; i < bindingsA.length; i++) {
-          bindingA = bindingsA[i];
-          matched = false;
-          key = oidKey(sharedVars, bindingA);
-          if (key === null) {
-            for (var j = 0; j < bindingsB.length; j++) {
-              tryJoin(j);
-            }
-          } else {
-            var bucket = buckets[key] || [];
-            var b = 0, w = 0;
-            while (b < bucket.length || w < wildcards.length) {
-              if (w === wildcards.length || b < bucket.length && bucket[b] < wildcards[w]) {
-                tryJoin(bucket[b++]);
-              } else {
-                tryJoin(wildcards[w++]);
-              }
-            }
-          }
-          if (leftOuter && matched === false) {
-            QueryPlanDPSize.augmentMissingBindings(bindingA, varsB);
-            result.push(bindingA);
-          }
-        }
-        return result;
-      };
-      QueryPlanDPSize.joinBindings = function(bindingsA, bindingsB) {
-        return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, false);
-      };
-      QueryPlanDPSize.augmentMissingBindings = function(bindingA, bindingB) {
-        for (var pb in bindingB) {
-          if (bindingA[pb] == null) {
-            bindingA[pb] = null;
-          }
-        }
-        return bindingA;
-      };
-      QueryPlanDPSize.leftOuterJoinBindings = function(bindingsA, bindingsB, leftSolutions) {
-        return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, true, leftSolutions);
-      };
-      QueryPlanDPSize.crossProductBindings = function(bindingsA, bindingsB) {
-        var result = [];
-        for (var i = 0; i < bindingsA.length; i++) {
-          var bindingA = bindingsA[i];
-          for (var j = 0; j < bindingsB.length; j++) {
-            var bindingB = bindingsB[j];
-            result.push(QueryPlanDPSize.mergeBindings(bindingA, bindingB));
-          }
-        }
-        return result;
-      };
-      QueryPlanDPSize.unionBindings = function(bindingsA, bindingsB) {
-        return bindingsA.concat(bindingsB);
-      };
-      QueryPlanDPSize.unionManyBindings = function(bindingLists) {
-        var acum = [];
-        for (var i = 0; i < bindingLists.length; i++) {
-          var bindings = bindingLists[i];
-          acum = QueryPlanDPSize.unionBindings(acum, bindings);
-        }
-        return acum;
-      };
-      QueryPlanDPSize.distinctUnionBindings = function(bindingLists) {
-        var seen = /* @__PURE__ */ new Set();
-        var acum = [];
-        for (var i = 0; i < bindingLists.length; i++) {
-          for (var j = 0; j < bindingLists[i].length; j++) {
-            var bindings = bindingLists[i][j];
-            var key = Object.keys(bindings).sort().map(function(name) {
-              return name + "=" + bindings[name];
-            }).join(" ");
-            if (!seen.has(key)) {
-              seen.add(key);
-              acum.push(bindings);
-            }
-          }
-        }
-        return acum;
-      };
-      module.exports = {
-        QueryPlan: QueryPlanDPSize
-      };
-    }
-  });
-
   // src/query_filters.js
   var require_query_filters = __commonJS({
     "src/query_filters.js"(exports, module) {
       "use strict";
       var Utils = require_utils();
-      var _ = Utils;
-      var async = require_utils();
       var NonSupportedSparqlFeatureError = require_abstract_query_tree().NonSupportedSparqlFeatureError;
       var QueryFilters = {};
       var xmlSchema = "http://www.w3.org/2001/XMLSchema#";
       QueryFilters.checkFilters = function(pattern, bindings, nullifyErrors, dataset, queryEnv, queryEngine, callback) {
-        var filters = [];
-        if (pattern.filter && typeof pattern.filter !== "function")
-          filters = pattern.filter;
-        var nullified = [];
+        let filters = [];
+        if (pattern.filter && typeof pattern.filter !== "function") filters = pattern.filter;
+        const nullified = [];
         if (filters == null || filters.length === 0 || pattern.length != null) {
           return callback(null, bindings);
         }
-        QueryFilters.preprocessExistentialFilters(filters, bindings, queryEngine, dataset, queryEnv, function(err, preProcessedFilters) {
-          if (err != null) {
-            return callback(err);
-          }
-          async.eachSeries(preProcessedFilters, function(filter, k) {
-            QueryFilters.run(filter.value, bindings, nullifyErrors, dataset, queryEnv, queryEngine, function(err2, filteredBindings) {
-              if (err2 != null) {
-                return k(err2);
-              }
-              var acum = [];
-              for (var i = 0; i < filteredBindings.length; i++) {
-                var filteredBinding = filteredBindings[i];
-                if (filteredBinding["__nullify__"] != null) {
-                  nullified.push(filteredBinding);
+        QueryFilters.preprocessExistentialFilters(
+          filters,
+          bindings,
+          queryEngine,
+          dataset,
+          queryEnv,
+          function(err, preProcessedFilters) {
+            if (err != null) {
+              return callback(err);
+            }
+            Utils.eachSeries(
+              preProcessedFilters,
+              function(filter, k) {
+                QueryFilters.run(
+                  filter.value,
+                  bindings,
+                  nullifyErrors,
+                  dataset,
+                  queryEnv,
+                  queryEngine,
+                  function(err2, filteredBindings) {
+                    if (err2 != null) {
+                      return k(err2);
+                    }
+                    const acum = [];
+                    for (let i = 0; i < filteredBindings.length; i++) {
+                      const filteredBinding = filteredBindings[i];
+                      if (filteredBinding["__nullify__"] != null) {
+                        nullified.push(filteredBinding);
+                      } else {
+                        acum.push(filteredBinding);
+                      }
+                    }
+                    bindings = acum;
+                    k();
+                  }
+                );
+              },
+              function(err2) {
+                if (err2 != null) {
+                  callback(err2);
                 } else {
-                  acum.push(filteredBinding);
+                  callback(null, bindings.concat(nullified));
                 }
               }
-              bindings = acum;
-              k();
-            });
-          }, function(err2) {
-            if (err2 != null) {
-              callback(err2);
-            } else {
-              callback(null, bindings.concat(nullified));
-            }
-          });
-        });
+            );
+          }
+        );
       };
       QueryFilters.preprocessExistentialFilters = function(filters, bindings, queryEngine, dataset, env, cb) {
-        var preProcessedFilters = [];
-        async.eachSeries(filters, function(filter, k) {
-          if (filter.value.expressionType === "builtincall" && (filter.value.builtincall === "exists" || filter.value.builtincall === "notexists")) {
-            var builtincall = filter.value.builtincall;
-            var args = filter.value.args;
-            var bindingsResults = {};
-            var solutionsWithOids = bindings;
-            queryEngine.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
-              var index = 0;
-              async.eachSeries(denormBindings, function(bindings2, kk) {
-                var solution = solutionsWithOids[index++];
-                var ast;
-                var graph = filter.value.graph;
-                if (graph != null && graph.token === "var" && bindings2[graph.value] != null) {
-                  graph = bindings2[graph.value];
-                }
-                try {
-                  ast = queryEngine.abstractQueryTree.parseSelect({ pattern: _.clone(args[0], true) }, graph);
-                  var patternBindings = {};
-                  for (var v in bindings2) {
-                    var bound = bindings2[v];
-                    if (bound != null && bound.token === "blank") {
-                      bound = { token: "blank", value: bound.value, oid: typeof solution[v] === "number" ? solution[v] : -1 };
+        const preProcessedFilters = [];
+        Utils.eachSeries(
+          filters,
+          function(filter, k) {
+            if (filter.value.expressionType === "builtincall" && (filter.value.builtincall === "exists" || filter.value.builtincall === "notexists")) {
+              const builtincall = filter.value.builtincall;
+              const args = filter.value.args;
+              const bindingsResults = {};
+              const solutionsWithOids = bindings;
+              queryEngine.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
+                let index = 0;
+                Utils.eachSeries(
+                  denormBindings,
+                  function(bindings2, kk) {
+                    const solution = solutionsWithOids[index++];
+                    let ast;
+                    let graph = filter.value.graph;
+                    if (graph != null && graph.token === "var" && bindings2[graph.value] != null) {
+                      graph = bindings2[graph.value];
                     }
-                    patternBindings[v] = bound;
+                    try {
+                      ast = queryEngine.abstractQueryTree.parseSelect(
+                        { pattern: Utils.clone(args[0], true) },
+                        graph
+                      );
+                      const patternBindings = {};
+                      for (const v in bindings2) {
+                        let bound = bindings2[v];
+                        if (bound != null && bound.token === "blank") {
+                          bound = {
+                            token: "blank",
+                            value: bound.value,
+                            oid: typeof solution[v] === "number" ? solution[v] : -1
+                          };
+                        }
+                        patternBindings[v] = bound;
+                      }
+                      ast = queryEngine.abstractQueryTree.bind(ast.pattern, patternBindings);
+                    } catch (e) {
+                      return kk(Utils.toError(e));
+                    }
+                    queryEngine.executeSelectUnit([{ kind: "*" }], dataset, ast, env, function(err, result) {
+                      if (err != null) {
+                        return kk(err);
+                      }
+                      let success = null;
+                      if (builtincall === "exists") {
+                        success = QueryFilters.ebvBoolean(result.length !== 0);
+                      } else {
+                        success = QueryFilters.ebvBoolean(result.length === 0);
+                      }
+                      let bindingsKey = [];
+                      for (const p in bindings2) {
+                        bindingsKey.push(JSON.stringify(bindings2[p]));
+                      }
+                      bindingsKey = bindingsKey.sort().join("");
+                      bindingsResults[bindingsKey] = success;
+                      kk();
+                    });
+                  },
+                  function(err) {
+                    if (err != null) {
+                      return k(err);
+                    }
+                    filter.value.origArgs = filter.value.args;
+                    filter.value.args = bindingsResults;
+                    preProcessedFilters.push(filter);
+                    k();
                   }
-                  ast = queryEngine.abstractQueryTree.bind(ast.pattern, patternBindings);
-                } catch (e) {
-                  return kk(Utils.toError(e));
-                }
-                queryEngine.executeSelectUnit([{ kind: "*" }], dataset, ast, env, function(err, result) {
+                );
+              });
+            } else if (filter.value.expressionType === "conditionalor" || filter.value.expressionType === "conditionaland") {
+              const operands = Utils.map(filter.value.operands, function(operand) {
+                return { value: operand };
+              });
+              QueryFilters.preprocessExistentialFilters(
+                operands,
+                bindings,
+                queryEngine,
+                dataset,
+                env,
+                function(err, preprocessedOperands) {
                   if (err != null) {
-                    return kk(err);
+                    return k(err);
                   }
-                  var success = null;
-                  if (builtincall === "exists") {
-                    success = QueryFilters.ebvBoolean(result.length !== 0);
-                  } else {
-                    success = QueryFilters.ebvBoolean(result.length === 0);
-                  }
-                  var bindingsKey = [];
-                  for (var p in bindings2) {
-                    bindingsKey.push(JSON.stringify(bindings2[p]));
-                  }
-                  bindingsKey = bindingsKey.sort().join("");
-                  bindingsResults[bindingsKey] = success;
-                  kk();
-                });
-              }, function(err) {
-                if (err != null) {
-                  return k(err);
+                  filter.value.operands = preprocessedOperands.map(function(operand) {
+                    return operand.value;
+                  });
+                  preProcessedFilters.push(filter);
+                  k();
                 }
-                filter.value.origArgs = filter.value.args;
-                filter.value.args = bindingsResults;
+              );
+            } else if (filter.value.expressionType === "multiplicativeexpression") {
+              const operands = Utils.map(filter.value.factors, function(operand) {
+                return { value: operand };
+              });
+              QueryFilters.preprocessExistentialFilters(
+                operands,
+                bindings,
+                queryEngine,
+                dataset,
+                env,
+                function(err, preprocessedOperands) {
+                  if (err != null) {
+                    return k(err);
+                  }
+                  filter.value.factors = preprocessedOperands.map(function(operand) {
+                    return operand.value;
+                  });
+                  preProcessedFilters.push(filter);
+                  k();
+                }
+              );
+            } else if (filter.value.expressionType === "additiveexpression") {
+              const operands = Utils.map(filter.value.summands, function(operand) {
+                return { value: operand };
+              });
+              QueryFilters.preprocessExistentialFilters(
+                operands,
+                bindings,
+                queryEngine,
+                dataset,
+                env,
+                function(err, preprocessedOperands) {
+                  if (err != null) {
+                    return k(err);
+                  }
+                  filter.value.summands = preprocessedOperands.map(function(operand) {
+                    return operand.value;
+                  });
+                  preProcessedFilters.push(filter);
+                  k();
+                }
+              );
+            } else if (filter.value.expressionType === "relationalexpression") {
+              const operands = [{ value: filter.value.op1 }, { value: filter.value.op2 }];
+              QueryFilters.preprocessExistentialFilters(
+                operands,
+                bindings,
+                queryEngine,
+                dataset,
+                env,
+                function(err, preprocessedOperands) {
+                  if (err != null) {
+                    return k(err);
+                  }
+                  filter.value.op1 = preprocessedOperands[0].value;
+                  filter.value.op2 = preprocessedOperands[1].value;
+                  preProcessedFilters.push(filter);
+                  k();
+                }
+              );
+            } else if (filter.value.expressionType === "irireforfunction" || filter.value.expressionType === "custom") {
+              if (filter.value.args != null) {
+                const operands = Utils.map(filter.value.args, function(operand) {
+                  return { value: operand };
+                });
+                QueryFilters.preprocessExistentialFilters(
+                  operands,
+                  bindings,
+                  queryEngine,
+                  dataset,
+                  env,
+                  function(err, preprocessedOperands) {
+                    if (err != null) {
+                      return k(err);
+                    }
+                    filter.value.args = preprocessedOperands.map(function(operand) {
+                      return operand.value;
+                    });
+                    preProcessedFilters.push(filter);
+                    k();
+                  }
+                );
+              } else {
                 preProcessedFilters.push(filter);
                 k();
-              });
-            });
-          } else if (filter.value.expressionType === "conditionalor" || filter.value.expressionType === "conditionaland") {
-            var operands = _.map(filter.value.operands, function(operand) {
-              return { "value": operand };
-            });
-            QueryFilters.preprocessExistentialFilters(operands, bindings, queryEngine, dataset, env, function(err, preprocessedOperands) {
-              if (err != null) {
-                return k(err);
               }
-              filter.value.operands = preprocessedOperands.map(function(operand) {
-                return operand.value;
-              });
-              preProcessedFilters.push(filter);
-              k();
-            });
-          } else if (filter.value.expressionType === "multiplicativeexpression") {
-            var operands = _.map(filter.value.factors, function(operand) {
-              return { "value": operand };
-            });
-            QueryFilters.preprocessExistentialFilters(operands, bindings, queryEngine, dataset, env, function(err, preprocessedOperands) {
-              if (err != null) {
-                return k(err);
-              }
-              filter.value.factors = preprocessedOperands.map(function(operand) {
-                return operand.value;
-              });
-              preProcessedFilters.push(filter);
-              k();
-            });
-          } else if (filter.value.expressionType === "additiveexpression") {
-            var operands = _.map(filter.value.summands, function(operand) {
-              return { "value": operand };
-            });
-            QueryFilters.preprocessExistentialFilters(operands, bindings, queryEngine, dataset, env, function(err, preprocessedOperands) {
-              if (err != null) {
-                return k(err);
-              }
-              filter.value.summands = preprocessedOperands.map(function(operand) {
-                return operand.value;
-              });
-              preProcessedFilters.push(filter);
-              k();
-            });
-          } else if (filter.value.expressionType === "relationalexpression") {
-            var operands = [{ "value": filter.value.op1 }, { "value": filter.value.op2 }];
-            QueryFilters.preprocessExistentialFilters(operands, bindings, queryEngine, dataset, env, function(err, preprocessedOperands) {
-              if (err != null) {
-                return k(err);
-              }
-              filter.value.op1 = preprocessedOperands[0].value;
-              filter.value.op2 = preprocessedOperands[1].value;
-              preProcessedFilters.push(filter);
-              k();
-            });
-          } else if (filter.value.expressionType === "irireforfunction" || filter.value.expressionType === "custom") {
-            if (filter.value.args != null) {
-              var operands = _.map(filter.value.args, function(operand) {
-                return { "value": operand };
-              });
-              QueryFilters.preprocessExistentialFilters(operands, bindings, queryEngine, dataset, env, function(err, preprocessedOperands) {
-                if (err != null) {
-                  return k(err);
-                }
-                filter.value.args = preprocessedOperands.map(function(operand) {
-                  return operand.value;
-                });
-                preProcessedFilters.push(filter);
-                k();
-              });
             } else {
               preProcessedFilters.push(filter);
               k();
             }
-          } else {
-            preProcessedFilters.push(filter);
-            k();
+          },
+          function(err) {
+            cb(err, preProcessedFilters);
           }
-        }, function(err) {
-          cb(err, preProcessedFilters);
-        });
-      };
-      QueryFilters.boundVars = function(filterExpr) {
-        if (filterExpr.expressionType != null) {
-          var expressionType = filterExpr.expressionType;
-          if (expressionType == "relationalexpression") {
-            var op1 = filterExpr.op1;
-            var op2 = filterExpr.op2;
-            return QueryFilters.boundVars(op1) + QueryFilters.boundVars(op2);
-          } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            var vars = [];
-            for (var i = 0; i < filterExpr.operands; i++) {
-              vars = vars.concat(QueryFilters.boundVars(filterExpr.operands[i]));
-            }
-            return vars;
-          } else if (expressionType == "builtincall") {
-            if (filterExpr.args == null) {
-              return [];
-            } else {
-              var acum = [];
-              for (var i = 0; i < filterExpr.args.length; i++) {
-                acum = acum.concat(QueryFilters.boundVars(filterExpr.args[i]));
-              }
-              return acum;
-            }
-          } else if (expressionType == "multiplicativeexpression") {
-            var acum = QueryFilters.boundVars(filterExpr.factor);
-            for (var i = 0; i < filterExpr.factors.length; i++) {
-              acum = acum.concat(QueryFilters.boundVars(filterExpr.factors[i].expression));
-            }
-            return acum;
-          } else if (expressionType == "additiveexpression") {
-            var acum = QueryFilters.boundVars(filterExpr.summand);
-            for (var i = 0; i < filterExpr.summands.length; i++) {
-              acum = acum.concat(QueryFilters.boundVars(filterExpr.summands[i].expression));
-            }
-            return acum;
-          } else if (expressionType == "regex") {
-            var acum = QueryFilters.boundVars(filterExpr.expression1);
-            return acum.concat(QueryFilters.boundVars(filterExpr.expression2));
-          } else if (expressionType == "unaryexpression") {
-            return QueryFilters.boundVars(filterExpr.expression);
-          } else if (expressionType == "atomic") {
-            if (filterExpr.primaryexpression == "var") {
-              return [filterExpr.value];
-            } else {
-              return [];
-            }
-          }
-        } else {
-          throw "Cannot find bound expressions in a no expression token";
-        }
+        );
       };
       QueryFilters.run = function(filterExpr, bindings, nullifyFilters, dataset, env, queryEngine, callback) {
         queryEngine.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
-          var filteredBindings = [];
-          for (var i = 0; i < bindings.length; i++) {
-            var thisDenormBindings = denormBindings[i];
-            var ebv = QueryFilters.ebv(QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env));
+          const filteredBindings = [];
+          for (let i = 0; i < bindings.length; i++) {
+            const thisDenormBindings = denormBindings[i];
+            const ebv = QueryFilters.ebv(
+              QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env)
+            );
             if (QueryFilters.isEbvError(ebv)) {
               if (nullifyFilters) {
-                var thisBindings = { "__nullify__": true, "bindings": bindings[i] };
+                const thisBindings = { __nullify__: true, bindings: bindings[i] };
                 filteredBindings.push(thisBindings);
               }
             } else if (ebv === true) {
               filteredBindings.push(bindings[i]);
             } else {
               if (nullifyFilters) {
-                var thisBindings = { "__nullify__": true, "bindings": bindings[i] };
+                const thisBindings = { __nullify__: true, bindings: bindings[i] };
                 filteredBindings.push(thisBindings);
               }
             }
@@ -17592,21 +17048,19 @@ var rdfstore = (() => {
       };
       QueryFilters.collect = function(filterExpr, bindings, dataset, env, queryEngine, callback) {
         queryEngine.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
-          var filteredBindings = [];
-          for (var i = 0; i < denormBindings.length; i++) {
-            var thisDenormBindings = denormBindings[i];
-            var ebv = QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env);
+          const filteredBindings = [];
+          for (let i = 0; i < denormBindings.length; i++) {
+            const thisDenormBindings = denormBindings[i];
+            const ebv = QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env);
             filteredBindings.push({ binding: bindings[i], value: ebv });
           }
           return callback(filteredBindings);
         });
       };
-      QueryFilters.runDistinct = function(projectedBindings, projectionVariables) {
-      };
       var solutionKey = function(bindings) {
-        var names = Object.keys(bindings).sort();
-        var key = [];
-        for (var i = 0; i < names.length; i++) {
+        const names = Object.keys(bindings).sort();
+        const key = [];
+        for (let i = 0; i < names.length; i++) {
           if (bindings[names[i]] != null) {
             key.push(names[i], Utils.hashTerm(bindings[names[i]]));
           }
@@ -17614,12 +17068,12 @@ var rdfstore = (() => {
         return JSON.stringify(key);
       };
       var aggregateValue = function(aggregator, bindings, queryEngine, dataset, env) {
-        var ebv = QueryFilters.runFilter(aggregator.expression.expression, bindings, queryEngine, dataset, env);
+        const ebv = QueryFilters.runFilter(aggregator.expression.expression, bindings, queryEngine, dataset, env);
         return QueryFilters.isEbvError(ebv) ? null : ebv;
       };
       QueryFilters.runAggregator = function(aggregator, bindingsGroup, queryEngine, dataset, env) {
         if (bindingsGroup == null || bindingsGroup.length === 0) {
-          var aggregateType = aggregator.expression != null ? aggregator.expression.aggregateType : null;
+          const aggregateType = aggregator.expression != null ? aggregator.expression.aggregateType : null;
           if (aggregateType === "count" || aggregateType === "sum" || aggregateType === "avg") {
             return { token: "literal", type: xmlSchema + "integer", value: "0" };
           } else if (aggregateType === "group_concat") {
@@ -17630,25 +17084,30 @@ var rdfstore = (() => {
           return bindingsGroup[0][aggregator.value.value];
         } else if (aggregator.token === "variable" && aggregator.kind === "aliased") {
           if (aggregator.expression.expressionType === "aggregate") {
-            var aggregateType = aggregator.expression.aggregateType;
-            var isDistinct = aggregator.expression.distinct != null && aggregator.expression.distinct != "";
+            const aggregateType = aggregator.expression.aggregateType;
+            const isDistinct = aggregator.expression.distinct != null && aggregator.expression.distinct != "";
             if (aggregateType === "max" || aggregateType === "min") {
-              var sign = aggregateType === "max" ? 1 : -1;
-              var best = null;
-              for (var i = 0; i < bindingsGroup.length; i++) {
-                var ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
-                if (ebv != null && (best === null || sign * queryEngine.compareFilteredBindings({ value: [ebv] }, { value: [best] }, [{ direction: "ASC" }], env) > 0)) {
+              const sign = aggregateType === "max" ? 1 : -1;
+              let best = null;
+              for (let i = 0; i < bindingsGroup.length; i++) {
+                const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                if (ebv != null && (best === null || sign * queryEngine.compareFilteredBindings(
+                  { value: [ebv] },
+                  { value: [best] },
+                  [{ direction: "ASC" }],
+                  env
+                ) > 0)) {
                   best = ebv;
                 }
               }
               return best === null ? QueryFilters.ebvError() : best;
             } else if (aggregateType === "count") {
-              var distinct = {};
-              var count = 0;
+              const distinct = {};
+              let count = 0;
               if (aggregator.expression.expression === "*") {
                 if (isDistinct) {
-                  for (var i = 0; i < bindingsGroup.length; i++) {
-                    var key = solutionKey(bindingsGroup[i]);
+                  for (let i = 0; i < bindingsGroup.length; i++) {
+                    const key = solutionKey(bindingsGroup[i]);
                     if (distinct[key] == null) {
                       distinct[key] = true;
                       count++;
@@ -17658,11 +17117,11 @@ var rdfstore = (() => {
                   count = bindingsGroup.length;
                 }
               } else {
-                for (var i = 0; i < bindingsGroup.length; i++) {
-                  var ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+                for (let i = 0; i < bindingsGroup.length; i++) {
+                  const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
                   if (ebv != null) {
                     if (isDistinct) {
-                      var key = Utils.hashTerm(ebv);
+                      const key = Utils.hashTerm(ebv);
                       if (distinct[key] == null) {
                         distinct[key] = true;
                         count++;
@@ -17675,18 +17134,18 @@ var rdfstore = (() => {
               }
               return { token: "literal", type: xmlSchema + "integer", value: "" + count };
             } else if (aggregateType === "sum" || aggregateType === "avg") {
-              var distinct = {};
-              var aggregated = { token: "literal", type: xmlSchema + "integer", value: "0" };
-              var count = 0;
-              for (var i = 0; i < bindingsGroup.length; i++) {
-                var ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+              const distinct = {};
+              let aggregated = { token: "literal", type: xmlSchema + "integer", value: "0" };
+              let count = 0;
+              for (let i = 0; i < bindingsGroup.length; i++) {
+                const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
                 if (ebv == null) {
                   continue;
                 } else if (!QueryFilters.isNumeric(ebv)) {
                   return QueryFilters.ebvError();
                 }
                 if (isDistinct) {
-                  var key = Utils.hashTerm(ebv);
+                  const key = Utils.hashTerm(ebv);
                   if (distinct[key] != null) {
                     continue;
                   }
@@ -17698,16 +17157,22 @@ var rdfstore = (() => {
               if (aggregateType === "sum" || count === 0) {
                 return QueryFilters.resultTerm(aggregated);
               }
-              return QueryFilters.resultTerm(QueryFilters.runDivFunction(aggregated, { token: "literal", type: xmlSchema + "integer", value: "" + count }));
+              return QueryFilters.resultTerm(
+                QueryFilters.runDivFunction(aggregated, {
+                  token: "literal",
+                  type: xmlSchema + "integer",
+                  value: "" + count
+                })
+              );
             } else if (aggregateType === "group_concat") {
-              var distinct = {};
-              var values = [];
-              var separator = aggregator.expression.separator != null ? aggregator.expression.separator : " ";
-              for (var i = 0; i < bindingsGroup.length; i++) {
-                var ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
+              const distinct = {};
+              const values = [];
+              const separator = aggregator.expression.separator != null ? aggregator.expression.separator : " ";
+              for (let i = 0; i < bindingsGroup.length; i++) {
+                const ebv = aggregateValue(aggregator, bindingsGroup[i], queryEngine, dataset, env);
                 if (ebv != null && ebv.token === "literal") {
                   if (isDistinct) {
-                    var key = Utils.hashTerm(ebv);
+                    const key = Utils.hashTerm(ebv);
                     if (distinct[key] == null) {
                       distinct[key] = true;
                       values.push(ebv.value);
@@ -17733,27 +17198,70 @@ var rdfstore = (() => {
       };
       QueryFilters.runExpression = function(filterExpr, bindings, queryEngine, dataset, env) {
         if (filterExpr.expressionType != null) {
-          var expressionType = filterExpr.expressionType;
+          const expressionType = filterExpr.expressionType;
           if (expressionType == "relationalexpression") {
-            var op1 = QueryFilters.runFilter(filterExpr.op1, bindings, queryEngine, dataset, env);
-            var op2 = QueryFilters.runFilter(filterExpr.op2, bindings, queryEngine, dataset, env);
+            const op1 = QueryFilters.runFilter(filterExpr.op1, bindings, queryEngine, dataset, env);
+            const op2 = QueryFilters.runFilter(filterExpr.op2, bindings, queryEngine, dataset, env);
             return QueryFilters.runRelationalFilter(filterExpr, op1, op2, bindings, queryEngine, dataset, env);
           } else if (expressionType == "conditionalor") {
             return QueryFilters.runOrFunction(filterExpr, bindings, queryEngine, dataset, env);
           } else if (expressionType == "conditionaland") {
             return QueryFilters.runAndFunction(filterExpr, bindings, queryEngine, dataset, env);
           } else if (expressionType == "additiveexpression") {
-            return QueryFilters.runAddition(filterExpr.summand, filterExpr.summands, bindings, queryEngine, dataset, env);
+            return QueryFilters.runAddition(
+              filterExpr.summand,
+              filterExpr.summands,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "builtincall") {
-            return QueryFilters.runBuiltInCall(filterExpr.builtincall, filterExpr.args, bindings, queryEngine, dataset, env);
+            return QueryFilters.runBuiltInCall(
+              filterExpr.builtincall,
+              filterExpr.args,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "multiplicativeexpression") {
-            return QueryFilters.runMultiplication(filterExpr.factor, filterExpr.factors, bindings, queryEngine, dataset, env);
+            return QueryFilters.runMultiplication(
+              filterExpr.factor,
+              filterExpr.factors,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "unaryexpression") {
-            return QueryFilters.runUnaryExpression(filterExpr.unaryexpression, filterExpr.expression, bindings, queryEngine, dataset, env);
+            return QueryFilters.runUnaryExpression(
+              filterExpr.unaryexpression,
+              filterExpr.expression,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "irireforfunction") {
-            return QueryFilters.runIriRefOrFunction(filterExpr.iriref, filterExpr.args, bindings, queryEngine, dataset, env);
+            return QueryFilters.runIriRefOrFunction(
+              filterExpr.iriref,
+              filterExpr.args,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "regex") {
-            return QueryFilters.runRegex(filterExpr.text, filterExpr.pattern, filterExpr.flags, bindings, queryEngine, dataset, env);
+            return QueryFilters.runRegex(
+              filterExpr.text,
+              filterExpr.pattern,
+              filterExpr.flags,
+              bindings,
+              queryEngine,
+              dataset,
+              env
+            );
           } else if (expressionType == "custom") {
             return QueryFilters.runBuiltInCall(filterExpr.name, filterExpr.args, bindings, queryEngine, dataset, env);
           } else if (expressionType == "atomic") {
@@ -17896,7 +17404,7 @@ var rdfstore = (() => {
         } else {
           if (term.token && term.token === "literal") {
             if (term.type == xmlSchema + "integer" || term.type == xmlSchema + "decimal" || term.type == xmlSchema + "double" || term.type == xmlSchema + "nonPositiveInteger" || term.type == xmlSchema + "negativeInteger" || term.type == xmlSchema + "long" || term.type == xmlSchema + "int" || term.type == xmlSchema + "short" || term.type == xmlSchema + "byte" || term.type == xmlSchema + "nonNegativeInteger" || term.type == xmlSchema + "unsignedLong" || term.type == xmlSchema + "unsignedInt" || term.type == xmlSchema + "unsignedShort" || term.type == xmlSchema + "unsignedByte" || term.type == xmlSchema + "positiveInteger") {
-              var tmp = parseFloat(term.value);
+              const tmp = parseFloat(term.value);
               if (isNaN(tmp)) {
                 return false;
               } else {
@@ -17928,15 +17436,15 @@ var rdfstore = (() => {
       };
       QueryFilters.effectiveBooleanValue = QueryFilters.ebv;
       QueryFilters.ebvTrue = function() {
-        var val = { token: "literal", type: xmlSchema + "boolean", value: true };
+        const val = { token: "literal", type: xmlSchema + "boolean", value: true };
         return val;
       };
       QueryFilters.ebvFalse = function() {
-        var val = { token: "literal", type: xmlSchema + "boolean", value: false };
+        const val = { token: "literal", type: xmlSchema + "boolean", value: false };
         return val;
       };
       QueryFilters.ebvError = function() {
-        var val = { token: "literal", type: "https://github.com/antoniogarrote/js-tools/types#error", value: null };
+        const val = { token: "literal", type: "https://github.com/antoniogarrote/js-tools/types#error", value: null };
         return val;
       };
       QueryFilters.isEbvError = function(term) {
@@ -17958,11 +17466,11 @@ var rdfstore = (() => {
         }
       };
       QueryFilters.runRelationalFilter = function(filterExpr, op1, op2, bindings, queryEngine, dataset, env) {
-        var operator = filterExpr.operator;
+        const operator = filterExpr.operator;
         if (operator === "=") {
           return QueryFilters.runEqualityFunction(op1, op2, bindings, queryEngine, dataset, env);
         } else if (operator === "!=") {
-          var res = QueryFilters.runEqualityFunction(op1, op2, bindings, queryEngine, dataset, env);
+          const res = QueryFilters.runEqualityFunction(op1, op2, bindings, queryEngine, dataset, env);
           if (QueryFilters.isEbvError(res)) {
             return res;
           } else {
@@ -17995,7 +17503,7 @@ var rdfstore = (() => {
         } else if (value === -Infinity) {
           return "-INF";
         }
-        var lexical = "" + value;
+        let lexical = "" + value;
         if (typeof value === "number" && lexical.indexOf("e") !== -1 && type !== xmlSchema + "double" && type !== xmlSchema + "float") {
           lexical = Number.isInteger(value) ? BigInt(value).toString() : value.toFixed(20).replace(/.?0+$/, "");
         }
@@ -18005,7 +17513,7 @@ var rdfstore = (() => {
         if (term == null || term.value == null || typeof term.value === "string") {
           return term;
         }
-        var copy = Utils.clone(term);
+        const copy = Utils.clone(term);
         copy.value = QueryFilters.lexicalForm(term.value, term.type);
         return copy;
       };
@@ -18015,7 +17523,7 @@ var rdfstore = (() => {
             return QueryFilters.numericValue(val.value);
           } else if (val.type == xmlSchema + "date" || val.type == xmlSchema + "dateTime") {
             try {
-              var d = Utils.parseISO8601(val.value);
+              const d = Utils.parseISO8601(val.value);
               return d;
             } catch (e) {
               return null;
@@ -18034,9 +17542,9 @@ var rdfstore = (() => {
         }
       };
       QueryFilters.runOrFunction = function(filterExpr, bindings, queryEngine, dataset, env) {
-        var acum = null;
-        for (var i = 0; i < filterExpr.operands.length; i++) {
-          var ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
+        let acum = null;
+        for (let i = 0; i < filterExpr.operands.length; i++) {
+          let ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
           if (QueryFilters.isEbvError(ebv) == false) {
             ebv = QueryFilters.ebv(ebv);
           }
@@ -18061,9 +17569,9 @@ var rdfstore = (() => {
         return QueryFilters.ebvBoolean(acum);
       };
       QueryFilters.runAndFunction = function(filterExpr, bindings, queryEngine, dataset, env) {
-        var acum = null;
-        for (var i = 0; i < filterExpr.operands.length; i++) {
-          var ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
+        let acum = null;
+        for (let i = 0; i < filterExpr.operands.length; i++) {
+          let ebv = QueryFilters.runFilter(filterExpr.operands[i], bindings, queryEngine, dataset, env);
           if (QueryFilters.isEbvError(ebv) == false) {
             ebv = QueryFilters.ebv(ebv);
           }
@@ -18088,7 +17596,7 @@ var rdfstore = (() => {
         return QueryFilters.ebvBoolean(acum);
       };
       QueryFilters.comparisonKind = function(op1, op2) {
-        var isString = function(op) {
+        const isString = function(op) {
           return QueryFilters.isSimpleLiteral(op) || QueryFilters.isXsdType("string", op);
         };
         if (QueryFilters.isNumeric(op1) && QueryFilters.isNumeric(op2)) {
@@ -18096,8 +17604,8 @@ var rdfstore = (() => {
         } else if (isString(op1) && isString(op2)) {
           return "string";
         }
-        var types = ["boolean", "dateTime", "date"];
-        for (var i = 0; i < types.length; i++) {
+        const types = ["boolean", "dateTime", "date"];
+        for (let i = 0; i < types.length; i++) {
           if (QueryFilters.isXsdType(types[i], op1) && QueryFilters.isXsdType(types[i], op2)) {
             return types[i];
           }
@@ -18108,11 +17616,11 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(op1) || QueryFilters.isEbvError(op2) || QueryFilters.comparisonKind(op1, op2) == null) {
           return QueryFilters.ebvError();
         }
-        var isValid = function(op, value) {
+        const isValid = function(op, value) {
           return value !== void 0 && (value === value || QueryFilters.isNumeric(op) && (op.value === "NaN" || typeof op.value === "number"));
         };
-        var v1 = QueryFilters.effectiveTypeValue(op1);
-        var v2 = QueryFilters.effectiveTypeValue(op2);
+        const v1 = QueryFilters.effectiveTypeValue(op1);
+        const v2 = QueryFilters.effectiveTypeValue(op2);
         if (!isValid(op1, v1) || !isValid(op2, v2)) {
           return QueryFilters.ebvError();
         } else if (v1 < v2) {
@@ -18131,7 +17639,7 @@ var rdfstore = (() => {
         if (!QueryFilters.isRDFTerm(op1) || !QueryFilters.isRDFTerm(op2)) {
           return QueryFilters.ebvError();
         }
-        var comp = QueryFilters.runCompare(op1, op2);
+        const comp = QueryFilters.runCompare(op1, op2);
         if (comp === null) {
           return QueryFilters.ebvFalse();
         } else if (!QueryFilters.isEbvError(comp)) {
@@ -18141,7 +17649,7 @@ var rdfstore = (() => {
       };
       var relationalFunction = function(test) {
         return function(op1, op2) {
-          var comp = QueryFilters.runCompare(op1, op2);
+          const comp = QueryFilters.runCompare(op1, op2);
           if (QueryFilters.isEbvError(comp)) {
             return comp;
           }
@@ -18164,7 +17672,7 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(op1) || QueryFilters.isEbvError(op2)) {
           return QueryFilters.ebvError();
         }
-        var comp = QueryFilters.runCompare(op1, op2);
+        const comp = QueryFilters.runCompare(op1, op2);
         if (typeof comp === "number") {
           return QueryFilters.ebvBoolean(comp > 0);
         } else if (op1.token && op1.token === "uri" && op2.token && op2.token === "uri") {
@@ -18180,14 +17688,14 @@ var rdfstore = (() => {
         }
       };
       QueryFilters.runAddition = function(summand, summands, bindings, queryEngine, dataset, env) {
-        var summandOp = QueryFilters.runFilter(summand, bindings, queryEngine, dataset, env);
+        const summandOp = QueryFilters.runFilter(summand, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(summandOp)) {
           return QueryFilters.ebvError();
         }
-        var acum = summandOp;
+        let acum = summandOp;
         if (QueryFilters.isNumeric(summandOp)) {
-          for (var i = 0; i < summands.length; i++) {
-            var nextSummandOp = QueryFilters.runFilter(summands[i].expression, bindings, queryEngine, dataset, env);
+          for (let i = 0; i < summands.length; i++) {
+            const nextSummandOp = QueryFilters.runFilter(summands[i].expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextSummandOp)) {
               if (summands[i].operator === "+") {
                 acum = QueryFilters.runSumFunction(acum, nextSummandOp);
@@ -18207,7 +17715,7 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(suma) || QueryFilters.isEbvError(sumb)) {
           return QueryFilters.ebvError();
         }
-        var val = QueryFilters.effectiveTypeValue(suma) + QueryFilters.effectiveTypeValue(sumb);
+        const val = QueryFilters.effectiveTypeValue(suma) + QueryFilters.effectiveTypeValue(sumb);
         if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
           return { token: "literal", type: xmlSchema + "double", value: val };
         } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
@@ -18222,7 +17730,7 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(suma) || QueryFilters.isEbvError(sumb)) {
           return QueryFilters.ebvError();
         }
-        var val = QueryFilters.effectiveTypeValue(suma) - QueryFilters.effectiveTypeValue(sumb);
+        const val = QueryFilters.effectiveTypeValue(suma) - QueryFilters.effectiveTypeValue(sumb);
         if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
           return { token: "literal", type: xmlSchema + "double", value: val };
         } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
@@ -18234,14 +17742,14 @@ var rdfstore = (() => {
         }
       };
       QueryFilters.runMultiplication = function(factor, factors, bindings, queryEngine, dataset, env) {
-        var factorOp = QueryFilters.runFilter(factor, bindings, queryEngine, dataset, env);
+        const factorOp = QueryFilters.runFilter(factor, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(factorOp)) {
           return factorOp;
         }
-        var acum = factorOp;
+        let acum = factorOp;
         if (QueryFilters.isNumeric(factorOp)) {
-          for (var i = 0; i < factors.length; i++) {
-            var nextFactorOp = QueryFilters.runFilter(factors[i].expression, bindings, queryEngine, dataset, env);
+          for (let i = 0; i < factors.length; i++) {
+            const nextFactorOp = QueryFilters.runFilter(factors[i].expression, bindings, queryEngine, dataset, env);
             if (QueryFilters.isNumeric(nextFactorOp)) {
               if (factors[i].operator === "*") {
                 acum = QueryFilters.runMulFunction(acum, nextFactorOp);
@@ -18261,7 +17769,7 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(faca) || QueryFilters.isEbvError(facb)) {
           return QueryFilters.ebvError();
         }
-        var val = QueryFilters.effectiveTypeValue(faca) * QueryFilters.effectiveTypeValue(facb);
+        const val = QueryFilters.effectiveTypeValue(faca) * QueryFilters.effectiveTypeValue(facb);
         if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
           return { token: "literal", type: xmlSchema + "double", value: val };
         } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
@@ -18276,8 +17784,8 @@ var rdfstore = (() => {
         if (QueryFilters.isEbvError(faca) || QueryFilters.isEbvError(facb)) {
           return QueryFilters.ebvError();
         }
-        var divisor = QueryFilters.effectiveTypeValue(facb);
-        var val = QueryFilters.effectiveTypeValue(faca) / divisor;
+        const divisor = QueryFilters.effectiveTypeValue(facb);
+        const val = QueryFilters.effectiveTypeValue(faca) / divisor;
         if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
           return { token: "literal", type: xmlSchema + "double", value: val };
         } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
@@ -18290,19 +17798,19 @@ var rdfstore = (() => {
       };
       QueryFilters.runBuiltInCall = function(builtincall, args, bindings, queryEngine, dataset, env) {
         if (builtincall === "notexists" || builtincall === "exists") {
-          var bindingsKey = [];
-          for (var p in bindings) {
+          let bindingsKey = [];
+          for (const p in bindings) {
             bindingsKey.push(JSON.stringify(bindings[p]));
           }
           bindingsKey = bindingsKey.sort().join("");
           return args[bindingsKey];
         } else {
-          var ops = [];
-          for (var i = 0; i < args.length; i++) {
+          const ops = [];
+          for (let i = 0; i < args.length; i++) {
             if (args[i].token === "var") {
               ops.push(args[i]);
             } else {
-              var op = QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env);
+              const op = QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env);
               if (QueryFilters.isEbvError(op)) {
                 return op;
               }
@@ -18329,7 +17837,7 @@ var rdfstore = (() => {
             }
           } else if (builtincall === "datatype") {
             if (ops[0].token === "literal") {
-              var lit = ops[0];
+              const lit = ops[0];
               if (lit.type != null) {
                 if (typeof lit.type === "string") {
                   return { token: "uri", value: lit.type, prefix: null, suffix: null };
@@ -18337,7 +17845,12 @@ var rdfstore = (() => {
                   return lit.type;
                 }
               } else if (lit.lang == null) {
-                return { token: "uri", value: "http://www.w3.org/2001/XMLSchema#string", prefix: null, suffix: null };
+                return {
+                  token: "uri",
+                  value: "http://www.w3.org/2001/XMLSchema#string",
+                  prefix: null,
+                  suffix: null
+                };
               } else {
                 return QueryFilters.ebvError();
               }
@@ -18363,30 +17876,29 @@ var rdfstore = (() => {
               return QueryFilters.ebvFalse();
             }
           } else if (builtincall === "sameterm") {
-            var op1 = ops[0];
-            var op2 = ops[1];
-            var res = QueryFilters.RDFTermEquality(op1, op2, queryEngine, env);
+            const op1 = ops[0];
+            const op2 = ops[1];
+            let res = QueryFilters.RDFTermEquality(op1, op2, queryEngine, env);
             if (QueryFilters.isEbvError(res)) {
               res = false;
             }
             return QueryFilters.ebvBoolean(res);
           } else if (builtincall === "langmatches") {
-            var lang = ops[0];
-            var langRange = ops[1];
+            const lang = ops[0];
+            const langRange = ops[1];
             if (lang.token === "literal" && langRange.token === "literal") {
               if (langRange.value === "*" && lang.value != "") {
                 return QueryFilters.ebvTrue();
               } else {
-                var tag = lang.value.toLowerCase();
-                var range = langRange.value.toLowerCase();
+                const tag = lang.value.toLowerCase();
+                const range = langRange.value.toLowerCase();
                 return QueryFilters.ebvBoolean(tag === range || tag.indexOf(range + "-") === 0);
               }
             } else {
               return QueryFilters.ebvError();
             }
           } else if (builtincall === "bound") {
-            var boundVar = ops[0].value;
-            var acum = [];
+            const boundVar = ops[0].value;
             if (boundVar == null) {
               return QueryFilters.ebvError();
             } else if (bindings[boundVar] != null) {
@@ -18401,7 +17913,7 @@ var rdfstore = (() => {
             if (!QueryFilters.isSimpleLiteral(ops[0]) && !QueryFilters.isXsdType("string", ops[0])) {
               return QueryFilters.ebvError();
             }
-            var labels = queryEngine.bnodeLabels.get(bindings);
+            let labels = queryEngine.bnodeLabels.get(bindings);
             if (labels == null) {
               labels = /* @__PURE__ */ new Map();
               queryEngine.bnodeLabels.set(bindings, labels);
@@ -18413,17 +17925,20 @@ var rdfstore = (() => {
           } else if (queryEngine.customFns[builtincall] != null) {
             return queryEngine.customFns[builtincall](QueryFilters, ops);
           } else {
-            throw new NonSupportedSparqlFeatureError(builtincall, "Builtin call " + builtincall + " not implemented yet");
+            throw new NonSupportedSparqlFeatureError(
+              builtincall,
+              "Builtin call " + builtincall + " not implemented yet"
+            );
           }
         }
       };
       QueryFilters.runUnaryExpression = function(unaryexpression, expression, bindings, queryEngine, dataset, env) {
-        var op = QueryFilters.runFilter(expression, bindings, queryEngine, dataset, env);
+        const op = QueryFilters.runFilter(expression, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(op)) {
           return op;
         }
         if (unaryexpression === "!") {
-          var res = QueryFilters.ebv(op);
+          const res = QueryFilters.ebv(op);
           if (QueryFilters.isEbvError(res)) {
             return res;
           } else {
@@ -18437,8 +17952,8 @@ var rdfstore = (() => {
           }
         } else if (unaryexpression === "-") {
           if (QueryFilters.isNumeric(op)) {
-            var clone = {};
-            for (var p in op) {
+            const clone = {};
+            for (const p in op) {
               clone[p] = op[p];
             }
             clone.value = -clone.value;
@@ -18483,7 +17998,7 @@ var rdfstore = (() => {
         } else {
           return QueryFilters.ebvError();
         }
-        var regex;
+        let regex;
         if (flags == null) {
           regex = new RegExp(pattern);
         } else {
@@ -18507,13 +18022,13 @@ var rdfstore = (() => {
         if (args == null) {
           return { token: "uri", value: Utils.lexicalFormBaseUri(iriref, env) };
         } else {
-          var ops = [];
-          for (var i = 0; i < args.length; i++) {
+          const ops = [];
+          for (let i = 0; i < args.length; i++) {
             ops.push(QueryFilters.runFilter(args[i], bindings, queryEngine, dataset, env));
           }
-          var fun = Utils.lexicalFormBaseUri(iriref, env);
+          const fun = Utils.lexicalFormBaseUri(iriref, env);
           if (fun == xmlSchema + "integer" || fun == xmlSchema + "decimal" || fun == xmlSchema + "double" || fun == xmlSchema + "nonPositiveInteger" || fun == xmlSchema + "negativeInteger" || fun == xmlSchema + "long" || fun == xmlSchema + "int" || fun == xmlSchema + "short" || fun == xmlSchema + "byte" || fun == xmlSchema + "nonNegativeInteger" || fun == xmlSchema + "unsignedLong" || fun == xmlSchema + "unsignedInt" || fun == xmlSchema + "unsignedShort" || fun == xmlSchema + "unsignedByte" || fun == xmlSchema + "positiveInteger") {
-            var from = ops[0];
+            let from = ops[0];
             if (from.token === "literal") {
               from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
               if (from.type == xmlSchema + "integer" || from.type == xmlSchema + "decimal" || from.type == xmlSchema + "double" || from.type == xmlSchema + "nonPositiveInteger" || from.type == xmlSchema + "negativeInteger" || from.type == xmlSchema + "long" || from.type == xmlSchema + "int" || from.type == xmlSchema + "short" || from.type == xmlSchema + "byte" || from.type == xmlSchema + "nonNegativeInteger" || from.type == xmlSchema + "unsignedLong" || from.type == xmlSchema + "unsignedInt" || from.type == xmlSchema + "unsignedShort" || from.type == xmlSchema + "unsignedByte" || from.type == xmlSchema + "positiveInteger") {
@@ -18570,7 +18085,7 @@ var rdfstore = (() => {
               return QueryFilters.ebvError();
             }
           } else if (fun == xmlSchema + "boolean") {
-            var from = ops[0];
+            const from = ops[0];
             if (from.token === "literal" && from.type == null) {
               if (from.value === "true" || from.value === "1") {
                 return QueryFilters.ebvTrue();
@@ -18589,7 +18104,7 @@ var rdfstore = (() => {
               return QueryFilters.ebvError();
             }
           } else if (fun == xmlSchema + "string") {
-            var from = ops[0];
+            let from = ops[0];
             if (from.token === "literal") {
               from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
               if (from.type == xmlSchema + "integer" || from.type == xmlSchema + "decimal" || from.type == xmlSchema + "double" || from.type == xmlSchema + "nonPositiveInteger" || from.type == xmlSchema + "negativeInteger" || from.type == xmlSchema + "long" || from.type == xmlSchema + "int" || from.type == xmlSchema + "short" || from.type == xmlSchema + "byte" || from.type == xmlSchema + "nonNegativeInteger" || from.type == xmlSchema + "unsignedLong" || from.type == xmlSchema + "unsignedInt" || from.type == xmlSchema + "unsignedShort" || from.type == xmlSchema + "unsignedByte" || from.type == xmlSchema + "positiveInteger" || from.type == xmlSchema + "float") {
@@ -18621,17 +18136,12 @@ var rdfstore = (() => {
                 return QueryFilters.ebvError();
               }
             } else if (from.token === "uri") {
-              return {
-                token: "literal",
-                value: from.value,
-                type: fun,
-                lang: null
-              };
+              return { token: "literal", value: from.value, type: fun, lang: null };
             } else {
               return QueryFilters.ebvError();
             }
           } else if (fun == xmlSchema + "dateTime" || fun == xmlSchema + "date") {
-            from = ops[0];
+            const from = ops[0];
             if (from.type == xmlSchema + "dateTime" || from.type == xmlSchema + "date") {
               return from;
             } else if (from.type == xmlSchema + "string" || from.type == null) {
@@ -18646,7 +18156,7 @@ var rdfstore = (() => {
               return QueryFilters.ebvError();
             }
           } else if (fun == xmlSchema + "float") {
-            var from = ops[0];
+            let from = ops[0];
             if (from.token === "literal") {
               from = QueryFilters.normalizeLiteralDatatype(from, queryEngine, env);
               if (from.type == "http://www.w3.org/2001/XMLSchema#decimal" || from.type == "http://www.w3.org/2001/XMLSchema#int") {
@@ -18718,372 +18228,41 @@ var rdfstore = (() => {
     }
   });
 
-  // src/property_paths.js
-  var require_property_paths = __commonJS({
-    "src/property_paths.js"(exports, module) {
-      "use strict";
-      var Utils = require_utils();
-      var async = require_utils();
-      var PropertyPaths = {};
-      var nodeKey = function(node) {
-        return typeof node === "number" ? node : "t" + JSON.stringify(node);
-      };
-      var pairKey = function(pair) {
-        return nodeKey(pair[0]) + " " + nodeKey(pair[1]);
-      };
-      var distinctPairs = function(pairs) {
-        var seen = /* @__PURE__ */ new Set();
-        var acum = [];
-        for (var i = 0; i < pairs.length; i++) {
-          var key = pairKey(pairs[i]);
-          if (!seen.has(key)) {
-            seen.add(key);
-            acum.push(pairs[i]);
-          }
-        }
-        return acum;
-      };
-      var mapRelation = function(relation, fn) {
-        var result = /* @__PURE__ */ new Map();
-        relation.forEach(function(pairs, graph) {
-          result.set(graph, fn(pairs, graph));
-        });
-        return result;
-      };
-      var resolveEndpoint = function(ctx, term, callback) {
-        if (term.token === "var") {
-          callback({ variable: term.value });
-        } else if (term.token === "blank") {
-          if (term.oid == null) {
-            callback({ variable: "blank:" + term.value });
-          } else {
-            callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
-          }
-        } else {
-          ctx.engine.normalizeTerm(term, ctx.env, false, function(oid) {
-            if (oid != null && oid !== -1) {
-              callback({ node: oid });
-            } else if (term.token === "uri") {
-              callback({ node: { token: "uri", value: Utils.lexicalFormBaseUri(term, ctx.env) } });
-            } else {
-              callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term, ctx.env)) });
-            }
-          });
-        }
-      };
-      var graphKeys = function(ctx, callback) {
-        if (ctx.graph == null) {
-          callback(["default"]);
-        } else if (ctx.graph.token === "var") {
-          var keys = [];
-          for (var i = 0; i < ctx.dataset.named.length; i++) {
-            if (keys.indexOf(ctx.dataset.named[i].oid) === -1) {
-              keys.push(ctx.dataset.named[i].oid);
-            }
-          }
-          callback(keys);
-        } else {
-          ctx.engine.isDatasetGraph(ctx.graph, ctx.dataset, ctx.env, function(inDataset) {
-            callback(inDataset ? ["graph"] : []);
-          });
-        }
-      };
-      var matchTriple = function(ctx, predicate, callback) {
-        var triple = {
-          subject: { token: "var", value: "path:s" },
-          predicate,
-          object: { token: "var", value: "path:o" }
-        };
-        if (ctx.graph != null) {
-          triple.graph = Utils.clone(ctx.graph, true);
-        }
-        ctx.engine.executeAndBGP(null, ctx.dataset, { kind: "BGP", value: [triple], scoped: true }, ctx.env, function(err, results) {
-          if (err != null) {
-            return callback(err);
-          }
-          var relation = /* @__PURE__ */ new Map();
-          ctx.keys.forEach(function(key) {
-            relation.set(key, []);
-          });
-          var graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
-          results = results || [];
-          for (var i = 0; i < results.length; i++) {
-            var pairs = relation.get(graphVariable == null ? ctx.keys[0] : results[i][graphVariable]);
-            if (pairs != null) {
-              pairs.push([results[i]["path:s"], results[i]["path:o"]]);
-            }
-          }
-          callback(null, mapRelation(relation, distinctPairs));
-        });
-      };
-      var graphNodes = function(ctx, callback) {
-        if (ctx.nodes != null) {
-          return callback(null, ctx.nodes);
-        }
-        matchTriple(ctx, { token: "var", value: "path:p" }, function(err, relation) {
-          if (err != null) {
-            return callback(err);
-          }
-          ctx.nodes = mapRelation(relation, function(pairs) {
-            var nodes = /* @__PURE__ */ new Set();
-            for (var i = 0; i < pairs.length; i++) {
-              nodes.add(pairs[i][0]);
-              nodes.add(pairs[i][1]);
-            }
-            return Array.from(nodes);
-          });
-          callback(null, ctx.nodes);
-        });
-      };
-      var zeroLength = function(ctx, ends, callback) {
-        var nodes = ends.starts || ends.ends;
-        if (nodes !== void 0) {
-          callback(null, new Map(ctx.keys.map(function(key) {
-            return [key, nodes.map(function(n) {
-              return [n, n];
-            })];
-          })));
-        } else {
-          graphNodes(ctx, function(err, nodes2) {
-            if (err != null) {
-              return callback(err);
-            }
-            callback(null, mapRelation(nodes2, function(list) {
-              return distinctPairs(list.concat(ctx.boundNodes).map(function(n) {
-                return [n, n];
-              }));
-            }));
-          });
-        }
-      };
-      var reachable = function(adjacency, start) {
-        var visited = /* @__PURE__ */ new Set();
-        var pending = (adjacency.get(start) || []).slice();
-        while (pending.length > 0) {
-          var node = pending.pop();
-          if (!visited.has(node)) {
-            visited.add(node);
-            var next = adjacency.get(node);
-            if (next != null) {
-              for (var i = 0; i < next.length; i++) {
-                if (!visited.has(next[i])) {
-                  pending.push(next[i]);
-                }
-              }
-            }
-          }
-        }
-        return visited;
-      };
-      var closure = function(pairs, ends) {
-        var backwards = ends.starts === void 0 && ends.ends !== void 0;
-        var adjacency = /* @__PURE__ */ new Map();
-        for (var i = 0; i < pairs.length; i++) {
-          var from = backwards ? pairs[i][1] : pairs[i][0];
-          var to = backwards ? pairs[i][0] : pairs[i][1];
-          if (!adjacency.has(from)) {
-            adjacency.set(from, []);
-          }
-          adjacency.get(from).push(to);
-        }
-        var starts = ends.starts || ends.ends || Array.from(adjacency.keys());
-        var acum = [];
-        for (var j = 0; j < starts.length; j++) {
-          reachable(adjacency, starts[j]).forEach(function(node) {
-            acum.push(backwards ? [node, starts[j]] : [starts[j], node]);
-          });
-        }
-        return acum;
-      };
-      var compose = function(left, right) {
-        var byStart = /* @__PURE__ */ new Map();
-        for (var i = 0; i < right.length; i++) {
-          var key = nodeKey(right[i][0]);
-          if (!byStart.has(key)) {
-            byStart.set(key, []);
-          }
-          byStart.get(key).push(right[i][1]);
-        }
-        var acum = [];
-        for (var j = 0; j < left.length; j++) {
-          var ends = byStart.get(nodeKey(left[j][1]));
-          if (ends != null) {
-            for (var k = 0; k < ends.length; k++) {
-              acum.push([left[j][0], ends[k]]);
-            }
-          }
-        }
-        return acum;
-      };
-      var evaluate = function(ctx, path, ends, callback) {
-        if (path.type === "link") {
-          matchTriple(ctx, path.iri, callback);
-        } else if (path.type === "inverse") {
-          evaluate(ctx, path.path, { starts: ends.ends, ends: ends.starts }, function(err, relation) {
-            callback(err, err != null ? null : mapRelation(relation, function(pairs) {
-              return pairs.map(function(pair) {
-                return [pair[1], pair[0]];
-              });
-            }));
-          });
-        } else if (path.type === "alt") {
-          var union = null;
-          async.eachSeries(path.paths, function(part, k) {
-            evaluate(ctx, part, ends, function(err, relation) {
-              if (err == null) {
-                union = union == null ? relation : mapRelation(union, function(pairs, graph) {
-                  return pairs.concat(relation.get(graph));
-                });
-              }
-              k(err);
-            });
-          }, function(err) {
-            callback(err, err != null ? null : union);
-          });
-        } else if (path.type === "seq") {
-          var backwards = ends.starts === void 0 && ends.ends !== void 0;
-          var parts = backwards ? path.paths.slice().reverse() : path.paths;
-          var result = null;
-          var reached = backwards ? ends.ends : ends.starts;
-          async.eachSeries(parts, function(part, k) {
-            evaluate(ctx, part, backwards ? { ends: reached } : { starts: reached }, function(err, relation) {
-              if (err != null) {
-                return k(err);
-              }
-              result = result == null ? relation : mapRelation(result, function(pairs, graph) {
-                return backwards ? compose(relation.get(graph), pairs) : compose(pairs, relation.get(graph));
-              });
-              if (reached !== void 0) {
-                var nodes = /* @__PURE__ */ new Map();
-                result.forEach(function(pairs) {
-                  pairs.forEach(function(pair) {
-                    var node = backwards ? pair[0] : pair[1];
-                    nodes.set(nodeKey(node), node);
-                  });
-                });
-                reached = Array.from(nodes.values());
-              }
-              k();
-            });
-          }, function(err) {
-            callback(err, err != null ? null : result);
-          });
-        } else if (path.type === "oneOrMore" || path.type === "zeroOrMore" || path.type === "zeroOrOne") {
-          evaluate(ctx, path.path, path.type === "zeroOrOne" ? ends : {}, function(err, relation) {
-            if (err != null) {
-              return callback(err);
-            }
-            var steps = mapRelation(relation, function(pairs) {
-              return path.type === "zeroOrOne" ? pairs : closure(pairs, ends);
-            });
-            if (path.type === "oneOrMore") {
-              return callback(null, steps);
-            }
-            zeroLength(ctx, ends, function(err2, identity) {
-              if (err2 != null) {
-                return callback(err2);
-              }
-              callback(null, mapRelation(steps, function(pairs, graph) {
-                return distinctPairs(identity.get(graph).concat(pairs));
-              }));
-            });
-          });
-        } else {
-          callback(new Error("Unknown property path: " + path.type));
-        }
-      };
-      var sameNode = function(a, b) {
-        return nodeKey(a) === nodeKey(b);
-      };
-      PropertyPaths.execute = function(engine, dataset, pattern, env, candidates, callback) {
-        var ctx = { engine, dataset, env, graph: pattern.graph };
-        resolveEndpoint(ctx, pattern.subject, function(subject) {
-          resolveEndpoint(ctx, pattern.object, function(object) {
-            graphKeys(ctx, function(keys) {
-              ctx.keys = keys;
-              if (keys.length === 0) {
-                return callback(null, []);
-              }
-              var ends = {
-                starts: subject.node !== void 0 ? [subject.node] : candidates.starts,
-                ends: object.node !== void 0 ? [object.node] : candidates.ends
-              };
-              ctx.boundNodes = [subject.node, object.node].filter(function(node) {
-                return node !== void 0;
-              });
-              evaluate(ctx, pattern.path, ends, function(err, relation) {
-                if (err != null) {
-                  return callback(err);
-                }
-                var graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
-                var sameVariable = subject.variable != null && subject.variable === object.variable;
-                var solutions = [];
-                relation.forEach(function(pairs, graph) {
-                  for (var i = 0; i < pairs.length; i++) {
-                    var pair = pairs[i];
-                    if (subject.variable == null && !sameNode(pair[0], subject.node) || object.variable == null && !sameNode(pair[1], object.node) || sameVariable && !sameNode(pair[0], pair[1])) {
-                      continue;
-                    }
-                    var solution = {};
-                    if (subject.variable != null) {
-                      solution[subject.variable] = pair[0];
-                    }
-                    if (object.variable != null) {
-                      solution[object.variable] = pair[1];
-                    }
-                    if (graphVariable != null) {
-                      solution[graphVariable] = graph;
-                    }
-                    solutions.push(solution);
-                  }
-                });
-                callback(null, solutions);
-              });
-            });
-          });
-        });
-      };
-      module.exports = {
-        PropertyPaths
-      };
-    }
-  });
-
   // src/rdf_model.js
   var require_rdf_model = __commonJS({
     "src/rdf_model.js"(exports, module) {
       "use strict";
-      var _ = require_utils();
+      var Utils = require_utils();
       var QueryFilters = require_query_filters().QueryFilters;
       var RDFModel = {};
       RDFModel.defaultContext = {
-        "rdf": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-        "rdfs": "http://www.w3.org/2000/01/rdf-schema#",
-        "owl": "http://www.w3.org/2002/07/owl#",
-        "xsd": "http://www.w3.org/2001/XMLSchema#",
-        "dcterms": "http://purl.org/dc/terms/",
-        "foaf": "http://xmlns.com/foaf/0.1/",
-        "cal": "http://www.w3.org/2002/12/cal/ical#",
-        "vcard": "http://www.w3.org/2006/vcard/ns# ",
-        "geo": "http://www.w3.org/2003/01/geo/wgs84_pos#",
-        "cc": "http://creativecommons.org/ns#",
-        "sioc": "http://rdfs.org/sioc/ns#",
-        "doap": "http://usefulinc.com/ns/doap#",
-        "com": "http://purl.org/commerce#",
-        "ps": "http://purl.org/payswarm#",
-        "gr": "http://purl.org/goodrelations/v1#",
-        "sig": "http://purl.org/signature#",
-        "ccard": "http://purl.org/commerce/creditcard#",
-        "ldp": "http://www.w3.org/ns/ldp#"
+        rdf: "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+        rdfs: "http://www.w3.org/2000/01/rdf-schema#",
+        owl: "http://www.w3.org/2002/07/owl#",
+        xsd: "http://www.w3.org/2001/XMLSchema#",
+        dcterms: "http://purl.org/dc/terms/",
+        foaf: "http://xmlns.com/foaf/0.1/",
+        cal: "http://www.w3.org/2002/12/cal/ical#",
+        vcard: "http://www.w3.org/2006/vcard/ns# ",
+        geo: "http://www.w3.org/2003/01/geo/wgs84_pos#",
+        cc: "http://creativecommons.org/ns#",
+        sioc: "http://rdfs.org/sioc/ns#",
+        doap: "http://usefulinc.com/ns/doap#",
+        com: "http://purl.org/commerce#",
+        ps: "http://purl.org/payswarm#",
+        gr: "http://purl.org/goodrelations/v1#",
+        sig: "http://purl.org/signature#",
+        ccard: "http://purl.org/commerce/creditcard#",
+        ldp: "http://www.w3.org/ns/ldp#"
       };
       RDFModel.UrisMap = function() {
         this.defaultNs = "";
         this.interfaceProperties = ["get", "remove", "set", "setDefault", "addAll", "resolve", "shrink"];
       };
       RDFModel.UrisMap.prototype.values = function() {
-        var collected = {};
-        for (var p in this) {
-          if (!_.include(this.interfaceProperties, p) && typeof this[p] !== "function" && p !== "defaultNs" && p !== "interfaceProperties") {
+        const collected = {};
+        for (const p in this) {
+          if (!Utils.include(this.interfaceProperties, p) && typeof this[p] !== "function" && p !== "defaultNs" && p !== "interfaceProperties") {
             collected[p] = this[p];
           }
         }
@@ -19112,8 +18291,8 @@ var rdfstore = (() => {
         this.defaultNs = iri;
       };
       RDFModel.UrisMap.prototype.addAll = function(prefixMap, override) {
-        for (var prefix in prefixMap) {
-          if (!_.include(this.interfaceProperties, prefix)) {
+        for (const prefix in prefixMap) {
+          if (!Utils.include(this.interfaceProperties, prefix)) {
             if (this[prefix] != null) {
               if (override === true) {
                 this[prefix] = prefixMap[prefix];
@@ -19126,9 +18305,9 @@ var rdfstore = (() => {
         return this;
       };
       RDFModel.UrisMap.prototype.resolve = function(curie) {
-        var parts = curie.split(":");
-        var ns = parts[0];
-        var suffix = parts[1];
+        const parts = curie.split(":");
+        const ns = parts[0];
+        const suffix = parts[1];
         if (ns === "") {
           if (this.defaultNs == null) {
             return null;
@@ -19142,11 +18321,11 @@ var rdfstore = (() => {
         }
       };
       RDFModel.UrisMap.prototype.shrink = function(iri) {
-        for (var ns in this) {
-          var prefix = this[ns];
+        for (const ns in this) {
+          const prefix = this[ns];
           if (iri.indexOf(prefix) === 0) {
             if (prefix !== "" && ns != "defaultNs") {
-              var suffix = iri.split(prefix)[1];
+              const suffix = iri.split(prefix)[1];
               return ns + ":" + suffix;
             }
           }
@@ -19185,16 +18364,16 @@ var rdfstore = (() => {
       RDFModel.RDFEnvironment = function() {
         RDFModel.Profile.call(this);
         this.blankNodeCounter = 0;
-        var that = this;
+        const that = this;
         this.filters = {
           s: function(s) {
             return function(t) {
               return t.subject.equals(s);
             };
           },
-          p: function(p2) {
+          p: function(p) {
             return function(t) {
-              return t.predicate.equals(p2);
+              return t.predicate.equals(p);
             };
           },
           o: function(o) {
@@ -19202,9 +18381,9 @@ var rdfstore = (() => {
               return t.object.equals(o);
             };
           },
-          sp: function(s, p2) {
+          sp: function(s, p) {
             return function(t) {
-              return t.subject.equals(s) && t.predicate.equals(p2);
+              return t.subject.equals(s) && t.predicate.equals(p);
             };
           },
           so: function(s, o) {
@@ -19212,14 +18391,14 @@ var rdfstore = (() => {
               return t.subject.equals(s) && t.object.equals(o);
             };
           },
-          po: function(p2, o) {
+          po: function(p, o) {
             return function(t) {
-              return t.predicate.equals(p2) && t.object.equals(o);
+              return t.predicate.equals(p) && t.object.equals(o);
             };
           },
-          spo: function(s, p2, o) {
+          spo: function(s, p, o) {
             return function(t) {
-              return t.subject.equals(s) && t.predicate.equals(p2) && t.object.equals(o);
+              return t.subject.equals(s) && t.predicate.equals(p) && t.object.equals(o);
             };
           },
           describes: function(v) {
@@ -19228,24 +18407,24 @@ var rdfstore = (() => {
             };
           },
           type: function(o) {
-            var type = that.resolve("rdf:type");
+            const type = that.resolve("rdf:type");
             return function(t) {
               return t.predicate.equals(type) && t.object.equals(o);
             };
           }
         };
-        for (var p in RDFModel.defaultContext) {
+        for (const p in RDFModel.defaultContext) {
           this.prefixes.set(p, RDFModel.defaultContext[p]);
         }
       };
-      RDFModel.RDFEnvironment.prototype = _.create(RDFModel.Profile.prototype, { "constructor": RDFModel.RDFEnvironment });
+      RDFModel.RDFEnvironment.prototype = Utils.create(RDFModel.Profile.prototype, { constructor: RDFModel.RDFEnvironment });
       RDFModel.RDFEnvironment.prototype.createBlankNode = function() {
-        var bnode = new RDFModel.BlankNode(this.blankNodeCounter);
+        const bnode = new RDFModel.BlankNode(this.blankNodeCounter);
         this.blankNodeCounter++;
         return bnode;
       };
       RDFModel.RDFEnvironment.prototype.createNamedNode = function(value) {
-        var resolvedValue = this.resolve(value);
+        const resolvedValue = this.resolve(value);
         if (resolvedValue != null) {
           return new RDFModel.NamedNode(resolvedValue);
         } else {
@@ -19263,9 +18442,9 @@ var rdfstore = (() => {
         return new RDFModel.Triple(subject, predicate, object);
       };
       RDFModel.RDFEnvironment.prototype.createGraph = function(triples) {
-        var graph = new RDFModel.Graph();
+        const graph = new RDFModel.Graph();
         if (triples != null) {
-          for (var i = 0; i < triples.length; i++) {
+          for (let i = 0; i < triples.length; i++) {
             graph.add(triples[i]);
           }
         }
@@ -19284,7 +18463,7 @@ var rdfstore = (() => {
         if (empty === true) {
           return new RDFModel.RDFEnvironment.Profile();
         } else {
-          var profile = new RDFModel.RDFEnvironment.Profile();
+          const profile = new RDFModel.RDFEnvironment.Profile();
           profile.importProfile(this);
           return profile;
         }
@@ -19293,9 +18472,9 @@ var rdfstore = (() => {
         if (empty === true) {
           return new RDFModel.UrisMap();
         } else {
-          var cloned = this.terms.values();
-          var termMap = new RDFModel.UrisMap();
-          for (var p in cloned) {
+          const cloned = this.terms.values();
+          const termMap = new RDFModel.UrisMap();
+          for (const p in cloned) {
             termMap[p] = cloned[p];
           }
           return termMap;
@@ -19305,9 +18484,9 @@ var rdfstore = (() => {
         if (empty === true) {
           return new RDFModel.UrisMap();
         } else {
-          var cloned = this.prefixes.values();
-          var prefixMap = new RDFModel.UrisMap();
-          for (var p in cloned) {
+          const cloned = this.prefixes.values();
+          const prefixMap = new RDFModel.UrisMap();
+          for (const p in cloned) {
             prefixMap[p] = cloned[p];
           }
           return prefixMap;
@@ -19321,8 +18500,8 @@ var rdfstore = (() => {
         if (otherNode.interfaceName == null) {
           return this.valueOf() == otherNode;
         } else {
-          for (var i in this.attributes) {
-            var attribute = this.attributes[i];
+          for (const i in this.attributes) {
+            const attribute = this.attributes[i];
             if (this[attribute] != otherNode[attribute]) {
               return false;
             }
@@ -19335,7 +18514,7 @@ var rdfstore = (() => {
         this.nominalValue = "_:" + bnodeId;
         this.bnodeId = bnodeId;
       };
-      RDFModel.BlankNode.prototype = _.create(RDFModel.RDFNode.prototype, { "constructor": RDFModel.BlankNode });
+      RDFModel.BlankNode.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.BlankNode });
       RDFModel.BlankNode.prototype.toString = function() {
         return this.nominalValue;
       };
@@ -19354,9 +18533,9 @@ var rdfstore = (() => {
           this.datatype = datatype;
         }
       };
-      RDFModel.Literal.prototype = _.create(RDFModel.RDFNode.prototype, { "constructor": RDFModel.Literal });
+      RDFModel.Literal.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.Literal });
       RDFModel.Literal.prototype.toString = function() {
-        var tmp = '"' + this.nominalValue + '"';
+        let tmp = '"' + this.nominalValue + '"';
         if (this.language != null) {
           tmp = tmp + "@" + this.language;
         } else if (this.datatype != null || this.type) {
@@ -19383,7 +18562,7 @@ var rdfstore = (() => {
           this.nominalValue = val;
         }
       };
-      RDFModel.NamedNode.prototype = _.create(RDFModel.RDFNode.prototype, { "constructor": RDFModel.NamedNode });
+      RDFModel.NamedNode.prototype = Utils.create(RDFModel.RDFNode.prototype, { constructor: RDFModel.NamedNode });
       RDFModel.NamedNode.prototype.toString = function() {
         return this.nominalValue;
       };
@@ -19411,10 +18590,10 @@ var rdfstore = (() => {
         this.length = 0;
       };
       RDFModel.Graph.prototype.add = function(triple) {
-        for (var i = 0; i < this.actions.length; i++) {
+        for (let i = 0; i < this.actions.length; i++) {
           triple = this.actions[i](triple);
         }
-        var id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
+        const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
         if (!this.duplicates[id]) {
           this.duplicates[id] = true;
           this.triples.push(triple);
@@ -19425,25 +18604,25 @@ var rdfstore = (() => {
       RDFModel.Graph.prototype.addAction = function(tripleAction, run) {
         this.actions.push(tripleAction);
         if (run == true) {
-          for (var i = 0; i < this.triples.length; i++) {
+          for (let i = 0; i < this.triples.length; i++) {
             this.triples[i] = tripleAction(this.triples[i]);
           }
         }
         return this;
       };
       RDFModel.Graph.prototype.addAll = function(graph) {
-        var newTriples = graph.toArray();
-        for (var i = 0; i < newTriples.length; i++) {
+        const newTriples = graph.toArray();
+        for (let i = 0; i < newTriples.length; i++) {
           this.add(newTriples[i]);
         }
         this.length = this.triples.length;
         return this;
       };
       RDFModel.Graph.prototype.remove = function(triple) {
-        var toRemove = null;
-        for (var i = 0; i < this.triples.length; i++) {
+        let toRemove = null;
+        for (let i = 0; i < this.triples.length; i++) {
           if (this.triples[i].equals(triple)) {
-            var id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
+            const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
             delete this.duplicates[id];
             toRemove = i;
             break;
@@ -19459,7 +18638,7 @@ var rdfstore = (() => {
         return this.triples;
       };
       RDFModel.Graph.prototype.some = function(p) {
-        for (var i = 0; i < this.triples.length; i++) {
+        for (let i = 0; i < this.triples.length; i++) {
           if (p(this.triples[i], this) === true) {
             return true;
           }
@@ -19467,7 +18646,7 @@ var rdfstore = (() => {
         return false;
       };
       RDFModel.Graph.prototype.every = function(p) {
-        for (var i = 0; i < this.triples.length; i++) {
+        for (let i = 0; i < this.triples.length; i++) {
           if (p(this.triples[i], this) === false) {
             return false;
           }
@@ -19475,8 +18654,8 @@ var rdfstore = (() => {
         return true;
       };
       RDFModel.Graph.prototype.filter = function(f) {
-        var tmp = new RDFModel.Graph();
-        for (var i = 0; i < this.triples.length; i++) {
+        const tmp = new RDFModel.Graph();
+        for (let i = 0; i < this.triples.length; i++) {
           if (f(this.triples[i], this) === true) {
             tmp.add(this.triples[i]);
           }
@@ -19484,21 +18663,20 @@ var rdfstore = (() => {
         return tmp;
       };
       RDFModel.Graph.prototype.forEach = function(f) {
-        for (var i = 0; i < this.triples.length; i++) {
+        for (let i = 0; i < this.triples.length; i++) {
           f(this.triples[i], this);
         }
       };
       RDFModel.Graph.prototype.merge = function(g) {
-        var newGraph = new RDFModel.Graph();
-        for (var i = 0; i < this.triples.length; i++)
-          newGraph.add(this.triples[i]);
+        const newGraph = new RDFModel.Graph();
+        for (let i = 0; i < this.triples.length; i++) newGraph.add(this.triples[i]);
         return newGraph;
       };
       RDFModel.Graph.prototype.match = function(subject, predicate, object, limit) {
-        var graph = new RDFModel.Graph();
-        var matched = 0;
-        for (var i = 0; i < this.triples.length; i++) {
-          var triple = this.triples[i];
+        const graph = new RDFModel.Graph();
+        let matched = 0;
+        for (let i = 0; i < this.triples.length; i++) {
+          const triple = this.triples[i];
           if (subject == null || triple.subject.equals(subject)) {
             if (predicate == null || triple.predicate.equals(predicate)) {
               if (object == null || triple.object.equals(object)) {
@@ -19515,9 +18693,9 @@ var rdfstore = (() => {
         return graph;
       };
       RDFModel.Graph.prototype.removeMatches = function(subject, predicate, object) {
-        var toRemove = [];
-        for (var i = 0; i < this.triples.length; i++) {
-          var triple = this.triples[i];
+        const toRemove = [];
+        for (let i = 0; i < this.triples.length; i++) {
+          const triple = this.triples[i];
           if (subject == null || triple.subject.equals(subject)) {
             if (predicate == null || triple.predicate.equals(predicate)) {
               if (object == null || triple.object.equals(object)) {
@@ -19526,13 +18704,13 @@ var rdfstore = (() => {
             }
           }
         }
-        for (var i = 0; i < toRemove.length; i++) {
+        for (let i = 0; i < toRemove.length; i++) {
           this.remove(toRemove[i]);
         }
         return this;
       };
       RDFModel.Graph.prototype.toNT = function() {
-        var n3 = "";
+        let n3 = "";
         this.forEach(function(triple) {
           n3 = n3 + triple.toString();
         });
@@ -19546,7 +18724,7 @@ var rdfstore = (() => {
         } else if (value.token === "uri") {
           return RDFModel.buildNamedNode(value, bindings, engine, env);
         } else if (value.token === "var") {
-          var result = bindings[value.value];
+          const result = bindings[value.value];
           if (result != null) {
             return RDFModel.buildRDFResource(result, bindings, engine, env);
           } else {
@@ -19573,7 +18751,7 @@ var rdfstore = (() => {
           return new RDFModel.NamedNode(value);
         } else {
           if (value.prefix != null) {
-            var prefix = engine.resolveNsInEnvironment(value.prefix, env);
+            const prefix = engine.resolveNsInEnvironment(value.prefix, env);
             value.value = prefix + value.suffix;
             return new RDFModel.NamedNode(value);
           } else {
@@ -19583,6 +18761,524 @@ var rdfstore = (() => {
       };
       RDFModel.rdf = new RDFModel.RDFEnvironment();
       module.exports = RDFModel;
+    }
+  });
+
+  // src/graph_callbacks.js
+  var require_graph_callbacks = __commonJS({
+    "src/graph_callbacks.js"(exports, module) {
+      "use strict";
+      var Utils = require_utils();
+      var Pattern = require_quad_index().Pattern;
+      var RDFModel = require_rdf_model();
+      var AbstractQueryTree = require_abstract_query_tree().AbstractQueryTree;
+      var Callbacks = {};
+      Callbacks.ANYTHING = {
+        token: "var",
+        value: "_"
+      };
+      Callbacks.added = "added";
+      Callbacks.deleted = "deleted";
+      Callbacks.eventsFlushed = "eventsFlushed";
+      Callbacks.CallbacksBackend = function() {
+        this.aqt = new AbstractQueryTree();
+        this.engine = arguments[0];
+        this.indexMap = {};
+        this.observersMap = /* @__PURE__ */ new Map();
+        this.queriesIndexMap = {};
+        this.emptyNotificationsMap = {};
+        this.queriesList = [];
+        this.pendingQueries = [];
+        this.matchedQueries = [];
+        this.updateInProgress = null;
+        this.indices = ["SPOG", "GP", "OGS", "POG", "GSP", "OS"];
+        this.componentOrders = {
+          SPOG: ["subject", "predicate", "object", "graph"],
+          GP: ["graph", "predicate", "subject", "object"],
+          OGS: ["object", "graph", "subject", "predicate"],
+          POG: ["predicate", "object", "graph", "subject"],
+          GSP: ["graph", "subject", "predicate", "object"],
+          OS: ["object", "subject", "predicate", "graph"]
+        };
+        this.callbackCounter = 0;
+        this.callbacksMap = {};
+        this.callbacksInverseMap = /* @__PURE__ */ new Map();
+        this.callbackTerms = {};
+        this.pendingSubscriptions = /* @__PURE__ */ new Map();
+        this.termsToRelease = [];
+        this.queryCounter = 0;
+        this.queriesMap = {};
+        this.queriesCallbacksMap = {};
+        this.queriesInverseMap = {};
+        this.queriesTerms = {};
+        for (let i = 0; i < this.indices.length; i++) {
+          const indexKey = this.indices[i];
+          this.indexMap[indexKey] = {};
+          this.queriesIndexMap[indexKey] = {};
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.startGraphModification = function() {
+        if (this.ongoingModification !== true) {
+          this.pendingQueries = [].concat(this.queriesList);
+          this.matchedQueries = [];
+          if (this.updateInProgress == null) {
+            this.updateInProgress = {};
+            this.updateInProgress[Callbacks["added"]] = [];
+            this.updateInProgress[Callbacks["deleted"]] = [];
+          }
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.nextGraphModification = function(event, quad2) {
+        this.updateInProgress[event].push(quad2);
+      };
+      Callbacks.CallbacksBackend.prototype.endGraphModification = function(callback) {
+        if (this.ongoingModification !== true) {
+          const that = this;
+          if (this.updateInProgress != null) {
+            const tmp = that.updateInProgress;
+            that.updateInProgress = null;
+            this.sendNotification(Callbacks["deleted"], tmp[Callbacks["deleted"]], function() {
+              that.sendNotification(Callbacks["added"], tmp[Callbacks["added"]], function() {
+                that.sendEmptyNotification(Callbacks["eventsFlushed"], null, function() {
+                  that.dispatchQueries(function() {
+                    callback(true);
+                  });
+                });
+              });
+            });
+          } else {
+            callback(true);
+          }
+        } else {
+          callback(true);
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.cancelGraphModification = function() {
+        if (this.ongoingModification !== true) {
+          this.updateInProgress = null;
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.sendNotification = function(event, quadsPairs, doneCallback) {
+        const notificationsMap = {};
+        for (let i = 0; i < quadsPairs.length; i++) {
+          const quadPair = quadsPairs[i];
+          for (const indexKey in this.indexMap) {
+            let index = this.indexMap[indexKey];
+            const order = this.componentOrders[indexKey];
+            this._searchCallbacksInIndex(index, order, event, quadPair, notificationsMap);
+            if (this.pendingQueries.length != 0) {
+              index = this.queriesIndexMap[indexKey];
+              this._searchQueriesInIndex(index, order, quadPair);
+            }
+          }
+        }
+        this.dispatchNotifications(notificationsMap);
+        if (doneCallback != null) doneCallback(true);
+      };
+      Callbacks.CallbacksBackend.prototype.sendEmptyNotification = function(event, value, doneCallback) {
+        const callbacks = this.emptyNotificationsMap[event] || [];
+        for (let i = 0; i < callbacks.length; i++) {
+          callbacks[i](event, value);
+        }
+        doneCallback();
+      };
+      Callbacks.CallbacksBackend.prototype.dispatchNotifications = function(notificationsMap) {
+        for (const callbackId in notificationsMap) {
+          const callback = this.callbacksMap[callbackId];
+          const deleted = notificationsMap[callbackId][Callbacks["deleted"]];
+          if (deleted != null) {
+            try {
+              callback(Callbacks["deleted"], deleted);
+            } catch (e) {
+            }
+          }
+          for (const event in notificationsMap[callbackId]) {
+            if (event != Callbacks["deleted"]) {
+              try {
+                callback(event, notificationsMap[callbackId][event]);
+              } catch (e) {
+              }
+            }
+          }
+        }
+      };
+      Callbacks.CallbacksBackend.prototype._searchCallbacksInIndex = function(index, order, event, quadPair, notificationsMap) {
+        const quadPairNomalized = quadPair[1];
+        quadPair = quadPair[0];
+        for (let i = 0; i < order.length + 1; i++) {
+          const matched = index["_"] || [];
+          const filteredIds = [];
+          for (let j = 0; j < matched.length; j++) {
+            const callbackId = matched[j];
+            if (this.callbacksMap[callbackId] != null) {
+              notificationsMap[callbackId] = notificationsMap[callbackId] || {};
+              notificationsMap[callbackId][event] = notificationsMap[callbackId][event] || [];
+              notificationsMap[callbackId][event].push(quadPair);
+              filteredIds.push(callbackId);
+            }
+          }
+          index["_"] = filteredIds;
+          const component = order[i];
+          if (index["" + quadPairNomalized[component]] != null) {
+            index = index["" + quadPairNomalized[component]];
+          } else {
+            break;
+          }
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.subscribeEmpty = function(event, callback) {
+        const callbacks = this.emptyNotificationsMap[event] || [];
+        callbacks.push(callback);
+        this.emptyNotificationsMap[event] = callbacks;
+      };
+      Callbacks.CallbacksBackend.prototype.unsubscribeEmpty = function(event, callback) {
+        let callbacks = this.emptyNotificationsMap[event];
+        if (callbacks != null) {
+          callbacks = Utils.reject(callbacks, function(cb) {
+            return cb === callback;
+          });
+        }
+        this.emptyNotificationsMap[event] = callbacks;
+      };
+      Callbacks.CallbacksBackend.prototype.subscribe = function(s, p, o, g, callback, doneCallback) {
+        const quad2 = this._tokenizeComponents(s, p, o, g);
+        const queryEnv = { blanks: {}, outCache: {} };
+        this.engine.registerNsInEnvironment(null, queryEnv);
+        const that = this;
+        const pending = { cancelled: false };
+        this.pendingSubscriptions.set(callback, pending);
+        this.engine.normalizeQuad(quad2, queryEnv, true, function(normalized) {
+          that.pendingSubscriptions.delete(callback);
+          if (pending.cancelled) {
+            that.termsToRelease.push({ quad: quad2, key: normalized });
+            if (doneCallback != null) doneCallback(true);
+            return;
+          }
+          const pattern = new Pattern(normalized);
+          const indexKey = that._indexForPattern(pattern);
+          const indexOrder = that.componentOrders[indexKey];
+          let index = that.indexMap[indexKey];
+          for (let i = 0; i < indexOrder.length; i++) {
+            const component = indexOrder[i];
+            const quadValue = normalized[component];
+            if (quadValue === "_") {
+              if (index["_"] == null) {
+                index["_"] = [];
+              }
+              that.callbackCounter++;
+              index["_"].push(that.callbackCounter);
+              that.callbacksMap[that.callbackCounter] = callback;
+              that.callbacksInverseMap.set(callback, that.callbackCounter);
+              that.callbackTerms[that.callbackCounter] = { quad: quad2, key: normalized };
+              break;
+            } else {
+              if (i === indexOrder.length - 1) {
+                index[quadValue] = index[quadValue] || { _: [] };
+                that.callbackCounter++;
+                index[quadValue]["_"].push(that.callbackCounter);
+                that.callbacksMap[that.callbackCounter] = callback;
+                that.callbacksInverseMap.set(callback, that.callbackCounter);
+                that.callbackTerms[that.callbackCounter] = { quad: quad2, key: normalized };
+              } else {
+                index[quadValue] = index[quadValue] || {};
+                index = index[quadValue];
+              }
+            }
+          }
+          if (doneCallback != null) doneCallback(true);
+        });
+      };
+      Callbacks.CallbacksBackend.prototype.unsubscribe = function(callback) {
+        const id = this.callbacksInverseMap.get(callback);
+        if (id != null) {
+          this.callbacksInverseMap.delete(callback);
+          delete this.callbacksMap[id];
+          if (this.callbackTerms[id] != null) this.termsToRelease.push(this.callbackTerms[id]);
+          delete this.callbackTerms[id];
+        } else if (this.pendingSubscriptions.has(callback)) {
+          this.pendingSubscriptions.get(callback).cancelled = true;
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.releasePendingTerms = function(callback) {
+        const terms = this.termsToRelease;
+        if (terms.length === 0) return callback();
+        this.termsToRelease = [];
+        const lexicon = this.engine.lexicon;
+        Utils.eachSeries(
+          terms,
+          function(entry, k) {
+            lexicon.release(entry.quad, entry.key, function() {
+              k();
+            });
+          },
+          function() {
+            callback();
+          }
+        );
+      };
+      Callbacks.CallbacksBackend.prototype._tokenizeComponents = function(s, p, o, g) {
+        const pattern = {};
+        if (s == null) {
+          pattern["subject"] = Callbacks.ANYTHING;
+        } else {
+          if (s.indexOf("_:") == 0) {
+            pattern["subject"] = { token: "blank", value: s };
+          } else {
+            pattern["subject"] = { token: "uri", value: s };
+          }
+        }
+        if (p == null) {
+          pattern["predicate"] = Callbacks.ANYTHING;
+        } else {
+          pattern["predicate"] = { token: "uri", value: p };
+        }
+        if (o == null) {
+          pattern["object"] = Callbacks.ANYTHING;
+        } else {
+          pattern["object"] = { token: "uri", value: o };
+        }
+        if (g == null) {
+          pattern["graph"] = Callbacks.ANYTHING;
+        } else {
+          pattern["graph"] = { token: "uri", value: g };
+        }
+        return pattern;
+      };
+      Callbacks.CallbacksBackend.prototype._indexForPattern = function(pattern) {
+        const indexKey = pattern.indexKey;
+        const matchingIndices = this.indices;
+        for (let i = 0; i < matchingIndices.length; i++) {
+          const index = matchingIndices[i];
+          const indexComponents = this.componentOrders[index];
+          for (let j = 0; j < indexComponents.length; j++) {
+            if (Utils.include(indexKey, indexComponents[j]) === false) {
+              break;
+            }
+            if (j == indexKey.length - 1) {
+              return index;
+            }
+          }
+        }
+        return "SPOG";
+      };
+      Callbacks.CallbacksBackend.prototype.observeNode = function() {
+        let uri, graphUri, callback, doneCallback;
+        if (arguments.length === 4) {
+          uri = arguments[0];
+          graphUri = arguments[1];
+          callback = arguments[2];
+          doneCallback = arguments[3];
+        } else {
+          uri = arguments[0];
+          graphUri = this.engine.lexicon.defaultGraphUri;
+          callback = arguments[1];
+          doneCallback = arguments[2];
+        }
+        const query = "CONSTRUCT { <" + uri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + uri + "> ?p ?o } }";
+        const that = this;
+        const queryEnv = { blanks: {}, outCache: {} };
+        this.engine.registerNsInEnvironment(null, queryEnv);
+        const bindings = [];
+        this.engine.execute(query, function(err, graph) {
+          if (!err) {
+            const node = graph;
+            let mustFlush = false;
+            const observer = function(event, triples) {
+              if (event === "eventsFlushed" && mustFlush) {
+                mustFlush = false;
+                try {
+                  callback(node);
+                } catch (e) {
+                }
+              } else if (event !== "eventsFlushed") {
+                mustFlush = true;
+                for (let i = 0; i < triples.length; i++) {
+                  let triple = triples[i];
+                  const s = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
+                  const p = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
+                  const o = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
+                  if (s != null && p != null && o != null) {
+                    triple = new RDFModel.Triple(s, p, o);
+                    if (event === Callbacks["added"]) {
+                      node.add(triple);
+                    } else if (event === Callbacks["deleted"]) {
+                      node.remove(triple);
+                    }
+                  }
+                }
+              }
+            };
+            that.observersMap.set(callback, (that.observersMap.get(callback) || []).concat(observer));
+            that.subscribeEmpty(Callbacks["eventsFlushed"], observer);
+            that.subscribe(uri, null, null, null, observer, function() {
+              try {
+                callback(node);
+              } catch (e) {
+              }
+              if (doneCallback) doneCallback(true);
+            });
+          } else {
+            if (doneCallback) doneCallback(false);
+          }
+        });
+      };
+      Callbacks.CallbacksBackend.prototype.stopObservingNode = function(callback) {
+        const observers = this.observersMap.get(callback);
+        if (observers) {
+          this.observersMap.delete(callback);
+          for (let i = 0; i < observers.length; i++) {
+            this.unsubscribe(observers[i]);
+            this.unsubscribeEmpty(Callbacks["eventsFlushed"], observers[i]);
+          }
+          return true;
+        } else {
+          return false;
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.observeQuery = function(query, callback, endCallback) {
+        const queryParsed = this.aqt.parseQueryString(query);
+        const parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
+        const patterns = this.aqt.collectBasicTriples(parsedTree);
+        const that = this;
+        const queryEnv = { blanks: {}, outCache: {} };
+        this.engine.registerNsInEnvironment(queryParsed.prologue, queryEnv);
+        const counter = this.queryCounter;
+        this.queryCounter++;
+        this.queriesMap[counter] = query;
+        this.queriesInverseMap[query] = (this.queriesInverseMap[query] || []).concat(counter);
+        this.queriesList.push(counter);
+        this.queriesCallbacksMap[counter] = callback;
+        const dataset = parsedTree.dataset;
+        const union = this.engine.unionDefaultGraph && dataset.implicit.length === 0 && dataset.named.length === 0;
+        Utils.eachSeries(
+          patterns,
+          function(quad2, k) {
+            if (quad2.graph == null) {
+              quad2.graph = union ? { token: "var", value: "graph:union" } : that.engine.lexicon.defaultGraphUriTerm;
+            }
+            that.engine.normalizeQuad(quad2, queryEnv, true, function(normalized) {
+              if (that.queriesMap[counter] != null) {
+                (that.queriesTerms[counter] = that.queriesTerms[counter] || []).push({
+                  quad: quad2,
+                  key: normalized
+                });
+              } else {
+                that.termsToRelease.push({ quad: quad2, key: normalized });
+              }
+              const pattern = new Pattern(normalized);
+              const indexKey = that._indexForPattern(pattern);
+              const indexOrder = that.componentOrders[indexKey];
+              let index = that.queriesIndexMap[indexKey];
+              for (let j = 0; j < indexOrder.length; j++) {
+                const component = indexOrder[j];
+                const quadValue = normalized[component];
+                if (typeof quadValue === "string") {
+                  if (index["_"] == null) {
+                    index["_"] = [];
+                  }
+                  index["_"].push(counter);
+                  break;
+                } else {
+                  if (j === indexOrder.length - 1) {
+                    index[quadValue] = index[quadValue] || { _: [] };
+                    index[quadValue]["_"].push(counter);
+                  } else {
+                    index[quadValue] = index[quadValue] || {};
+                    index = index[quadValue];
+                  }
+                }
+              }
+              k();
+            });
+          },
+          function() {
+            that.engine.execute(query, function(err, results) {
+              try {
+                if (!err) {
+                  callback(results);
+                }
+              } finally {
+                if (endCallback != null) endCallback(err || null);
+              }
+            });
+          }
+        );
+      };
+      Callbacks.CallbacksBackend.prototype.stopObservingQuery = function(query) {
+        const ids = this.queriesInverseMap[query];
+        if (ids != null) {
+          delete this.queriesInverseMap[query];
+          for (let i = 0; i < ids.length; i++) {
+            delete this.queriesMap[ids[i]];
+            delete this.queriesCallbacksMap[ids[i]];
+            Array.prototype.push.apply(this.termsToRelease, this.queriesTerms[ids[i]] || []);
+            delete this.queriesTerms[ids[i]];
+          }
+          this.queriesList = Utils.reject(this.queriesList, function(queryId) {
+            return Utils.include(ids, queryId);
+          });
+        }
+      };
+      Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function(index, order, quadPair) {
+        const quadPairNomalized = quadPair[1];
+        quadPair = quadPair[0];
+        for (let i = 0; i < order.length + 1; i++) {
+          const matched = index["_"] || [];
+          const filteredIds = [];
+          for (let j = 0; j < matched.length; j++) {
+            const queryId = matched[j];
+            if (Utils.include(this.pendingQueries, queryId)) {
+              Utils.remove(this.pendingQueries, function(pendingQueryId) {
+                return pendingQueryId === queryId;
+              });
+              this.matchedQueries.push(queryId);
+            }
+            if (this.queriesMap[queryId] != null) {
+              filteredIds.push(queryId);
+            }
+          }
+          index["_"] = filteredIds;
+          const component = order[i];
+          if (index["" + quadPairNomalized[component]] != null) {
+            index = index["" + quadPairNomalized[component]];
+          } else {
+            break;
+          }
+        }
+      };
+      Callbacks.CallbacksBackend.prototype.dispatchQueries = function(callback) {
+        const that = this;
+        let query, queryCallback;
+        const toDispatchMap = {};
+        Utils.eachSeries(
+          this.matchedQueries,
+          function(queryId, k) {
+            if (toDispatchMap[queryId] == null) {
+              toDispatchMap[queryId] = true;
+              query = that.queriesMap[queryId];
+              queryCallback = that.queriesCallbacksMap[queryId];
+              that.engine.execute(query, function(err, results) {
+                if (!err) {
+                  try {
+                    queryCallback(results);
+                  } catch (e) {
+                  }
+                }
+                k();
+              });
+            } else {
+              k();
+            }
+          },
+          function() {
+            callback();
+          }
+        );
+      };
+      Callbacks.CallbacksBackend.added = Callbacks.added;
+      Callbacks.CallbacksBackend.deleted = Callbacks.deleted;
+      Callbacks.CallbacksBackend.eventsFlushed = Callbacks.eventsFlushed;
+      module.exports = Callbacks;
     }
   });
 
@@ -19597,20 +19293,20 @@ var rdfstore = (() => {
   var require_network_transport = __commonJS({
     "src/network_transport.js"(exports, module) {
       "use strict";
-      var utils = require_utils();
-      if (!utils.isWorker()) {
-        http = require_empty();
-        https = require_empty();
-        NetworkTransport = {
+      var Utils = require_utils();
+      if (!Utils.isWorker()) {
+        const http = require_empty();
+        const https = require_empty();
+        const NetworkTransport = {
           load: function(uri, accept, callback, redirect) {
-            var redirection = redirect == null ? 3 : redirect;
-            var parts;
+            const redirection = redirect == null ? 3 : redirect;
+            let parts;
             try {
               parts = new URL(uri);
             } catch (e) {
               return callback(new Error("Invalid URI: " + uri));
             }
-            var client;
+            let client;
             if (parts.protocol === "http:") {
               client = http;
             } else if (parts.protocol === "https:") {
@@ -19619,20 +19315,22 @@ var rdfstore = (() => {
               return callback(new Error("Unsupported protocol " + parts.protocol + " in URI: " + uri));
             }
             if (typeof client.request !== "function") {
-              return callback(new Error("No HTTP client to load " + uri + ": set one with store.setNetworkTransport"));
+              return callback(
+                new Error("No HTTP client to load " + uri + ": set one with store.setNetworkTransport")
+              );
             }
-            var hostname = parts.hostname.replace(/^\[(.*)\]$/, "$1");
-            var params = {
-              "hostname": hostname,
-              "port": parts.port || (client === http ? 80 : 443),
-              "method": "GET",
-              "path": parts.pathname + parts.search,
-              "headers": { "host": parts.host, "Accept": accept }
+            const hostname = parts.hostname.replace(/^\[(.*)\]$/, "$1");
+            const params = {
+              hostname,
+              port: parts.port || (client === http ? 80 : 443),
+              method: "GET",
+              path: parts.pathname + parts.search,
+              headers: { host: parts.host, Accept: accept }
             };
-            var done = utils.once(callback);
-            var request = client.request(params, function(response) {
-              var headers = response.headers;
-              var data = "";
+            const done = Utils.once(callback);
+            const request = client.request(params, function(response) {
+              const headers = response.headers;
+              let data = "";
               if (("" + response.statusCode)[0] == "2") {
                 response.setEncoding("utf8");
                 response.on("data", function(chunk) {
@@ -19652,7 +19350,7 @@ var rdfstore = (() => {
                 if (redirection == 0) {
                   done(new Error("Too many redirections"));
                 } else {
-                  var location = headers["Location"] || headers["location"];
+                  let location = headers["Location"] || headers["location"];
                   if (location != null) {
                     try {
                       location = new URL(location, uri).href;
@@ -19676,9 +19374,6 @@ var rdfstore = (() => {
           NetworkTransport
         };
       }
-      var http;
-      var https;
-      var NetworkTransport;
     }
   });
 
@@ -22369,18 +22064,15 @@ var rdfstore = (() => {
             options = graph;
             graph = null;
           }
-          if (graph && typeof graph === "string")
-            graph = { token: "uri", value: graph, prefix: null, suffix: null };
+          if (graph && typeof graph === "string") graph = { token: "uri", value: graph, prefix: null, suffix: null };
           if (options && options.baseURI) {
             options.baseIRI = options.baseURI;
           }
-          var triples = [];
-          var done = Utils.once(callback);
+          const triples = [];
+          const done = Utils.once(callback);
           new N3Parser2(options).parse(data, function(error, triple) {
-            if (error)
-              done(error);
-            else if (!triple)
-              done(null, triples);
+            if (error) done(error);
+            else if (!triple) done(null, triples);
             else
               triples.push({
                 subject: convertEntity(triple.subject),
@@ -22400,14 +22092,14 @@ var rdfstore = (() => {
       function convertEntity(entity) {
         if (entity && typeof entity === "object" && entity.termType) {
           switch (entity.termType) {
-            case "BlankNode":
-              var blankId = entity.id;
+            case "BlankNode": {
+              const blankId = entity.id;
               if (!blankNodeMap[blankId]) {
                 if (blankId.startsWith("_:") && blankId.length > 2) {
-                  var name = blankId.substring(2);
-                  var isInternalId = /^(n3-\d+|b\d+|\d+)$/.test(name);
+                  let name = blankId.substring(2);
+                  const isInternalId = /^(n3-\d+|b\d+|\d+)$/.test(name);
                   if (!isInternalId) {
-                    var lastUnderscore = name.lastIndexOf("_");
+                    const lastUnderscore = name.lastIndexOf("_");
                     if (lastUnderscore > 0 && lastUnderscore < name.length - 1) {
                       name = name.substring(lastUnderscore + 1);
                     }
@@ -22420,6 +22112,7 @@ var rdfstore = (() => {
                 }
               }
               return { blank: blankNodeMap[blankId] };
+            }
             case "NamedNode":
               return { token: "uri", value: entity.id, prefix: null, suffix: null };
             case "Literal":
@@ -30825,36 +30518,36 @@ var rdfstore = (() => {
       "use strict";
       var jsonld = require_jsonld();
       var toTriples = async function(input, graph) {
-        var rval = null;
+        let rval = null;
         const normalized = await jsonld.toRDF(input, {});
-        var parseTerm = function(term) {
+        const parseTerm = function(term) {
           if (term.termType === "BlankNode") {
-            var blankValue = term.value.startsWith("_:") ? term.value : "_:" + term.value;
-            return { "blank": blankValue };
+            const blankValue = term.value.startsWith("_:") ? term.value : "_:" + term.value;
+            return { blank: blankValue };
           } else if (term.termType === "NamedNode") {
-            return { "token": "uri", "value": term.value };
+            return { token: "uri", value: term.value };
           } else if (term.termType === "Literal") {
             if (term.language != null) {
-              return { "literal": '"' + term.value + '"@' + term.language };
+              return { literal: '"' + term.value + '"@' + term.language };
             } else if (term.datatype !== null) {
-              return { "literal": '"' + term.value + '"^^<' + term.datatype.value + ">" };
+              return { literal: '"' + term.value + '"^^<' + term.datatype.value + ">" };
             } else {
-              return { "literal": '"' + term.value + '"' };
+              return { literal: '"' + term.value + '"' };
             }
           }
         };
         rval = [];
-        var callback = function(s, p, o) {
+        const callback = function(s, p, o) {
           rval.push({
-            "subject": parseTerm(s),
-            "predicate": parseTerm(p),
-            "object": parseTerm(o),
-            "graph": graph
+            subject: parseTerm(s),
+            predicate: parseTerm(p),
+            object: parseTerm(o),
+            graph
           });
         };
-        var triples = normalized;
-        for (var i = 0; i < triples.length; i++) {
-          var triple = triples[i];
+        const triples = normalized;
+        for (let i = 0; i < triples.length; i++) {
+          const triple = triples[i];
           callback(triple.subject, triple.predicate, triple.object);
         }
         return rval;
@@ -30871,15 +30564,18 @@ var rdfstore = (() => {
           } catch (error) {
             return callback(error);
           }
-          toTriples(data, graph).then(function(triples) {
-            queueMicrotask(function() {
-              callback(null, triples);
-            });
-          }, function(error) {
-            queueMicrotask(function() {
-              callback(error);
-            });
-          });
+          toTriples(data, graph).then(
+            function(triples) {
+              queueMicrotask(function() {
+                callback(null, triples);
+              });
+            },
+            function(error) {
+              queueMicrotask(function() {
+                callback(error);
+              });
+            }
+          );
         }
       };
       module.exports = {
@@ -30899,26 +30595,31 @@ var rdfstore = (() => {
       var RDFLoader = function(params) {
         this.networkTransport = NetworkTransport;
         this.precedences = ["text/turtle", "text/n3", "application/ld+json", "application/json"];
-        this.parsers = { "text/turtle": RVN3Parser.parser, "text/n3": RVN3Parser.parser, "application/ld+json": JSONLDParser.parser, "application/json": JSONLDParser.parser };
+        this.parsers = {
+          "text/turtle": RVN3Parser.parser,
+          "text/n3": RVN3Parser.parser,
+          "application/ld+json": JSONLDParser.parser,
+          "application/json": JSONLDParser.parser
+        };
         if (typeof RDFXMLParser !== "undefined") {
           this.precedences.push("application/rdf+xml");
           this.parsers["application/rdf+xml"] = RDFXMLParser.parser;
         }
         if (params != null) {
-          for (var mime in params["parsers"]) {
+          for (const mime in params["parsers"]) {
             this.parsers[mime] = params["parsers"][mime];
           }
         }
         if (params && params["precedences"] != null) {
           this.precedences = params["precedences"];
-          for (var mime in params["parsers"]) {
+          for (const mime in params["parsers"]) {
             if (!Utils.include(this.precedences, mime)) {
               this.precedences.push(mime);
             }
           }
         }
         this.acceptHeaderValue = "";
-        for (var i = 0; i < this.precedences.length; i++) {
+        for (let i = 0; i < this.precedences.length; i++) {
           if (i != 0) {
             this.acceptHeaderValue = this.acceptHeaderValue + "," + this.precedences[i];
           } else {
@@ -30932,8 +30633,8 @@ var rdfstore = (() => {
       };
       RDFLoader.prototype.unregisterParser = function(mediaType) {
         delete this.parsers[mediaType];
-        var mediaTypes = [];
-        for (var i = 0; i < this.precedences.length; i++) {
+        const mediaTypes = [];
+        for (let i = 0; i < this.precedences.length; i++) {
           if (this.precedences[i] != mediaType) {
             mediaTypes.push(this.precedences[i]);
           }
@@ -30944,7 +30645,7 @@ var rdfstore = (() => {
         this.precedences = mediaTypes;
       };
       RDFLoader.prototype.load = function(uri, graph, callback) {
-        var that = this;
+        const that = this;
         if (this.networkTransport == null) {
           return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
         }
@@ -30952,14 +30653,14 @@ var rdfstore = (() => {
           if (err) {
             callback(err);
           } else {
-            var headers = results && results["headers"] || {};
-            var mime = headers["Content-Type"] || headers["content-type"];
-            var data = results && results["data"];
+            const headers = results && results["headers"] || {};
+            let mime = headers["Content-Type"] || headers["content-type"];
+            const data = results && results["data"];
             if (mime != null) {
               mime = mime.split(";")[0];
-              for (var m in that.parsers) {
+              for (const m in that.parsers) {
                 if (m.indexOf("/") != -1) {
-                  var mimeParts = m.split("/");
+                  const mimeParts = m.split("/");
                   if (mimeParts[1] === "*") {
                     if (mime.indexOf(mimeParts[0]) != -1) {
                       return that.tryToParse(that.parsers[m], graph, data, { documentURI: uri }, callback);
@@ -30986,18 +30687,18 @@ var rdfstore = (() => {
       };
       RDFLoader.prototype.loadFromFile = function(parser, graph, uri, options, callback) {
         try {
-          var that = this;
-          var fs = require_empty();
-          var url = require_empty();
-          var parseOptions = { documentURI: uri };
-          for (var option in options) {
+          const that = this;
+          const fs = require_empty();
+          const url = require_empty();
+          const parseOptions = { documentURI: uri };
+          for (const option in options) {
             parseOptions[option] = options[option];
           }
           fs.readFile(url.fileURLToPath(uri), function(err, data) {
             if (err) {
               callback(err);
             } else {
-              var data = data.toString("utf8");
+              data = data.toString("utf8");
               that.tryToParse(parser, graph, data, parseOptions, callback);
             }
           });
@@ -31006,12 +30707,11 @@ var rdfstore = (() => {
         }
       };
       RDFLoader.prototype.tryToParse = function(parser, graph, input, options, callback) {
-        var done = Utils.once(callback);
+        const done = Utils.once(callback);
         try {
           parser.parse(input, graph, options, done);
         } catch (e) {
-          if (done.called)
-            throw e;
+          if (done.called) throw e;
           done(Utils.toError(e));
         }
       };
@@ -31021,544 +30721,339 @@ var rdfstore = (() => {
     }
   });
 
-  // src/graph_callbacks.js
-  var require_graph_callbacks = __commonJS({
-    "src/graph_callbacks.js"(exports, module) {
+  // src/query_engine_aggregates.js
+  var require_query_engine_aggregates = __commonJS({
+    "src/query_engine_aggregates.js"(exports, module) {
       "use strict";
-      var _ = require_utils();
-      var async = require_utils();
-      var QuadIndex = require_quad_index().QuadIndex;
-      var Pattern = require_quad_index().Pattern;
-      var RDFModel = require_rdf_model();
-      var AbstractQueryTree = require_abstract_query_tree().AbstractQueryTree;
-      var Callbacks = {};
-      Callbacks.ANYTHING = {
-        "token": "var",
-        "value": "_"
-      };
-      Callbacks.added = "added";
-      Callbacks.deleted = "deleted";
-      Callbacks.eventsFlushed = "eventsFlushed";
-      Callbacks.CallbacksBackend = function() {
-        this.aqt = new AbstractQueryTree();
-        this.engine = arguments[0];
-        this.indexMap = {};
-        this.observersMap = /* @__PURE__ */ new Map();
-        this.queriesIndexMap = {};
-        this.emptyNotificationsMap = {};
-        this.queriesList = [];
-        this.pendingQueries = [];
-        this.matchedQueries = [];
-        this.updateInProgress = null;
-        this.indices = ["SPOG", "GP", "OGS", "POG", "GSP", "OS"];
-        this.componentOrders = {
-          SPOG: ["subject", "predicate", "object", "graph"],
-          GP: ["graph", "predicate", "subject", "object"],
-          OGS: ["object", "graph", "subject", "predicate"],
-          POG: ["predicate", "object", "graph", "subject"],
-          GSP: ["graph", "subject", "predicate", "object"],
-          OS: ["object", "subject", "predicate", "graph"]
-        };
-        this.callbackCounter = 0;
-        this.callbacksMap = {};
-        this.callbacksInverseMap = /* @__PURE__ */ new Map();
-        this.queryCounter = 0;
-        this.queriesMap = {};
-        this.queriesCallbacksMap = {};
-        this.queriesInverseMap = {};
-        for (var i = 0; i < this.indices.length; i++) {
-          var indexKey = this.indices[i];
-          this.indexMap[indexKey] = {};
-          this.queriesIndexMap[indexKey] = {};
-        }
-      };
-      Callbacks.CallbacksBackend.prototype.startGraphModification = function() {
-        if (this.ongoingModification !== true) {
-          this.pendingQueries = [].concat(this.queriesList);
-          this.matchedQueries = [];
-          if (this.updateInProgress == null) {
-            this.updateInProgress = {};
-            this.updateInProgress[Callbacks["added"]] = [];
-            this.updateInProgress[Callbacks["deleted"]] = [];
-          }
-        }
-      };
-      Callbacks.CallbacksBackend.prototype.nextGraphModification = function(event, quad2) {
-        this.updateInProgress[event].push(quad2);
-      };
-      Callbacks.CallbacksBackend.prototype.endGraphModification = function(callback) {
-        if (this.ongoingModification !== true) {
-          var that = this;
-          if (this.updateInProgress != null) {
-            var tmp = that.updateInProgress;
-            that.updateInProgress = null;
-            this.sendNotification(Callbacks["deleted"], tmp[Callbacks["deleted"]], function() {
-              that.sendNotification(Callbacks["added"], tmp[Callbacks["added"]], function() {
-                that.sendEmptyNotification(Callbacks["eventsFlushed"], null, function() {
-                  that.dispatchQueries(function() {
-                    callback(true);
-                  });
-                });
-              });
-            });
-          } else {
-            callback(true);
-          }
-        } else {
-          callback(true);
-        }
-      };
-      Callbacks.CallbacksBackend.prototype.cancelGraphModification = function() {
-        if (this.ongoingModification !== true) {
-          this.updateInProgress = null;
-        }
-      };
-      Callbacks.CallbacksBackend.prototype.sendNotification = function(event, quadsPairs, doneCallback) {
-        var notificationsMap = {};
-        for (var i = 0; i < quadsPairs.length; i++) {
-          var quadPair = quadsPairs[i];
-          for (var indexKey in this.indexMap) {
-            var index = this.indexMap[indexKey];
-            var order = this.componentOrders[indexKey];
-            this._searchCallbacksInIndex(index, order, event, quadPair, notificationsMap);
-            if (this.pendingQueries.length != 0) {
-              index = this.queriesIndexMap[indexKey];
-              this._searchQueriesInIndex(index, order, quadPair);
-            }
-          }
-        }
-        this.dispatchNotifications(notificationsMap);
-        if (doneCallback != null)
-          doneCallback(true);
-      };
-      Callbacks.CallbacksBackend.prototype.sendEmptyNotification = function(event, value, doneCallback) {
-        var callbacks = this.emptyNotificationsMap[event] || [];
-        for (var i = 0; i < callbacks.length; i++) {
-          callbacks[i](event, value);
-        }
-        doneCallback();
-      };
-      Callbacks.CallbacksBackend.prototype.dispatchNotifications = function(notificationsMap) {
-        for (var callbackId in notificationsMap) {
-          var callback = this.callbacksMap[callbackId];
-          var deleted = notificationsMap[callbackId][Callbacks["deleted"]];
-          if (deleted != null) {
-            try {
-              callback(Callbacks["deleted"], deleted);
-            } catch (e) {
-            }
-          }
-          for (var event in notificationsMap[callbackId]) {
-            if (event != Callbacks["deleted"]) {
-              try {
-                callback(event, notificationsMap[callbackId][event]);
-              } catch (e) {
-              }
-            }
-          }
-        }
-      };
-      Callbacks.CallbacksBackend.prototype._searchCallbacksInIndex = function(index, order, event, quadPair, notificationsMap) {
-        var quadPairNomalized = quadPair[1];
-        var quadPair = quadPair[0];
-        for (var i = 0; i < order.length + 1; i++) {
-          var matched = index["_"] || [];
-          var filteredIds = [];
-          for (var j = 0; j < matched.length; j++) {
-            var callbackId = matched[j];
-            if (this.callbacksMap[callbackId] != null) {
-              notificationsMap[callbackId] = notificationsMap[callbackId] || {};
-              notificationsMap[callbackId][event] = notificationsMap[callbackId][event] || [];
-              notificationsMap[callbackId][event].push(quadPair);
-              filteredIds.push(callbackId);
-            }
-          }
-          index["_"] = filteredIds;
-          var component = order[i];
-          if (index["" + quadPairNomalized[component]] != null) {
-            index = index["" + quadPairNomalized[component]];
-          } else {
-            break;
-          }
-        }
-      };
-      Callbacks.CallbacksBackend.prototype.subscribeEmpty = function(event, callback) {
-        var callbacks = this.emptyNotificationsMap[event] || [];
-        callbacks.push(callback);
-        this.emptyNotificationsMap[event] = callbacks;
-      };
-      Callbacks.CallbacksBackend.prototype.unsubscribeEmpty = function(event, callback) {
-        var callbacks = this.emptyNotificationsMap[event];
-        if (callbacks != null) {
-          callbacks = _.reject(callbacks, function(cb) {
-            return cb === callback;
-          });
-        }
-        this.emptyNotificationsMap[event] = callbacks;
-      };
-      Callbacks.CallbacksBackend.prototype.subscribe = function(s, p, o, g, callback, doneCallback) {
-        var quad2 = this._tokenizeComponents(s, p, o, g);
-        var queryEnv = { blanks: {}, outCache: {} };
-        this.engine.registerNsInEnvironment(null, queryEnv);
-        var that = this;
-        this.engine.normalizeQuad(quad2, queryEnv, true, function(normalized) {
-          var pattern = new Pattern(normalized);
-          var indexKey = that._indexForPattern(pattern);
-          var indexOrder = that.componentOrders[indexKey];
-          var index = that.indexMap[indexKey];
-          for (var i = 0; i < indexOrder.length; i++) {
-            var component = indexOrder[i];
-            var quadValue = normalized[component];
-            if (quadValue === "_") {
-              if (index["_"] == null) {
-                index["_"] = [];
-              }
-              that.callbackCounter++;
-              index["_"].push(that.callbackCounter);
-              that.callbacksMap[that.callbackCounter] = callback;
-              that.callbacksInverseMap.set(callback, that.callbackCounter);
-              break;
-            } else {
-              if (i === indexOrder.length - 1) {
-                index[quadValue] = index[quadValue] || { "_": [] };
-                that.callbackCounter++;
-                index[quadValue]["_"].push(that.callbackCounter);
-                that.callbacksMap[that.callbackCounter] = callback;
-                that.callbacksInverseMap.set(callback, that.callbackCounter);
-              } else {
-                index[quadValue] = index[quadValue] || {};
-                index = index[quadValue];
-              }
-            }
-          }
-          if (doneCallback != null)
-            doneCallback(true);
-        });
-      };
-      Callbacks.CallbacksBackend.prototype.unsubscribe = function(callback) {
-        var id = this.callbacksInverseMap.get(callback);
-        if (id != null) {
-          this.callbacksInverseMap.delete(callback);
-          delete this.callbacksMap[id];
-        }
-      };
-      Callbacks.CallbacksBackend.prototype._tokenizeComponents = function(s, p, o, g) {
-        var pattern = {};
-        if (s == null) {
-          pattern["subject"] = Callbacks.ANYTHING;
-        } else {
-          if (s.indexOf("_:") == 0) {
-            pattern["subject"] = { "token": "blank", "value": s };
-          } else {
-            pattern["subject"] = { "token": "uri", "value": s };
-          }
-        }
-        if (p == null) {
-          pattern["predicate"] = Callbacks.ANYTHING;
-        } else {
-          pattern["predicate"] = { "token": "uri", "value": p };
-        }
-        if (o == null) {
-          pattern["object"] = Callbacks.ANYTHING;
-        } else {
-          pattern["object"] = { "token": "uri", "value": o };
-        }
-        if (g == null) {
-          pattern["graph"] = Callbacks.ANYTHING;
-        } else {
-          pattern["graph"] = { "token": "uri", "value": g };
-        }
-        return pattern;
-      };
-      Callbacks.CallbacksBackend.prototype._indexForPattern = function(pattern) {
-        var indexKey = pattern.indexKey;
-        var matchingIndices = this.indices;
-        for (var i = 0; i < matchingIndices.length; i++) {
-          var index = matchingIndices[i];
-          var indexComponents = this.componentOrders[index];
-          for (var j = 0; j < indexComponents.length; j++) {
-            if (_.include(indexKey, indexComponents[j]) === false) {
-              break;
-            }
-            if (j == indexKey.length - 1) {
-              return index;
-            }
-          }
-        }
-        return "SPOG";
-      };
-      Callbacks.CallbacksBackend.prototype.observeNode = function() {
-        var uri, graphUri, callback, doneCallback;
-        if (arguments.length === 4) {
-          uri = arguments[0];
-          graphUri = arguments[1];
-          callback = arguments[2];
-          doneCallback = arguments[3];
-        } else {
-          uri = arguments[0];
-          graphUri = this.engine.lexicon.defaultGraphUri;
-          callback = arguments[1];
-          doneCallback = arguments[2];
-        }
-        var query = "CONSTRUCT { <" + uri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + uri + "> ?p ?o } }";
-        var that = this;
-        var queryEnv = { blanks: {}, outCache: {} };
-        this.engine.registerNsInEnvironment(null, queryEnv);
-        var bindings = [];
-        this.engine.execute(query, function(err, graph) {
-          if (!err) {
-            var node = graph;
-            var mustFlush = false;
-            var observer = function(event, triples) {
-              if (event === "eventsFlushed" && mustFlush) {
-                mustFlush = false;
-                try {
-                  callback(node);
-                } catch (e) {
-                }
-              } else if (event !== "eventsFlushed") {
-                mustFlush = true;
-                for (var i = 0; i < triples.length; i++) {
-                  var triple = triples[i];
-                  var s = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
-                  var p = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
-                  var o = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
-                  if (s != null && p != null && o != null) {
-                    triple = new RDFModel.Triple(s, p, o);
-                    if (event === Callbacks["added"]) {
-                      node.add(triple);
-                    } else if (event === Callbacks["deleted"]) {
-                      node.remove(triple);
-                    }
-                  }
-                }
-              }
-            };
-            that.observersMap.set(callback, (that.observersMap.get(callback) || []).concat(observer));
-            that.subscribeEmpty(Callbacks["eventsFlushed"], observer);
-            that.subscribe(uri, null, null, null, observer, function() {
-              try {
-                callback(node);
-              } catch (e) {
-              }
-              if (doneCallback)
-                doneCallback(true);
-            });
-          } else {
-            if (doneCallback)
-              doneCallback(false);
-          }
-        });
-      };
-      Callbacks.CallbacksBackend.prototype.stopObservingNode = function(callback) {
-        var observers = this.observersMap.get(callback);
-        if (observers) {
-          this.observersMap.delete(callback);
-          for (var i = 0; i < observers.length; i++) {
-            this.unsubscribe(observers[i]);
-            this.unsubscribeEmpty(Callbacks["eventsFlushed"], observers[i]);
-          }
-          return true;
-        } else {
+      var QueryEngineAggregates = {};
+      QueryEngineAggregates.containsAggregate = function(expression) {
+        if (expression == null || typeof expression !== "object") {
           return false;
         }
-      };
-      Callbacks.CallbacksBackend.prototype.observeQuery = function(query, callback, endCallback) {
-        var queryParsed = this.aqt.parseQueryString(query);
-        var parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
-        var patterns = this.aqt.collectBasicTriples(parsedTree);
-        var that = this;
-        var queryEnv = { blanks: {}, outCache: {} };
-        this.engine.registerNsInEnvironment(queryParsed.prologue, queryEnv);
-        var counter = this.queryCounter;
-        this.queryCounter++;
-        this.queriesMap[counter] = query;
-        this.queriesInverseMap[query] = (this.queriesInverseMap[query] || []).concat(counter);
-        this.queriesList.push(counter);
-        this.queriesCallbacksMap[counter] = callback;
-        var dataset = parsedTree.dataset;
-        var union = this.engine.unionDefaultGraph && dataset.implicit.length === 0 && dataset.named.length === 0;
-        async.eachSeries(patterns, function(quad2, k) {
-          if (quad2.graph == null) {
-            quad2.graph = union ? { token: "var", value: "graph:union" } : that.engine.lexicon.defaultGraphUriTerm;
-          }
-          that.engine.normalizeQuad(quad2, queryEnv, true, function(normalized) {
-            var pattern = new Pattern(normalized);
-            var indexKey = that._indexForPattern(pattern);
-            var indexOrder = that.componentOrders[indexKey];
-            var index = that.queriesIndexMap[indexKey];
-            for (var j = 0; j < indexOrder.length; j++) {
-              var component = indexOrder[j];
-              var quadValue = normalized[component];
-              if (typeof quadValue === "string") {
-                if (index["_"] == null) {
-                  index["_"] = [];
-                }
-                index["_"].push(counter);
-                break;
-              } else {
-                if (j === indexOrder.length - 1) {
-                  index[quadValue] = index[quadValue] || { "_": [] };
-                  index[quadValue]["_"].push(counter);
-                } else {
-                  index[quadValue] = index[quadValue] || {};
-                  index = index[quadValue];
-                }
-              }
-            }
-            k();
-          });
-        }, function() {
-          that.engine.execute(query, function(err, results) {
-            try {
-              if (!err) {
-                callback(results);
-              }
-            } finally {
-              if (endCallback != null)
-                endCallback(err || null);
-            }
-          });
-        });
-      };
-      Callbacks.CallbacksBackend.prototype.stopObservingQuery = function(query) {
-        var ids = this.queriesInverseMap[query];
-        if (ids != null) {
-          delete this.queriesInverseMap[query];
-          for (var i = 0; i < ids.length; i++) {
-            delete this.queriesMap[ids[i]];
-            delete this.queriesCallbacksMap[ids[i]];
-          }
-          this.queriesList = _.reject(this.queriesList, function(queryId) {
-            return _.include(ids, queryId);
-          });
+        if (expression.expressionType === "aggregate") {
+          return true;
         }
-      };
-      Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function(index, order, quadPair) {
-        var quadPairNomalized = quadPair[1];
-        var quadPair = quadPair[0];
-        for (var i = 0; i < order.length + 1; i++) {
-          var matched = index["_"] || [];
-          var filteredIds = [];
-          for (var j = 0; j < matched.length; j++) {
-            var queryId = matched[j];
-            if (_.include(this.pendingQueries, queryId)) {
-              _.remove(this.pendingQueries, function(pendingQueryId) {
-                return pendingQueryId === queryId;
-              });
-              this.matchedQueries.push(queryId);
-            }
-            if (this.queriesMap[queryId] != null) {
-              filteredIds.push(queryId);
-            }
-          }
-          index["_"] = filteredIds;
-          var component = order[i];
-          if (index["" + quadPairNomalized[component]] != null) {
-            index = index["" + quadPairNomalized[component]];
-          } else {
-            break;
+        for (const key in expression) {
+          if (QueryEngineAggregates.containsAggregate(expression[key])) {
+            return true;
           }
         }
+        return false;
       };
-      Callbacks.CallbacksBackend.prototype.dispatchQueries = function(callback) {
-        var that = this;
-        var query, queryCallback;
-        var toDispatchMap = {};
-        async.eachSeries(this.matchedQueries, function(queryId, k) {
-          if (toDispatchMap[queryId] == null) {
-            toDispatchMap[queryId] = true;
-            query = that.queriesMap[queryId];
-            queryCallback = that.queriesCallbacksMap[queryId];
-            that.engine.execute(
-              query,
-              function(err, results) {
-                if (!err) {
-                  try {
-                    queryCallback(results);
-                  } catch (e) {
-                  }
-                }
-                k();
-              }
-            );
-          } else {
-            k();
+      QueryEngineAggregates.extractAggregates = function(expression, aggregates) {
+        if (expression == null || typeof expression !== "object") {
+          return expression;
+        }
+        if (expression.expressionType === "aggregate") {
+          const key = JSON.stringify(expression);
+          let name = null;
+          for (let i = 0; i < aggregates.length && name == null; i++) {
+            if (aggregates[i].key === key) {
+              name = aggregates[i].name;
+            }
           }
-        }, function() {
-          callback();
-        });
+          if (name == null) {
+            name = "#aggregate" + aggregates.length;
+            aggregates.push({ name, key, expression });
+          }
+          return {
+            token: "expression",
+            expressionType: "atomic",
+            primaryexpression: "var",
+            value: { token: "var", value: name }
+          };
+        }
+        const copy = Array.isArray(expression) ? [] : {};
+        for (const prop in expression) {
+          copy[prop] = QueryEngineAggregates.extractAggregates(expression[prop], aggregates);
+        }
+        return copy;
       };
-      Callbacks.CallbacksBackend.added = Callbacks.added;
-      Callbacks.CallbacksBackend.deleted = Callbacks.deleted;
-      Callbacks.CallbacksBackend.eventsFlushed = Callbacks.eventsFlushed;
-      module.exports = Callbacks;
+      QueryEngineAggregates.expressionVariables = function(expression, vars) {
+        if (expression == null || typeof expression !== "object") {
+          return vars;
+        }
+        if (expression.token === "var") {
+          vars.push(expression.value);
+        } else if (expression.builtincall !== "exists" && expression.builtincall !== "notexists") {
+          for (const key in expression) {
+            QueryEngineAggregates.expressionVariables(expression[key], vars);
+          }
+        }
+        return vars;
+      };
+      QueryEngineAggregates.groupVariables = function(group) {
+        const vars = [];
+        for (let i = 0; group !== "singleGroup" && i < group.length; i++) {
+          if (group[i].token === "var") {
+            vars.push(group[i].value);
+          } else if (group[i].token === "aliased_expression") {
+            vars.push(group[i].alias.value);
+          }
+        }
+        return vars;
+      };
+      QueryEngineAggregates.planGroups = function(group, projection, having, order) {
+        const plan = {
+          groupVars: QueryEngineAggregates.groupVariables(group),
+          aggregates: [],
+          projection: [],
+          having: [],
+          order: []
+        };
+        const expressions = [];
+        for (let i = 0; i < projection.length; i++) {
+          const expression = projection[i].expression;
+          const evaluated = expression != null && expression.expressionType !== "aggregate";
+          plan.projection.push({
+            name: projection[i].alias ? projection[i].alias.value : projection[i].value.value,
+            item: projection[i],
+            expression: evaluated ? QueryEngineAggregates.extractAggregates(expression, plan.aggregates) : null
+          });
+          if (evaluated) {
+            expressions.push(plan.projection[i].expression);
+          }
+        }
+        for (let i = 0; having != null && i < having.length; i++) {
+          plan.having.push(QueryEngineAggregates.extractAggregates(having[i], plan.aggregates));
+          expressions.push(plan.having[i]);
+        }
+        for (let i = 0; order != null && i < order.length; i++) {
+          plan.order.push({
+            direction: order[i].direction,
+            expression: QueryEngineAggregates.extractAggregates(order[i].expression, plan.aggregates)
+          });
+          expressions.push(plan.order[i].expression);
+        }
+        const inScope = {};
+        const names = plan.groupVars.concat(
+          plan.projection.map(function(projected) {
+            return projected.name;
+          }),
+          plan.aggregates.map(function(aggregate) {
+            return aggregate.name;
+          })
+        );
+        for (let i = 0; i < names.length; i++) {
+          inScope[names[i]] = true;
+        }
+        const used = QueryEngineAggregates.expressionVariables(expressions, []);
+        for (let i = 0; i < used.length && plan.ungroupedVariable == null; i++) {
+          if (inScope[used[i]] !== true) {
+            plan.ungroupedVariable = used[i];
+          }
+        }
+        return plan;
+      };
+      module.exports = QueryEngineAggregates;
     }
   });
 
-  // src/query_engine.js
-  var require_query_engine = __commonJS({
-    "src/query_engine.js"(exports, module) {
+  // src/query_engine_grouping.js
+  var require_query_engine_grouping = __commonJS({
+    "src/query_engine_grouping.js"(exports, module) {
       "use strict";
-      var AbstractQueryTree = require_abstract_query_tree().AbstractQueryTree;
-      var NonSupportedSparqlFeatureError = require_abstract_query_tree().NonSupportedSparqlFeatureError;
-      var Utils = require_utils();
-      var QuadIndex = require_quad_index();
-      var QueryPlan = require_query_plan().QueryPlan;
+      var QueryEngineAggregates = require_query_engine_aggregates();
       var QueryFilters = require_query_filters().QueryFilters;
-      var PropertyPaths = require_property_paths().PropertyPaths;
-      var RDFModel = require_rdf_model();
-      var RDFLoader = require_rdf_loader().RDFLoader;
-      var Callbacks = require_graph_callbacks().CallbacksBackend;
-      var async = require_utils();
-      var _ = require_utils();
-      var QueryEngine = function(params) {
-        if (arguments.length != 0) {
-          this.backend = params.backend;
-          this.lexicon = params.lexicon;
-          this.eventsOnBatchLoad = params.eventsOnBatchLoad || false;
-          this.defaultPrefixes = {};
-          this.abstractQueryTree = new AbstractQueryTree();
-          this.rdfLoader = new RDFLoader(params["communication"]);
-          this.callbacksBackend = new Callbacks(this);
-          this.customFns = params.customFns || {};
-          this.unionDefaultGraph = params.unionDefaultGraph === true;
-          this.bnodeCounter = 0;
-          this.bnodeLabels = /* @__PURE__ */ new WeakMap();
+      var Utils = require_utils();
+      var QueryEngineGrouping = {};
+      QueryEngineGrouping.groupSolution = function(bindings, group, dataset, queryEnv, callback) {
+        const order = [];
+        const filteredBindings = [];
+        let initialized = false;
+        const that = this;
+        if (group === "singleGroup") {
+          callback([bindings]);
+        } else {
+          Utils.eachSeries(
+            bindings,
+            function(currentBindings, k) {
+              let mustAddBindings = true;
+              Utils.eachSeries(
+                group,
+                function(currentOrderClause, kk) {
+                  let orderVariable = null;
+                  if (currentOrderClause.token === "var") {
+                    orderVariable = currentOrderClause.value;
+                    if (initialized == false) {
+                      order.push(orderVariable);
+                    }
+                    kk();
+                  } else if (currentOrderClause.token === "aliased_expression") {
+                    orderVariable = currentOrderClause.alias.value;
+                    if (initialized == false) {
+                      order.push(orderVariable);
+                    }
+                    if (currentOrderClause.expression.primaryexpression === "var") {
+                      currentBindings[currentOrderClause.alias.value] = currentBindings[currentOrderClause.expression.value.value];
+                      kk();
+                    } else {
+                      that.copyDenormalizedBindings(
+                        [currentBindings],
+                        queryEnv.outCache,
+                        function(denormBindings) {
+                          const filterResultEbv = QueryFilters.runFilter(
+                            currentOrderClause.expression,
+                            denormBindings[0],
+                            that,
+                            dataset,
+                            queryEnv
+                          );
+                          if (!QueryFilters.isEbvError(filterResultEbv)) {
+                            currentBindings[currentOrderClause.alias.value] = QueryFilters.resultTerm(filterResultEbv);
+                          } else {
+                            mustAddBindings = false;
+                          }
+                          kk();
+                        }
+                      );
+                    }
+                  } else {
+                    orderVariable = "groupCondition" + group.indexOf(currentOrderClause);
+                    if (initialized == false) {
+                      order.push(orderVariable);
+                    }
+                    that.copyDenormalizedBindings(
+                      [currentBindings],
+                      queryEnv.outCache,
+                      function(denormBindings) {
+                        const filterResultEbv = QueryFilters.runFilter(
+                          currentOrderClause,
+                          denormBindings[0],
+                          that,
+                          dataset,
+                          queryEnv
+                        );
+                        if (!QueryFilters.isEbvError(filterResultEbv)) {
+                          currentBindings[orderVariable] = filterResultEbv;
+                        } else {
+                          mustAddBindings = false;
+                        }
+                        kk();
+                      }
+                    );
+                  }
+                },
+                function() {
+                  if (initialized == false) {
+                    initialized = true;
+                  }
+                  if (mustAddBindings === true) {
+                    filteredBindings.push(currentBindings);
+                  }
+                  k();
+                }
+              );
+            },
+            function() {
+              const dups = {};
+              const groupMap = {};
+              const groupCounter = 0;
+              for (let i = 0; i < filteredBindings.length; i++) {
+                const currentTransformedBinding = filteredBindings[i];
+                const keyParts = [];
+                for (let j = 0; j < order.length; j++) {
+                  const maybeObject = currentTransformedBinding[order[j]];
+                  if (maybeObject == null) {
+                    keyParts.push(null);
+                  } else if (typeof maybeObject === "object") {
+                    keyParts.push([
+                      maybeObject.token,
+                      maybeObject.value,
+                      maybeObject.type || null,
+                      maybeObject.lang || null
+                    ]);
+                  } else {
+                    keyParts.push(maybeObject);
+                  }
+                }
+                const key = keyParts.length === 1 && typeof keyParts[0] !== "object" ? String(keyParts[0]) : JSON.stringify(keyParts);
+                if (dups[key] == null) {
+                  groupMap[key] = groupCounter;
+                  dups[key] = [currentTransformedBinding];
+                } else {
+                  dups[key].push(currentTransformedBinding);
+                }
+              }
+              const groups = [];
+              for (const k in dups) {
+                groups.push(dups[k]);
+              }
+              callback(groups);
+            }
+          );
         }
       };
-      QueryEngine.prototype.setCustomFunctions = function(customFns) {
-        this.customFns = customFns;
-      };
-      QueryEngine.prototype.registerNsInEnvironment = function(prologue, env) {
-        var namespaces = {};
-        var p;
-        var previous = env.namespaces || this.defaultPrefixes;
-        for (p in previous) {
-          namespaces[p] = previous[p];
+      QueryEngineGrouping.groupScope = function(plan, denormGroup, dataset, env) {
+        const scope = {};
+        for (let i = 0; i < plan.groupVars.length; i++) {
+          scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
         }
-        var base = env.base || null;
-        var declarations = prologue != null && prologue.declarations != null ? prologue.declarations : [];
-        for (var i = 0; i < declarations.length; i++) {
-          var declaration = declarations[i];
-          if (declaration.token === "base") {
-            base = Utils.resolveIri(base, declaration.value);
-          } else if (declaration.token === "prefix") {
-            namespaces[declaration.prefix] = Utils.resolveIri(base, declaration.local);
+        for (let i = 0; i < plan.aggregates.length; i++) {
+          const value = QueryFilters.runAggregator(
+            { token: "variable", kind: "aliased", expression: plan.aggregates[i].expression },
+            denormGroup,
+            this,
+            dataset,
+            env
+          );
+          if (!QueryFilters.isEbvError(value)) {
+            scope[plan.aggregates[i].name] = value;
           }
         }
-        env.namespaces = namespaces;
-        env.base = base;
+        for (let i = 0; i < plan.projection.length; i++) {
+          const projected = plan.projection[i];
+          const value = projected.expression == null ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env) : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
+          if (!QueryFilters.isEbvError(value)) {
+            scope[projected.name] = QueryFilters.resultTerm(value);
+          }
+        }
+        return scope;
       };
-      QueryEngine.prototype.applyModifier = function(modifier, projectedBindings) {
+      QueryEngineGrouping.checkGroupSemantics = function(groupVars, projectionVars) {
+        if (projectionVars[0].kind === "*") {
+          return false;
+        }
+        const projection = {};
+        const names = QueryEngineAggregates.groupVariables(groupVars);
+        for (let i = 0; i < names.length; i++) {
+          projection[names[i]] = true;
+        }
+        for (let i = 0; i < projectionVars.length; i++) {
+          const projectionVar = projectionVars[i];
+          if (projectionVar.kind === "var") {
+            if (projection[projectionVar.value.value] == null) {
+              return false;
+            }
+          } else if (projectionVar.kind === "aliased" && projectionVar.expression && projectionVar.expression.primaryexpression === "var") {
+            if (projection[projectionVar.expression.value.value] == null) {
+              return false;
+            }
+          }
+        }
+        return true;
+      };
+      module.exports = QueryEngineGrouping;
+    }
+  });
+
+  // src/query_engine_modifiers.js
+  var require_query_engine_modifiers = __commonJS({
+    "src/query_engine_modifiers.js"(exports, module) {
+      "use strict";
+      var QueryEngineAggregates = require_query_engine_aggregates();
+      var QueryFilters = require_query_filters().QueryFilters;
+      var Utils = require_utils();
+      var QueryEngineModifiers = {};
+      QueryEngineModifiers.applyModifier = function(modifier, projectedBindings) {
         if (modifier == "DISTINCT") {
-          var map = {};
-          var result = [];
-          for (var i = 0; i < projectedBindings.length; i++) {
-            var bindings = projectedBindings[i];
-            var key = "";
-            for (var p in bindings) {
-              var obj = bindings[p];
+          const map = {};
+          const result = [];
+          for (let i = 0; i < projectedBindings.length; i++) {
+            const bindings = projectedBindings[i];
+            let key = "";
+            for (const p in bindings) {
+              const obj = bindings[p];
               if (obj == null) {
                 key = key + p + "null";
               } else if (obj.token == "literal") {
@@ -31587,7 +31082,7 @@ var rdfstore = (() => {
           return projectedBindings;
         }
       };
-      QueryEngine.prototype.applyLimitOffset = function(offset, limit, bindings) {
+      QueryEngineModifiers.applyLimitOffset = function(offset, limit, bindings) {
         if (limit == null && offset == null) {
           return bindings;
         }
@@ -31601,37 +31096,45 @@ var rdfstore = (() => {
         }
         return bindings.slice(offset, limit);
       };
-      QueryEngine.prototype.applySingleOrderBy = function(orderFilters, modifiedBindings, dataset, outEnv, callback) {
-        var acum = [];
-        var that = this;
-        async.eachSeries(orderFilters, function(orderFilter, k) {
-          QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, that, function(results) {
-            acum.push(results[0].value);
-            k();
-          });
-        }, function() {
-          callback({ binding: modifiedBindings, value: acum });
-        });
-      };
-      QueryEngine.prototype.applyOrderBy = function(order, modifiedBindings, dataset, outEnv, callback) {
-        var that = this;
-        var acum = [];
-        if (order != null && order.length > 0) {
-          async.eachSeries(modifiedBindings, function(bindings, k) {
-            that.applySingleOrderBy(order, bindings, dataset, outEnv, function(results) {
-              acum.push(results);
+      QueryEngineModifiers.applySingleOrderBy = function(orderFilters, modifiedBindings, dataset, outEnv, callback) {
+        const acum = [];
+        const that = this;
+        Utils.eachSeries(
+          orderFilters,
+          function(orderFilter, k) {
+            QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, that, function(results) {
+              acum.push(results[0].value);
               k();
             });
-          }, function() {
-            acum.sort(function(a, b) {
-              return that.compareFilteredBindings(a, b, order, outEnv);
-            });
-            var toReturn = [];
-            for (var i = 0; i < acum.length; i++) {
-              toReturn.push(acum[i].binding);
+          },
+          function() {
+            callback({ binding: modifiedBindings, value: acum });
+          }
+        );
+      };
+      QueryEngineModifiers.applyOrderBy = function(order, modifiedBindings, dataset, outEnv, callback) {
+        const that = this;
+        const acum = [];
+        if (order != null && order.length > 0) {
+          Utils.eachSeries(
+            modifiedBindings,
+            function(bindings, k) {
+              that.applySingleOrderBy(order, bindings, dataset, outEnv, function(results) {
+                acum.push(results);
+                k();
+              });
+            },
+            function() {
+              acum.sort(function(a, b) {
+                return that.compareFilteredBindings(a, b, order, outEnv);
+              });
+              const toReturn = [];
+              for (let i = 0; i < acum.length; i++) {
+                toReturn.push(acum[i].binding);
+              }
+              callback(toReturn);
             }
-            callback(toReturn);
-          });
+          );
         } else {
           callback(modifiedBindings);
         }
@@ -31639,15 +31142,15 @@ var rdfstore = (() => {
       var untypedOrString = function(term) {
         return term.token === "literal" && (term.type == null || QueryFilters.isXsdType("string", term));
       };
-      QueryEngine.prototype.compareFilteredBindings = function(a, b, order, env) {
-        var found = false;
-        var i = 0;
+      QueryEngineModifiers.compareFilteredBindings = function(a, b, order, env) {
+        const found = false;
+        let i = 0;
         while (!found) {
           if (i == a.value.length) {
             return 0;
           }
-          var direction = order[i].direction;
-          var filterResult;
+          const direction = order[i].direction;
+          let filterResult;
           if (a.value[i] == null && b.value[i] == null) {
             i++;
             continue;
@@ -31705,464 +31208,1420 @@ var rdfstore = (() => {
           }
         }
       };
-      QueryEngine.containsAggregate = function(expression) {
-        if (expression == null || typeof expression !== "object") {
-          return false;
-        }
-        if (expression.expressionType === "aggregate") {
-          return true;
-        }
-        for (var key in expression) {
-          if (QueryEngine.containsAggregate(expression[key])) {
-            return true;
-          }
-        }
-        return false;
-      };
-      QueryEngine.extractAggregates = function(expression, aggregates) {
-        if (expression == null || typeof expression !== "object") {
-          return expression;
-        }
-        if (expression.expressionType === "aggregate") {
-          var key = JSON.stringify(expression);
-          var name = null;
-          for (var i = 0; i < aggregates.length && name == null; i++) {
-            if (aggregates[i].key === key) {
-              name = aggregates[i].name;
-            }
-          }
-          if (name == null) {
-            name = "#aggregate" + aggregates.length;
-            aggregates.push({ name, key, expression });
-          }
-          return { token: "expression", expressionType: "atomic", primaryexpression: "var", value: { token: "var", value: name } };
-        }
-        var copy = Array.isArray(expression) ? [] : {};
-        for (var key in expression) {
-          copy[key] = QueryEngine.extractAggregates(expression[key], aggregates);
-        }
-        return copy;
-      };
-      QueryEngine.expressionVariables = function(expression, vars) {
-        if (expression == null || typeof expression !== "object") {
-          return vars;
-        }
-        if (expression.token === "var") {
-          vars.push(expression.value);
-        } else if (expression.builtincall !== "exists" && expression.builtincall !== "notexists") {
-          for (var key in expression) {
-            QueryEngine.expressionVariables(expression[key], vars);
-          }
-        }
-        return vars;
-      };
-      QueryEngine.groupVariables = function(group) {
-        var vars = [];
-        for (var i = 0; group !== "singleGroup" && i < group.length; i++) {
-          if (group[i].token === "var") {
-            vars.push(group[i].value);
-          } else if (group[i].token === "aliased_expression") {
-            vars.push(group[i].alias.value);
-          }
-        }
-        return vars;
-      };
-      QueryEngine.planGroups = function(group, projection, having, order) {
-        var plan = { groupVars: QueryEngine.groupVariables(group), aggregates: [], projection: [], having: [], order: [] };
-        var expressions = [];
-        for (var i = 0; i < projection.length; i++) {
-          var expression = projection[i].expression;
-          var evaluated = expression != null && expression.expressionType !== "aggregate";
-          plan.projection.push({
-            name: projection[i].alias ? projection[i].alias.value : projection[i].value.value,
-            item: projection[i],
-            expression: evaluated ? QueryEngine.extractAggregates(expression, plan.aggregates) : null
-          });
-          if (evaluated) {
-            expressions.push(plan.projection[i].expression);
-          }
-        }
-        for (i = 0; having != null && i < having.length; i++) {
-          plan.having.push(QueryEngine.extractAggregates(having[i], plan.aggregates));
-          expressions.push(plan.having[i]);
-        }
-        for (i = 0; order != null && i < order.length; i++) {
-          plan.order.push({ direction: order[i].direction, expression: QueryEngine.extractAggregates(order[i].expression, plan.aggregates) });
-          expressions.push(plan.order[i].expression);
-        }
-        var inScope = {};
-        var names = plan.groupVars.concat(
-          plan.projection.map(function(projected) {
-            return projected.name;
-          }),
-          plan.aggregates.map(function(aggregate) {
-            return aggregate.name;
-          })
-        );
-        for (i = 0; i < names.length; i++) {
-          inScope[names[i]] = true;
-        }
-        var used = QueryEngine.expressionVariables(expressions, []);
-        for (i = 0; i < used.length && plan.ungroupedVariable == null; i++) {
-          if (inScope[used[i]] !== true) {
-            plan.ungroupedVariable = used[i];
-          }
-        }
-        return plan;
-      };
-      QueryEngine.prototype.groupScope = function(plan, denormGroup, dataset, env) {
-        var scope = {};
-        for (var i = 0; i < plan.groupVars.length; i++) {
-          scope[plan.groupVars[i]] = denormGroup.length > 0 ? denormGroup[0][plan.groupVars[i]] : null;
-        }
-        for (i = 0; i < plan.aggregates.length; i++) {
-          var value = QueryFilters.runAggregator({ token: "variable", kind: "aliased", expression: plan.aggregates[i].expression }, denormGroup, this, dataset, env);
-          if (!QueryFilters.isEbvError(value)) {
-            scope[plan.aggregates[i].name] = value;
-          }
-        }
-        for (i = 0; i < plan.projection.length; i++) {
-          var projected = plan.projection[i];
-          value = projected.expression == null ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env) : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
-          if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = QueryFilters.resultTerm(value);
-          }
-        }
-        return scope;
-      };
-      QueryEngine.prototype.extendBindings = function(projection, results, dataset, env, callback) {
-        var aliased = [];
-        var used = [];
-        for (var j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
+      QueryEngineModifiers.extendBindings = function(projection, results, dataset, env, callback) {
+        const aliased = [];
+        const used = [];
+        for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
           if (projection[j].kind === "aliased") {
             aliased.push(projection[j]);
-            QueryEngine.expressionVariables(projection[j].expression, used);
+            QueryEngineAggregates.expressionVariables(projection[j].expression, used);
           }
         }
         if (aliased.length === 0) {
           return callback(results);
         }
-        var usedBindings = results.map(function(result) {
-          var usedResult = {};
-          for (var u = 0; u < used.length; u++) {
+        const usedBindings = results.map(function(result) {
+          const usedResult = {};
+          for (let u = 0; u < used.length; u++) {
             usedResult[used[u]] = result[used[u]];
           }
           return usedResult;
         });
-        var that = this;
+        const that = this;
         this.copyDenormalizedBindings(usedBindings, env.outCache, function(denormResults) {
-          var expressionEnv = { blanks: {}, outCache: {}, namespaces: env.namespaces, base: env.base };
-          var extended = [];
-          for (var i = 0; i < results.length; i++) {
-            var extendedResult = {};
-            for (var p in results[i]) {
+          const expressionEnv = { blanks: {}, outCache: {}, namespaces: env.namespaces, base: env.base };
+          const extended = [];
+          for (let i = 0; i < results.length; i++) {
+            const extendedResult = {};
+            for (const p in results[i]) {
               extendedResult[p] = results[i][p];
             }
-            for (var j2 = 0; j2 < aliased.length; j2++) {
-              var ebv = QueryFilters.runFilter(aliased[j2].expression, denormResults[i], that, dataset, expressionEnv);
-              extendedResult[aliased[j2].alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
+            for (let j = 0; j < aliased.length; j++) {
+              const ebv = QueryFilters.runFilter(
+                aliased[j].expression,
+                denormResults[i],
+                that,
+                dataset,
+                expressionEnv
+              );
+              extendedResult[aliased[j].alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
             }
             extended.push(extendedResult);
           }
-          if (env.unsupportedFeature == null)
-            env.unsupportedFeature = expressionEnv.unsupportedFeature;
+          if (env.unsupportedFeature == null) env.unsupportedFeature = expressionEnv.unsupportedFeature;
           callback(extended);
         });
       };
-      QueryEngine.prototype.projectBindings = function(projection, results) {
+      QueryEngineModifiers.projectBindings = function(projection, results) {
         if (projection[0].kind === "*") {
           return results;
         }
         return results.map(function(result) {
-          var projected = {};
-          for (var j = 0; j < projection.length; j++) {
-            var name = projection[j].kind === "aliased" ? projection[j].alias.value : projection[j].value.value;
+          const projected = {};
+          for (let j = 0; j < projection.length; j++) {
+            const name = projection[j].kind === "aliased" ? projection[j].alias.value : projection[j].value.value;
             projected[name] = result[name];
           }
           return projected;
         });
       };
-      QueryEngine.prototype.resolveNsInEnvironment = function(prefix, env) {
-        var namespaces = env.namespaces;
-        return namespaces[prefix];
+      module.exports = QueryEngineModifiers;
+    }
+  });
+
+  // src/property_paths.js
+  var require_property_paths = __commonJS({
+    "src/property_paths.js"(exports, module) {
+      "use strict";
+      var Utils = require_utils();
+      var PropertyPaths = {};
+      var nodeKey = function(node) {
+        return typeof node === "number" ? node : "t" + JSON.stringify(node);
       };
-      QueryEngine.prototype.normalizeTerm = function(term, env, shouldIndex, callback) {
-        if (term.token === "uri") {
-          var uri = Utils.lexicalFormBaseUri(term, env);
-          if (uri == null) {
-            callback(null);
-          } else {
-            if (shouldIndex) {
-              this.lexicon.registerUri(uri, callback);
-            } else {
-              this.lexicon.resolveUri(uri, callback);
-            }
+      var pairKey = function(pair) {
+        return nodeKey(pair[0]) + " " + nodeKey(pair[1]);
+      };
+      var distinctPairs = function(pairs) {
+        const seen = /* @__PURE__ */ new Set();
+        const acum = [];
+        for (let i = 0; i < pairs.length; i++) {
+          const key = pairKey(pairs[i]);
+          if (!seen.has(key)) {
+            seen.add(key);
+            acum.push(pairs[i]);
           }
-        } else if (term.token === "literal") {
-          var lexicalFormLiteral = Utils.lexicalFormLiteral(term, env);
-          if (shouldIndex) {
-            this.lexicon.registerLiteral(lexicalFormLiteral, callback);
-          } else {
-            this.lexicon.resolveLiteral(lexicalFormLiteral, callback);
-          }
+        }
+        return acum;
+      };
+      var mapRelation = function(relation, fn) {
+        const result = /* @__PURE__ */ new Map();
+        relation.forEach(function(pairs, graph) {
+          result.set(graph, fn(pairs, graph));
+        });
+        return result;
+      };
+      var resolveEndpoint = function(ctx, term, callback) {
+        if (term.token === "var") {
+          callback({ variable: term.value });
         } else if (term.token === "blank") {
-          var label = term.value;
-          if (term.oid != null) {
-            callback(term.oid);
-          } else if (!shouldIndex) {
-            callback("blank:" + label);
-          } else if (env.blanks[label] != null) {
-            callback(env.blanks[label]);
+          if (term.oid == null) {
+            callback({ variable: "blank:" + term.value });
           } else {
-            this.lexicon.registerBlank(function(oid) {
-              env.blanks[label] = oid;
-              callback(oid);
-            });
+            callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
           }
-        } else if (term.token === "var") {
-          callback(term.value);
         } else {
-          callback(null);
+          ctx.engine.normalizeTerm(term, ctx.env, false, function(oid) {
+            if (oid != null && oid !== -1) {
+              callback({ node: oid });
+            } else if (term.token === "uri") {
+              callback({ node: { token: "uri", value: Utils.lexicalFormBaseUri(term, ctx.env) } });
+            } else {
+              callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term, ctx.env)) });
+            }
+          });
         }
       };
-      QueryEngine.prototype.normalizeDatasets = function(datasets, outerEnv, callback) {
-        var that = this;
-        async.eachSeries(datasets, function(dataset, k) {
-          if (dataset.value === that.lexicon.defaultGraphUri) {
-            dataset.oid = that.lexicon.defaultGraphOid;
-            k();
-          } else {
-            that.normalizeTerm(dataset, outerEnv, false, function(oid) {
-              if (oid != null) {
-                dataset.oid = oid;
+      var graphKeys = function(ctx, callback) {
+        if (ctx.graph == null) {
+          callback(["default"]);
+        } else if (ctx.graph.token === "var") {
+          const keys = [];
+          for (let i = 0; i < ctx.dataset.named.length; i++) {
+            if (keys.indexOf(ctx.dataset.named[i].oid) === -1) {
+              keys.push(ctx.dataset.named[i].oid);
+            }
+          }
+          callback(keys);
+        } else {
+          ctx.engine.isDatasetGraph(ctx.graph, ctx.dataset, ctx.env, function(inDataset) {
+            callback(inDataset ? ["graph"] : []);
+          });
+        }
+      };
+      var matchTriple = function(ctx, predicate, callback) {
+        const triple = {
+          subject: { token: "var", value: "path:s" },
+          predicate,
+          object: { token: "var", value: "path:o" }
+        };
+        if (ctx.graph != null) {
+          triple.graph = Utils.clone(ctx.graph, true);
+        }
+        ctx.engine.executeAndBGP(
+          null,
+          ctx.dataset,
+          { kind: "BGP", value: [triple], scoped: true },
+          ctx.env,
+          function(err, results) {
+            if (err != null) {
+              return callback(err);
+            }
+            const relation = /* @__PURE__ */ new Map();
+            ctx.keys.forEach(function(key) {
+              relation.set(key, []);
+            });
+            const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
+            results = results || [];
+            for (let i = 0; i < results.length; i++) {
+              const pairs = relation.get(graphVariable == null ? ctx.keys[0] : results[i][graphVariable]);
+              if (pairs != null) {
+                pairs.push([results[i]["path:s"], results[i]["path:o"]]);
               }
+            }
+            callback(null, mapRelation(relation, distinctPairs));
+          }
+        );
+      };
+      var graphNodes = function(ctx, callback) {
+        if (ctx.nodes != null) {
+          return callback(null, ctx.nodes);
+        }
+        matchTriple(ctx, { token: "var", value: "path:p" }, function(err, relation) {
+          if (err != null) {
+            return callback(err);
+          }
+          ctx.nodes = mapRelation(relation, function(pairs) {
+            const nodes = /* @__PURE__ */ new Set();
+            for (let i = 0; i < pairs.length; i++) {
+              nodes.add(pairs[i][0]);
+              nodes.add(pairs[i][1]);
+            }
+            return Array.from(nodes);
+          });
+          callback(null, ctx.nodes);
+        });
+      };
+      var zeroLength = function(ctx, ends, callback) {
+        const nodes = ends.starts || ends.ends;
+        if (nodes !== void 0) {
+          callback(
+            null,
+            new Map(
+              ctx.keys.map(function(key) {
+                return [
+                  key,
+                  nodes.map(function(n) {
+                    return [n, n];
+                  })
+                ];
+              })
+            )
+          );
+        } else {
+          graphNodes(ctx, function(err, nodes2) {
+            if (err != null) {
+              return callback(err);
+            }
+            callback(
+              null,
+              mapRelation(nodes2, function(list) {
+                return distinctPairs(
+                  list.concat(ctx.boundNodes).map(function(n) {
+                    return [n, n];
+                  })
+                );
+              })
+            );
+          });
+        }
+      };
+      var reachable = function(adjacency, start) {
+        const visited = /* @__PURE__ */ new Set();
+        const pending = (adjacency.get(start) || []).slice();
+        while (pending.length > 0) {
+          const node = pending.pop();
+          if (!visited.has(node)) {
+            visited.add(node);
+            const next = adjacency.get(node);
+            if (next != null) {
+              for (let i = 0; i < next.length; i++) {
+                if (!visited.has(next[i])) {
+                  pending.push(next[i]);
+                }
+              }
+            }
+          }
+        }
+        return visited;
+      };
+      var closure = function(pairs, ends) {
+        const backwards = ends.starts === void 0 && ends.ends !== void 0;
+        const adjacency = /* @__PURE__ */ new Map();
+        for (let i = 0; i < pairs.length; i++) {
+          const from = backwards ? pairs[i][1] : pairs[i][0];
+          const to = backwards ? pairs[i][0] : pairs[i][1];
+          if (!adjacency.has(from)) {
+            adjacency.set(from, []);
+          }
+          adjacency.get(from).push(to);
+        }
+        const starts = ends.starts || ends.ends || Array.from(adjacency.keys());
+        const acum = [];
+        for (let j = 0; j < starts.length; j++) {
+          reachable(adjacency, starts[j]).forEach(function(node) {
+            acum.push(backwards ? [node, starts[j]] : [starts[j], node]);
+          });
+        }
+        return acum;
+      };
+      var compose = function(left, right) {
+        const byStart = /* @__PURE__ */ new Map();
+        for (let i = 0; i < right.length; i++) {
+          const key = nodeKey(right[i][0]);
+          if (!byStart.has(key)) {
+            byStart.set(key, []);
+          }
+          byStart.get(key).push(right[i][1]);
+        }
+        const acum = [];
+        for (let j = 0; j < left.length; j++) {
+          const ends = byStart.get(nodeKey(left[j][1]));
+          if (ends != null) {
+            for (let k = 0; k < ends.length; k++) {
+              acum.push([left[j][0], ends[k]]);
+            }
+          }
+        }
+        return acum;
+      };
+      var evaluate = function(ctx, path, ends, callback) {
+        if (path.type === "link") {
+          matchTriple(ctx, path.iri, callback);
+        } else if (path.type === "inverse") {
+          evaluate(ctx, path.path, { starts: ends.ends, ends: ends.starts }, function(err, relation) {
+            callback(
+              err,
+              err != null ? null : mapRelation(relation, function(pairs) {
+                return pairs.map(function(pair) {
+                  return [pair[1], pair[0]];
+                });
+              })
+            );
+          });
+        } else if (path.type === "alt") {
+          let union = null;
+          Utils.eachSeries(
+            path.paths,
+            function(part, k) {
+              evaluate(ctx, part, ends, function(err, relation) {
+                if (err == null) {
+                  union = union == null ? relation : mapRelation(union, function(pairs, graph) {
+                    return pairs.concat(relation.get(graph));
+                  });
+                }
+                k(err);
+              });
+            },
+            function(err) {
+              callback(err, err != null ? null : union);
+            }
+          );
+        } else if (path.type === "seq") {
+          const backwards = ends.starts === void 0 && ends.ends !== void 0;
+          const parts = backwards ? path.paths.slice().reverse() : path.paths;
+          let result = null;
+          let reached = backwards ? ends.ends : ends.starts;
+          Utils.eachSeries(
+            parts,
+            function(part, k) {
+              evaluate(ctx, part, backwards ? { ends: reached } : { starts: reached }, function(err, relation) {
+                if (err != null) {
+                  return k(err);
+                }
+                result = result == null ? relation : mapRelation(result, function(pairs, graph) {
+                  return backwards ? compose(relation.get(graph), pairs) : compose(pairs, relation.get(graph));
+                });
+                if (reached !== void 0) {
+                  const nodes = /* @__PURE__ */ new Map();
+                  result.forEach(function(pairs) {
+                    pairs.forEach(function(pair) {
+                      const node = backwards ? pair[0] : pair[1];
+                      nodes.set(nodeKey(node), node);
+                    });
+                  });
+                  reached = Array.from(nodes.values());
+                }
+                k();
+              });
+            },
+            function(err) {
+              callback(err, err != null ? null : result);
+            }
+          );
+        } else if (path.type === "oneOrMore" || path.type === "zeroOrMore" || path.type === "zeroOrOne") {
+          evaluate(ctx, path.path, path.type === "zeroOrOne" ? ends : {}, function(err, relation) {
+            if (err != null) {
+              return callback(err);
+            }
+            const steps = mapRelation(relation, function(pairs) {
+              return path.type === "zeroOrOne" ? pairs : closure(pairs, ends);
+            });
+            if (path.type === "oneOrMore") {
+              return callback(null, steps);
+            }
+            zeroLength(ctx, ends, function(err2, identity) {
+              if (err2 != null) {
+                return callback(err2);
+              }
+              callback(
+                null,
+                mapRelation(steps, function(pairs, graph) {
+                  return distinctPairs(identity.get(graph).concat(pairs));
+                })
+              );
+            });
+          });
+        } else {
+          callback(new Error("Unknown property path: " + path.type));
+        }
+      };
+      var sameNode = function(a, b) {
+        return nodeKey(a) === nodeKey(b);
+      };
+      PropertyPaths.execute = function(engine, dataset, pattern, env, candidates, callback) {
+        const ctx = { engine, dataset, env, graph: pattern.graph };
+        resolveEndpoint(ctx, pattern.subject, function(subject) {
+          resolveEndpoint(ctx, pattern.object, function(object) {
+            graphKeys(ctx, function(keys) {
+              ctx.keys = keys;
+              if (keys.length === 0) {
+                return callback(null, []);
+              }
+              const ends = {
+                starts: subject.node !== void 0 ? [subject.node] : candidates.starts,
+                ends: object.node !== void 0 ? [object.node] : candidates.ends
+              };
+              ctx.boundNodes = [subject.node, object.node].filter(function(node) {
+                return node !== void 0;
+              });
+              evaluate(ctx, pattern.path, ends, function(err, relation) {
+                if (err != null) {
+                  return callback(err);
+                }
+                const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
+                const sameVariable = subject.variable != null && subject.variable === object.variable;
+                const solutions = [];
+                relation.forEach(function(pairs, graph) {
+                  for (let i = 0; i < pairs.length; i++) {
+                    const pair = pairs[i];
+                    if (subject.variable == null && !sameNode(pair[0], subject.node) || object.variable == null && !sameNode(pair[1], object.node) || sameVariable && !sameNode(pair[0], pair[1])) {
+                      continue;
+                    }
+                    const solution = {};
+                    if (subject.variable != null) {
+                      solution[subject.variable] = pair[0];
+                    }
+                    if (object.variable != null) {
+                      solution[object.variable] = pair[1];
+                    }
+                    if (graphVariable != null) {
+                      solution[graphVariable] = graph;
+                    }
+                    solutions.push(solution);
+                  }
+                });
+                callback(null, solutions);
+              });
+            });
+          });
+        });
+      };
+      module.exports = {
+        PropertyPaths
+      };
+    }
+  });
+
+  // src/query_plan.js
+  var require_query_plan = __commonJS({
+    "src/query_plan.js"(exports, module) {
+      "use strict";
+      var Utils = require_utils();
+      var QueryPlanDPSize = {};
+      QueryPlanDPSize.variablesInBGP = function(bgp) {
+        let variables = bgp.variables;
+        if (variables) {
+          return variables;
+        }
+        const components = bgp.value || bgp;
+        variables = [];
+        for (const comp in components) {
+          if (components[comp] && components[comp].token === "var") {
+            variables.push(components[comp].value);
+          } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+            variables.push("blank:" + components[comp].value);
+          }
+        }
+        bgp.variables = variables;
+        return variables;
+      };
+      QueryPlanDPSize.connected = function(leftPlan, rightPlan) {
+        const varsLeft = "/" + leftPlan.vars.join("/") + "/";
+        for (let i = 0; i < rightPlan.vars.length; i++) {
+          if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
+            return true;
+          }
+        }
+        return false;
+      };
+      QueryPlanDPSize.executeAndBGPsGroups = function(bgps) {
+        let groups = {};
+        let groupVars = {};
+        let groupId = 0;
+        let vars;
+        const detectVarsInGroup = function(vars2, groupVars2) {
+          for (let j = 0; j < vars2.length; j++) {
+            const thisVar = "/" + vars2[j] + "/";
+            if (groupVars2.indexOf(thisVar) != -1) {
+              return true;
+            }
+          }
+          return false;
+        };
+        const mergeGroups = function(bgp, toJoin, newGroups, newGroupVars) {
+          let acumGroups = [];
+          let acumId = "";
+          let acumVars = "";
+          for (const gid in toJoin) {
+            acumId = acumId + gid;
+            acumGroups = acumGroups.concat(groups[gid]);
+            acumVars = acumVars + groupVars[gid];
+          }
+          acumVars = acumVars + vars.join("/") + "/";
+          acumGroups.push(bgp);
+          newGroups[acumId] = acumGroups;
+          newGroupVars[acumId] = acumVars;
+        };
+        for (let i = 0; i < bgps.length; i++) {
+          const bgp = bgps[i];
+          const newGroups = {};
+          const newGroupVars = {};
+          vars = QueryPlanDPSize.variablesInBGP(bgp);
+          const toJoin = {};
+          for (const nextGroupId in groupVars) {
+            if (detectVarsInGroup(vars, groupVars[nextGroupId])) {
+              toJoin[nextGroupId] = true;
+            } else {
+              newGroups[nextGroupId] = groups[nextGroupId];
+              newGroupVars[nextGroupId] = groupVars[nextGroupId];
+            }
+          }
+          if (Utils.size(toJoin) === 0) {
+            newGroups["g" + groupId] = [bgp];
+            newGroupVars["g" + groupId] = "/" + vars.join("/") + "/";
+            groupId++;
+          } else {
+            mergeGroups(bgp, toJoin, newGroups, newGroupVars);
+          }
+          groups = newGroups;
+          groupVars = newGroupVars;
+        }
+        return Utils.values(groups);
+      };
+      QueryPlanDPSize.intersectionSize = function(leftPlan, rightPlan) {
+        const idsRight = rightPlan.i.split("_");
+        for (let i = 0; i < idsRight.length; i++) {
+          if (idsRight[i] == "") continue;
+          if (leftPlan.i.indexOf("_" + idsRight[i] + "_") != -1) {
+            return 1;
+          }
+        }
+        return 0;
+      };
+      QueryPlanDPSize.createJoinTree = function(leftPlan, rightPlan) {
+        const varsLeft = "/" + leftPlan.vars.join("/") + "/";
+        const accumVars = leftPlan.vars.concat([]);
+        const join = [];
+        for (let i = 0; i < rightPlan.vars.length; i++) {
+          if (varsLeft.indexOf("/" + rightPlan.vars[i] + "/") != -1) {
+            join.push(rightPlan.vars[i]);
+          } else {
+            accumVars.push(rightPlan.vars[i]);
+          }
+        }
+        const rightIds = rightPlan.i.split("_");
+        const leftIds = leftPlan.i.split("_");
+        const distinct = {};
+        for (let i = 0; i < rightIds.length; i++) {
+          if (rightIds[i] != "") {
+            distinct[rightIds[i]] = true;
+          }
+        }
+        for (let i = 0; i < leftIds.length; i++) {
+          if (leftIds[i] != "") {
+            distinct[leftIds[i]] = true;
+          }
+        }
+        const ids = Utils.keys(distinct);
+        return {
+          left: leftPlan,
+          right: rightPlan,
+          cost: leftPlan.cost + rightPlan.cost,
+          i: "_" + ids.sort().join("_") + "_",
+          vars: accumVars,
+          join
+        };
+      };
+      QueryPlanDPSize.executeBushyTree = function(queryPlan, dataset, queryEngine, env, callback) {
+        if (queryPlan.left == null) {
+          QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.right, dataset, queryEngine, env, callback);
+        } else if (queryPlan.right == null) {
+          QueryPlanDPSize.executeEmptyJoinBGP(queryPlan.left, dataset, queryEngine, env, callback);
+        } else {
+          QueryPlanDPSize.executeBushyTree(queryPlan.left, dataset, queryEngine, env, function(resultsLeft) {
+            if (resultsLeft != null) {
+              QueryPlanDPSize.executeBushyTree(queryPlan.right, dataset, queryEngine, env, function(resultsRight) {
+                if (resultsRight != null) {
+                  callback(QueryPlanDPSize.joinBindings2(queryPlan.join, resultsLeft, resultsRight));
+                } else {
+                  callback(null);
+                }
+              });
+            } else {
+              callback(null);
+            }
+          });
+        }
+      };
+      QueryPlanDPSize.executeAndBGPsDPSize = function(allBgps, dataset, queryEngine, env, callback) {
+        const groups = QueryPlanDPSize.executeAndBGPsGroups(allBgps);
+        const groupResults = [];
+        Utils.eachSeries(
+          groups,
+          function(bgps, k) {
+            queryEngine.computeCosts(bgps, env, function(bgps2) {
+              const bestPlans = {};
+              const plans = {};
+              const sizes = {};
+              let maxSize = 1;
+              let maxPlan = null;
+              const cache = {};
+              sizes["1"] = [];
+              for (let i = 0; i < bgps2.length; i++) {
+                const vars = [];
+                delete bgps2[i]["variables"];
+                for (const comp in bgps2[i]) {
+                  if (comp != "_cost") {
+                    if (bgps2[i][comp].token === "var") {
+                      vars.push(bgps2[i][comp].value);
+                    } else if (bgps2[i][comp].token === "blank" && bgps2[i][comp].oid == null) {
+                      vars.push("blank:" + bgps2[i][comp].value);
+                    }
+                  }
+                }
+                plans["_" + i + "_"] = {
+                  left: bgps2[i],
+                  right: null,
+                  cost: bgps2[i]._cost,
+                  i: "_" + i + "_",
+                  vars
+                };
+                const plan = { left: bgps2[i], right: null, cost: bgps2[i]._cost, i: "_" + i + "_", vars };
+                bestPlans["_" + i + "_"] = plan;
+                delete bgps2[i]["_cost"];
+                cache["_" + i + "_"] = true;
+                sizes["1"].push("_" + i + "_");
+                if (maxPlan == null || maxPlan.cost > plan.cost) {
+                  maxPlan = plan;
+                }
+              }
+              for (let s = 2; s <= bgps2.length; s++) {
+                for (let sl = 1; sl < s; sl++) {
+                  const sr = s - sl;
+                  const leftPlans = sizes["" + sl] || [];
+                  const rightPlans = sizes["" + sr] || [];
+                  for (let i = 0; i < leftPlans.length; i++) {
+                    for (let j = 0; j < rightPlans.length; j++) {
+                      if (leftPlans[i] === rightPlans[j]) continue;
+                      const leftPlan = plans[leftPlans[i]];
+                      const rightPlan = plans[rightPlans[j]];
+                      if (QueryPlanDPSize.intersectionSize(leftPlan, rightPlan) == 0) {
+                        if (QueryPlanDPSize.connected(leftPlan, rightPlan)) {
+                          maxSize = s;
+                          const p1 = bestPlans[leftPlan.i];
+                          const p2 = bestPlans[rightPlan.i];
+                          const currPlan = QueryPlanDPSize.createJoinTree(p1, p2);
+                          if (!cache[currPlan.i]) {
+                            cache[currPlan.i] = true;
+                            let costUnion = currPlan.cost + 1;
+                            if (bestPlans[currPlan.i] != null) {
+                              costUnion = bestPlans[currPlan.i].cost;
+                            }
+                            const acum = sizes[s] || [];
+                            acum.push(currPlan.i);
+                            plans[currPlan.i] = currPlan;
+                            sizes[s] = acum;
+                            if (costUnion > currPlan.cost) {
+                              if (maxSize === s) {
+                                maxPlan = currPlan;
+                              }
+                              bestPlans[currPlan.i] = currPlan;
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+              groupResults.push(maxPlan);
               k();
             });
+          },
+          function() {
+            let acum = null;
+            Utils.eachSeries(
+              groupResults,
+              function(tree, k) {
+                QueryPlanDPSize.executeBushyTree(tree, dataset, queryEngine, env, function(result) {
+                  if (result) {
+                    if (acum == null) {
+                      acum = result;
+                      k();
+                    } else {
+                      acum = QueryPlanDPSize.crossProductBindings(acum, result);
+                      k();
+                    }
+                  } else {
+                    k(new Error("Error executing bushy tree"));
+                  }
+                });
+              },
+              function(err) {
+                if (err) {
+                  callback(err);
+                } else {
+                  callback(null, acum);
+                }
+              }
+            );
           }
-        }, function() {
-          callback(true);
-        });
+        );
       };
-      QueryEngine.prototype.isDatasetGraph = function(graph, dataset, env, callback) {
-        var that = this;
-        this.normalizeTerm(graph, env, false, function(oid) {
-          if (oid == null || oid === -1) {
-            callback(false);
-          } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
-            callback(dataset.named.some(function(named) {
-              return named.oid === oid;
-            }));
-          } else if (dataset.registeredGraphs != null) {
-            callback(dataset.registeredGraphs.indexOf(oid) !== -1);
-          } else {
-            that.lexicon.registeredGraphs(false, function(graphs) {
-              dataset.registeredGraphs = graphs;
-              callback(graphs.indexOf(oid) !== -1);
-            });
-          }
-        });
+      QueryPlanDPSize.executeEmptyJoinBGP = function(bgp, dataset, queryEngine, queryEnv, callback) {
+        return QueryPlanDPSize.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
       };
-      QueryEngine.prototype.normalizeQuad = function(quad2, queryEnv, shouldIndex, callback) {
-        var subject = null;
-        var predicate = null;
-        var object = null;
-        var graph = null;
-        var that = this;
-        var error = false;
-        async.seq(function(k) {
-          if (quad2.graph == null || quad2.graph.value === that.lexicon.defaultGraphUri) {
-            graph = 0;
-            k();
-          } else {
-            var graphUriValue = Utils.lexicalFormBaseUri(quad2.graph, queryEnv);
-            that.normalizeTerm(quad2.graph, queryEnv, shouldIndex, function(oid) {
-              if (oid != null) {
-                graph = oid;
-                if (shouldIndex === true && quad2.graph.token != "var") {
-                  that.lexicon.registerGraph(oid, graphUriValue, function() {
+      QueryPlanDPSize.executeBGPDatasets = function(bgp, dataset, queryEngine, queryEnv, callback) {
+        const duplicates = {};
+        if (bgp.graph == null) {
+          const acum = [];
+          Utils.eachSeries(
+            dataset.implicit,
+            function(implicitGraph, k) {
+              if (duplicates[implicitGraph.oid] == null) {
+                duplicates[implicitGraph.oid] = true;
+                bgp.graph = implicitGraph;
+                queryEngine.rangeQuery(bgp, queryEnv, function(results) {
+                  results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
+                  acum.push(results);
+                  k();
+                });
+              } else {
+                k();
+              }
+            },
+            function() {
+              callback(
+                acum.length > 1 ? QueryPlanDPSize.distinctUnionBindings(acum) : QueryPlanDPSize.unionManyBindings(acum)
+              );
+            }
+          );
+        } else if (bgp.graph.token === "var") {
+          const graphVar = bgp.graph.value;
+          let acum = [];
+          Utils.eachSeries(
+            dataset.named,
+            function(graph, k) {
+              if (duplicates[graph.oid] == null) {
+                duplicates[graph.oid] = true;
+                bgp.graph = graph;
+                if (acum != null) {
+                  queryEngine.rangeQuery(bgp, queryEnv, function(results) {
+                    if (results != null) {
+                      results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
+                      for (let j = 0; j < results.length; j++) {
+                        results[j][graphVar] = graph.oid;
+                      }
+                      acum.push(results);
+                    } else {
+                      acum = null;
+                    }
                     k();
                   });
                 } else {
                   k();
                 }
               } else {
-                error = true;
                 k();
               }
-            });
-          }
-        }, function(k) {
-          if (error === false) {
-            that.normalizeTerm(quad2.subject, queryEnv, shouldIndex, function(oid) {
-              if (oid != null) {
-                subject = oid;
-                k();
+            },
+            function() {
+              if (acum == null) {
+                callback(null);
               } else {
-                error = true;
-                k();
-              }
-            });
-          } else {
-            k();
-          }
-        }, function(k) {
-          if (error === false) {
-            that.normalizeTerm(quad2.predicate, queryEnv, shouldIndex, function(oid) {
-              if (oid != null) {
-                predicate = oid;
-                k();
-              } else {
-                error = true;
-                k();
-              }
-            });
-          } else {
-            k();
-          }
-        }, function(k) {
-          if (error === false) {
-            that.normalizeTerm(quad2.object, queryEnv, shouldIndex, function(oid) {
-              if (oid != null) {
-                object = oid;
-                k();
-              } else {
-                error = true;
-                k();
-              }
-            });
-          } else {
-            k();
-          }
-        })(function() {
-          if (error === true) {
-            callback(null);
-          } else {
-            callback({
-              subject,
-              predicate,
-              object,
-              graph
-            });
-          }
-        });
-      };
-      QueryEngine.prototype.denormalizeBindingsList = function(bindingsList, env, callback) {
-        var that = this;
-        var denormList = [];
-        async.eachSeries(bindingsList, function(bindings, k) {
-          that.denormalizeBindings(bindings, env, function(denorm) {
-            denormList.push(denorm);
-            k();
-          });
-        }, function() {
-          callback(denormList);
-        });
-      };
-      QueryEngine.prototype.copyDenormalizedBindings = function(bindingsList, out, callback) {
-        var that = this;
-        var denormList = [];
-        async.eachSeries(bindingsList, function(bindings, k) {
-          var denorm = {};
-          var variables = _.keys(bindings);
-          async.eachSeries(variables, function(variable2, kk) {
-            var oid = bindings[variable2];
-            if (oid == null) {
-              denorm[variable2] = null;
-              kk();
-            } else if (typeof oid === "object") {
-              denorm[variable2] = oid;
-              kk();
-            } else {
-              var inOut = out[oid];
-              if (inOut != null) {
-                denorm[variable2] = inOut;
-                kk();
-              } else {
-                that.lexicon.retrieve(oid, function(val) {
-                  out[oid] = val;
-                  denorm[variable2] = val;
-                  kk();
-                });
+                const acumBindings = QueryPlanDPSize.unionManyBindings(acum);
+                callback(acumBindings);
               }
             }
-          }, function() {
-            denormList.push(denorm);
-            k();
+          );
+        } else {
+          const match = function() {
+            queryEngine.rangeQuery(bgp, queryEnv, function(results) {
+              if (results != null) {
+                results = QueryPlanDPSize.buildBindingsFromRange(results, bgp);
+                callback(results);
+              } else {
+                callback(null);
+              }
+            });
+          };
+          if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
+            match();
+          } else {
+            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, function(inDataset) {
+              if (inDataset) {
+                match();
+              } else {
+                callback([]);
+              }
+            });
+          }
+        }
+      };
+      QueryPlanDPSize.buildBindingsFromRange = function(results, bgp) {
+        QueryPlanDPSize.variablesInBGP(bgp);
+        const components = bgp.value || bgp;
+        const bindings = {};
+        for (const comp in components) {
+          if (components[comp] && components[comp].token === "var") {
+            bindings[comp] = components[comp].value;
+          } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+            bindings[comp] = "blank:" + components[comp].value;
+          }
+        }
+        const resultsBindings = [];
+        if (results != null) {
+          for (let i = 0; i < results.length; i++) {
+            const binding = {};
+            const result = results[i];
+            let duplicated = false;
+            for (const comp in bindings) {
+              const value = result[comp];
+              if (binding[bindings[comp]] == null || binding[bindings[comp]] === value) {
+                binding[bindings[comp]] = value;
+              } else {
+                duplicated = true;
+                break;
+              }
+            }
+            if (!duplicated) resultsBindings.push(binding);
+          }
+        }
+        return resultsBindings;
+      };
+      var sameTerm = function(a, b) {
+        return typeof a === "object" && typeof b === "object" && a.token === b.token && a.value == b.value && (a.type || null) === (b.type || null) && (a.lang || null) === (b.lang || null);
+      };
+      QueryPlanDPSize.areCompatibleBindings = function(bindingsA, bindingsB) {
+        for (const variable2 in bindingsA) {
+          const a = bindingsA[variable2];
+          const b = bindingsB[variable2];
+          if (a != null && b != null && a !== b && !sameTerm(a, b)) {
+            return false;
+          }
+        }
+        return true;
+      };
+      QueryPlanDPSize.mergeBindings = function(bindingsA, bindingsB) {
+        const merged = {};
+        for (const variable2 in bindingsA) {
+          merged[variable2] = bindingsA[variable2];
+        }
+        for (const variable2 in bindingsB) {
+          if (bindingsB[variable2] != null || !(variable2 in merged)) {
+            merged[variable2] = bindingsB[variable2];
+          }
+        }
+        return merged;
+      };
+      QueryPlanDPSize.joinBindings2 = function(bindingVars, bindingsA, bindingsB) {
+        const acum = {};
+        let bindings, variable2, variableValue, values, tmp;
+        const joined = [];
+        for (let i = 0; i < bindingsA.length; i++) {
+          bindings = bindingsA[i];
+          tmp = acum;
+          for (let j = 0; j < bindingVars.length; j++) {
+            variable2 = bindingVars[j];
+            variableValue = bindings[variable2];
+            if (j == bindingVars.length - 1) {
+              values = tmp[variableValue] || [];
+              values.push(bindings);
+              tmp[variableValue] = values;
+            } else {
+              values = tmp[variableValue] || {};
+              tmp[variableValue] = values;
+              tmp = values;
+            }
+          }
+        }
+        for (let i = 0; i < bindingsB.length; i++) {
+          bindings = bindingsB[i];
+          tmp = acum;
+          for (let j = 0; j < bindingVars.length; j++) {
+            variable2 = bindingVars[j];
+            variableValue = bindings[variable2];
+            if (tmp[variableValue] != null) {
+              if (j == bindingVars.length - 1) {
+                for (let k = 0; k < tmp[variableValue].length; k++) {
+                  joined.push(QueryPlanDPSize.mergeBindings(tmp[variableValue][k], bindings));
+                }
+              } else {
+                tmp = tmp[variableValue];
+              }
+            }
+          }
+        }
+        return joined;
+      };
+      var oidKey = function(vars, bindings) {
+        let key = "";
+        for (let i = 0; i < vars.length; i++) {
+          const value = bindings[vars[i]];
+          if (typeof value !== "number") {
+            return null;
+          }
+          key += value + "_";
+        }
+        return key;
+      };
+      QueryPlanDPSize.hashJoinBindings = function(bindingsA, bindingsB, leftOuter, leftSolutions) {
+        const varsA = {};
+        const varsB = {};
+        const sharedVars = [];
+        let i, p, key;
+        for (i = 0; i < bindingsA.length; i++) {
+          for (p in bindingsA[i]) {
+            varsA[p] = true;
+          }
+        }
+        for (i = 0; i < bindingsB.length; i++) {
+          for (p in bindingsB[i]) {
+            varsB[p] = true;
+          }
+        }
+        for (p in varsB) {
+          if (varsA[p] === true) {
+            sharedVars.push(p);
+          }
+        }
+        const buckets = {};
+        const wildcards = [];
+        for (i = 0; i < bindingsB.length; i++) {
+          key = oidKey(sharedVars, bindingsB[i]);
+          if (key === null) {
+            wildcards.push(i);
+          } else {
+            (buckets[key] = buckets[key] || []).push(i);
+          }
+        }
+        const result = [];
+        let bindingA, matched;
+        const tryJoin = function(j) {
+          if (QueryPlanDPSize.areCompatibleBindings(bindingA, bindingsB[j])) {
+            matched = true;
+            const merged = QueryPlanDPSize.mergeBindings(bindingA, bindingsB[j]);
+            if (leftSolutions != null) {
+              leftSolutions.set(merged, bindingA);
+            }
+            result.push(merged);
+          }
+        };
+        for (i = 0; i < bindingsA.length; i++) {
+          bindingA = bindingsA[i];
+          matched = false;
+          key = oidKey(sharedVars, bindingA);
+          if (key === null) {
+            for (let j = 0; j < bindingsB.length; j++) {
+              tryJoin(j);
+            }
+          } else {
+            const bucket = buckets[key] || [];
+            let b = 0, w = 0;
+            while (b < bucket.length || w < wildcards.length) {
+              if (w === wildcards.length || b < bucket.length && bucket[b] < wildcards[w]) {
+                tryJoin(bucket[b++]);
+              } else {
+                tryJoin(wildcards[w++]);
+              }
+            }
+          }
+          if (leftOuter && matched === false) {
+            QueryPlanDPSize.augmentMissingBindings(bindingA, varsB);
+            result.push(bindingA);
+          }
+        }
+        return result;
+      };
+      QueryPlanDPSize.joinBindings = function(bindingsA, bindingsB) {
+        return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, false);
+      };
+      QueryPlanDPSize.augmentMissingBindings = function(bindingA, bindingB) {
+        for (const pb in bindingB) {
+          if (bindingA[pb] == null) {
+            bindingA[pb] = null;
+          }
+        }
+        return bindingA;
+      };
+      QueryPlanDPSize.leftOuterJoinBindings = function(bindingsA, bindingsB, leftSolutions) {
+        return QueryPlanDPSize.hashJoinBindings(bindingsA, bindingsB, true, leftSolutions);
+      };
+      QueryPlanDPSize.crossProductBindings = function(bindingsA, bindingsB) {
+        const result = [];
+        for (let i = 0; i < bindingsA.length; i++) {
+          const bindingA = bindingsA[i];
+          for (let j = 0; j < bindingsB.length; j++) {
+            const bindingB = bindingsB[j];
+            result.push(QueryPlanDPSize.mergeBindings(bindingA, bindingB));
+          }
+        }
+        return result;
+      };
+      QueryPlanDPSize.unionBindings = function(bindingsA, bindingsB) {
+        return bindingsA.concat(bindingsB);
+      };
+      QueryPlanDPSize.unionManyBindings = function(bindingLists) {
+        let acum = [];
+        for (let i = 0; i < bindingLists.length; i++) {
+          const bindings = bindingLists[i];
+          acum = QueryPlanDPSize.unionBindings(acum, bindings);
+        }
+        return acum;
+      };
+      QueryPlanDPSize.distinctUnionBindings = function(bindingLists) {
+        const seen = /* @__PURE__ */ new Set();
+        const acum = [];
+        for (let i = 0; i < bindingLists.length; i++) {
+          for (let j = 0; j < bindingLists[i].length; j++) {
+            const bindings = bindingLists[i][j];
+            const key = Object.keys(bindings).sort().map(function(name) {
+              return name + "=" + bindings[name];
+            }).join(" ");
+            if (!seen.has(key)) {
+              seen.add(key);
+              acum.push(bindings);
+            }
+          }
+        }
+        return acum;
+      };
+      module.exports = {
+        QueryPlan: QueryPlanDPSize
+      };
+    }
+  });
+
+  // src/query_engine_patterns.js
+  var require_query_engine_patterns = __commonJS({
+    "src/query_engine_patterns.js"(exports, module) {
+      "use strict";
+      var NonSupportedSparqlFeatureError = require_abstract_query_tree().NonSupportedSparqlFeatureError;
+      var PropertyPaths = require_property_paths().PropertyPaths;
+      var QuadIndex = require_quad_index();
+      var QueryFilters = require_query_filters().QueryFilters;
+      var QueryPlan = require_query_plan().QueryPlan;
+      var Utils = require_utils();
+      var QueryEnginePatterns = {};
+      QueryEnginePatterns.executeSelectUnit = function(projection, dataset, pattern, env, callback) {
+        const that = this;
+        if (pattern.kind === "BGP") {
+          this.executeAndBGP(projection, dataset, pattern, env, callback);
+        } else if (pattern.kind === "UNION") {
+          this.executeUNION(projection, dataset, pattern.value, env, callback);
+        } else if (pattern.kind === "JOIN") {
+          this.executeJOIN(projection, dataset, pattern, env, callback);
+        } else if (pattern.kind === "LEFT_JOIN") {
+          this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
+        } else if (pattern.kind === "FILTER") {
+          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
+            if (err != null) {
+              callback(err);
+            } else if (results != null) {
+              QueryFilters.checkFilters(pattern, results, false, dataset, env, that, callback);
+            } else {
+              callback(null, []);
+            }
           });
-        }, function() {
-          callback(denormList);
+        } else if (pattern.kind === "EXTEND") {
+          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
+            if (err != null) {
+              callback(err);
+            } else if (results != null) {
+              that.runBinds(pattern.binds, results, dataset, env, callback);
+            } else {
+              callback(null, []);
+            }
+          });
+        } else if (pattern.kind === "GRAPH") {
+          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
+            if (err != null || results == null || pattern.internal == null) {
+              callback(err, results);
+            } else {
+              const name = pattern.graph.value;
+              const internal = pattern.internal.value;
+              const solutions = [];
+              for (let i = 0; i < results.length; i++) {
+                const solution = results[i];
+                const graph = solution[internal];
+                delete solution[internal];
+                if (graph == null) {
+                  solutions.push(solution);
+                } else if (solution[name] == null) {
+                  solution[name] = graph;
+                  solutions.push(solution);
+                } else if (solution[name] === graph) {
+                  solutions.push(solution);
+                }
+              }
+              callback(null, solutions);
+            }
+          });
+        } else if (pattern.kind === "EMPTY_PATTERN") {
+          if (pattern.graph == null) {
+            callback(null, [{}]);
+          } else if (pattern.graph.token === "var") {
+            const solutions = [];
+            const seen = {};
+            for (let i = 0; i < dataset.named.length; i++) {
+              if (seen[dataset.named[i].oid] == null) {
+                seen[dataset.named[i].oid] = true;
+                const solution = {};
+                solution[pattern.graph.value] = dataset.named[i].oid;
+                solutions.push(solution);
+              }
+            }
+            callback(null, solutions);
+          } else {
+            this.isDatasetGraph(pattern.graph, dataset, env, function(inDataset) {
+              callback(null, inDataset ? [{}] : []);
+            });
+          }
+        } else if (pattern.kind === "PATH") {
+          PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
+        } else if (pattern.kind === "BGP_SCOPE") {
+          this.executeBGPScope(projection, dataset, pattern.value, env, callback);
+        } else {
+          callback(new NonSupportedSparqlFeatureError(pattern.kind));
+        }
+      };
+      QueryEnginePatterns.executeSelectUnits = function(projection, dataset, setQuery1, setQuery2, env, skipIfFirstEmpty, callback) {
+        const that = this;
+        let set1, set2;
+        Utils.seq(
+          function(k) {
+            that.executeSelectUnit(projection, dataset, setQuery1, env, function(err, result) {
+              set1 = result;
+              k(err);
+            });
+          },
+          function(k) {
+            if (skipIfFirstEmpty && set1 != null && set1.length === 0) {
+              set2 = [];
+              return k();
+            }
+            that.executeSelectUnit(projection, dataset, setQuery2, env, function(err, result) {
+              set2 = result;
+              k(err);
+            });
+          }
+        )(function(err) {
+          if (err != null) callback(err);
+          else callback(null, set1, set2);
         });
       };
-      QueryEngine.prototype.denormalizeBindings = function(bindings, env, callback) {
-        var variables = _.keys(bindings);
-        var envOut = env.outCache;
-        var that = this;
-        async.eachSeries(variables, function(variable2, k) {
-          var oid = bindings[variable2];
-          if (oid == null) {
-            bindings[variable2] = null;
-            k();
-          } else if (typeof oid === "object") {
-            k();
+      QueryEnginePatterns.executeUNION = function(projection, dataset, patterns, env, callback) {
+        if (patterns.length != 2) {
+          return callback(new Error("SPARQL algebra UNION with more than two components"));
+        }
+        const that = this;
+        this.executeSelectUnits(projection, dataset, patterns[0], patterns[1], env, false, function(err, set1, set2) {
+          if (err != null) {
+            callback(err);
           } else {
-            if (envOut[oid] != null) {
-              bindings[variable2] = envOut[oid];
-              k();
+            QueryFilters.checkFilters(
+              patterns,
+              QueryPlan.unionBindings(set1, set2),
+              false,
+              dataset,
+              env,
+              that,
+              callback
+            );
+          }
+        });
+      };
+      var withoutInternalVariables = function(results) {
+        return results.map(function(result) {
+          const solution = {};
+          for (const name in result) {
+            if (name.indexOf("blank:") !== 0 && name.indexOf("fresh:") !== 0) {
+              solution[name] = result[name];
+            }
+          }
+          return solution;
+        });
+      };
+      var boundValues = function(term, solutions) {
+        const name = term.token === "var" ? term.value : term.token === "blank" && term.oid == null ? "blank:" + term.value : null;
+        if (name == null) {
+          return void 0;
+        }
+        const values = /* @__PURE__ */ new Map();
+        for (let i = 0; i < solutions.length; i++) {
+          const value = solutions[i][name];
+          if (value == null) {
+            return void 0;
+          }
+          values.set(typeof value === "number" ? value : JSON.stringify(value), value);
+        }
+        return Array.from(values.values());
+      };
+      QueryEnginePatterns.executeBGPScope = function(projection, dataset, parts, env, callback) {
+        const that = this;
+        let solutions = null;
+        Utils.eachSeries(
+          parts,
+          function(part, k) {
+            if (solutions != null && solutions.length === 0) {
+              return k();
+            }
+            const join = function(err, results) {
+              if (err == null) {
+                solutions = solutions == null ? results : QueryPlan.joinBindings(solutions, results);
+              }
+              k(err);
+            };
+            if (part.kind === "PATH") {
+              const candidates = solutions == null ? {} : { starts: boundValues(part.subject, solutions), ends: boundValues(part.object, solutions) };
+              PropertyPaths.execute(that, dataset, part, env, candidates, join);
             } else {
-              that.lexicon.retrieve(oid, function(val) {
-                bindings[variable2] = val;
-                k();
+              that.executeSelectUnit(projection, dataset, part, env, join);
+            }
+          },
+          function(err) {
+            if (err != null) {
+              callback(err);
+            } else {
+              callback(null, withoutInternalVariables(solutions));
+            }
+          }
+        );
+      };
+      QueryEnginePatterns.executeAndBGP = function(projection, dataset, pattern, env, callback) {
+        const that = this;
+        QueryPlan.executeAndBGPsDPSize(pattern.value, dataset, this, env, function(err, result) {
+          if (err != null) {
+            callback(err);
+          } else if (result != null) {
+            QueryFilters.checkFilters(
+              pattern,
+              pattern.scoped === true ? result : withoutInternalVariables(result),
+              false,
+              dataset,
+              env,
+              that,
+              callback
+            );
+          } else {
+            callback(null, null);
+          }
+        });
+      };
+      var restoreFailedLeftSolutions = function(bindings, leftSolutions, set2) {
+        const acum = [];
+        const failed = [];
+        const kept = /* @__PURE__ */ new Set();
+        for (let i = 0; i < bindings.length; i++) {
+          if (bindings[i]["__nullify__"] === true) {
+            failed.push(bindings[i]["bindings"]);
+          } else {
+            acum.push(bindings[i]);
+            kept.add(leftSolutions.get(bindings[i]) || bindings[i]);
+          }
+        }
+        const rightVars = {};
+        for (let i = 0; i < set2.length; i++) {
+          for (const p in set2[i]) {
+            rightVars[p] = true;
+          }
+        }
+        for (let i = 0; i < failed.length; i++) {
+          const merged = failed[i];
+          const left = leftSolutions.get(merged) || merged;
+          if (kept.has(left)) {
+            continue;
+          }
+          kept.add(left);
+          const solution = {};
+          for (const p in left) {
+            solution[p] = left[p];
+          }
+          QueryPlan.augmentMissingBindings(solution, rightVars);
+          acum.push(solution);
+        }
+        return acum;
+      };
+      QueryEnginePatterns.executeLEFT_JOIN = function(projection, dataset, patterns, env, callback) {
+        const setQuery1 = patterns.lvalue;
+        const setQuery2 = patterns.rvalue;
+        const that = this;
+        this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function(err, set1, set2) {
+          if (err != null) {
+            callback(err);
+          } else {
+            const leftSolutions = patterns.filter != null && patterns.filter.length > 0 ? /* @__PURE__ */ new Map() : null;
+            const result = QueryPlan.leftOuterJoinBindings(set1, set2, leftSolutions);
+            if (leftSolutions == null) {
+              callback(null, result);
+            } else {
+              QueryFilters.checkFilters(patterns, result, true, dataset, env, that, function(err2, bindings) {
+                if (err2 != null) {
+                  callback(err2);
+                } else {
+                  callback(null, restoreFailedLeftSolutions(bindings, leftSolutions, set2));
+                }
               });
             }
           }
-        }, function() {
-          callback(bindings);
         });
       };
-      QueryEngine.prototype.execute = function(queryString, callback, defaultDataset, namedDataset) {
-        var that = this;
-        var done = Utils.once(callback);
-        var modificationStarted = false;
-        try {
-          queryString = Utils.normalizeUnicodeLiterals(queryString);
-          var syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
-          if (syntaxTree == null) {
-            done(new Error("Error parsing query string"));
-          } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
-            this.callbacksBackend.startGraphModification();
-            modificationStarted = true;
-            this.executeUpdate(syntaxTree, function(err, result) {
-              if (that.lexicon.updateAfterWrite)
-                that.lexicon.updateAfterWrite();
-              if (err) {
-                that.callbacksBackend.cancelGraphModification();
-                done(err, result);
+      QueryEnginePatterns.executeJOIN = function(projection, dataset, patterns, env, callback) {
+        const setQuery1 = patterns.lvalue;
+        const setQuery2 = patterns.rvalue;
+        const that = this;
+        this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function(err, set1, set2) {
+          if (err != null) {
+            callback(err);
+          } else if (set1.length === 0 || set2.length === 0) {
+            callback(null, []);
+          } else {
+            QueryFilters.checkFilters(
+              patterns,
+              QueryPlan.joinBindings(set1, set2),
+              false,
+              dataset,
+              env,
+              that,
+              callback
+            );
+          }
+        });
+      };
+      QueryEnginePatterns.rangeQuery = function(quad2, queryEnv, callback) {
+        const that = this;
+        that.normalizeQuad(quad2, queryEnv, false, function(key) {
+          if (key != null) {
+            that.backend.range(new QuadIndex.Pattern(key), function(quads) {
+              if (quads == null || quads.length == 0) {
+                callback([]);
               } else {
-                that.callbacksBackend.endGraphModification(function() {
-                  done(null, result);
-                });
+                callback(quads);
               }
             });
-          } else if (syntaxTree.token === "query" && syntaxTree.kind == "query") {
-            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
           } else {
-            done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+            callback(null);
           }
-        } catch (e) {
-          if (done.called)
-            throw e;
-          if (modificationStarted)
-            this.callbacksBackend.cancelGraphModification();
-          done(Utils.toError(e));
+        });
+      };
+      QueryEnginePatterns.runBinds = function(binds, bindings, dataset, env, callback) {
+        const that = this;
+        const originalBindings = bindings;
+        if (binds != null && binds.length > 0) {
+          that.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
+            const terms = [];
+            for (let i = 0; i < bindings.length; i++) {
+              for (let j = 0; j < binds.length; j++) {
+                const bind = binds[j];
+                const thisDenormBindings = denormBindings[i];
+                const ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
+                if (!QueryFilters.isEbvError(ebv)) {
+                  const term = QueryFilters.resultTerm(ebv);
+                  originalBindings[i][bind.as.value] = term;
+                  thisDenormBindings[bind.as.value] = term;
+                  if (term != null && term.token === "blank") {
+                    for (const v in originalBindings[i]) {
+                      const bound = thisDenormBindings[v];
+                      if (typeof originalBindings[i][v] === "number" && bound != null && bound.token === "blank" && bound.value === term.value) {
+                        originalBindings[i][bind.as.value] = originalBindings[i][v];
+                        break;
+                      }
+                    }
+                  } else if (term != null && (term.token === "uri" || term.token === "literal")) {
+                    terms.push({ solution: originalBindings[i], variable: bind.as.value, term });
+                  }
+                }
+              }
+            }
+            const oids = /* @__PURE__ */ new Map();
+            Utils.eachSeries(
+              terms,
+              function(entry, k) {
+                const key = entry.term.token === "uri" ? "u" + entry.term.value : "l" + Utils.lexicalFormLiteral(entry.term, env);
+                const replace = function(oid) {
+                  if (oid != null && oid !== -1) {
+                    entry.solution[entry.variable] = oid;
+                  }
+                  k();
+                };
+                if (oids.has(key)) {
+                  replace(oids.get(key));
+                } else {
+                  that.normalizeTerm(entry.term, env, false, function(oid) {
+                    oids.set(key, oid);
+                    replace(oid);
+                  });
+                }
+              },
+              function() {
+                callback(null, bindings);
+              }
+            );
+          });
+        } else {
+          callback(null, bindings);
         }
       };
-      QueryEngine.prototype.executeQuery = function(syntaxTree, callback, defaultDataset, namedDataset) {
-        var prologue = syntaxTree.prologue;
-        var units = syntaxTree.units;
-        var that = this;
-        var queryEnv = { blanks: {}, outCache: {} };
+      QueryEnginePatterns.computeCosts = function(quads, env, callback) {
+        for (let i = 0; i < quads.length; i++) {
+          quads[i]["_cost"] = this.quadCost(quads[i], env);
+        }
+        callback(quads);
+      };
+      QueryEnginePatterns.quadCost = function(quad2, env) {
+        return 1;
+      };
+      module.exports = QueryEnginePatterns;
+    }
+  });
+
+  // src/query_engine_query.js
+  var require_query_engine_query = __commonJS({
+    "src/query_engine_query.js"(exports, module) {
+      "use strict";
+      var NonSupportedSparqlFeatureError = require_abstract_query_tree().NonSupportedSparqlFeatureError;
+      var QueryEngineAggregates = require_query_engine_aggregates();
+      var QueryFilters = require_query_filters().QueryFilters;
+      var RDFModel = require_rdf_model();
+      var Utils = require_utils();
+      var QueryEngineQuery = {};
+      QueryEngineQuery.executeQuery = function(syntaxTree, callback, defaultDataset, namedDataset) {
+        const prologue = syntaxTree.prologue;
+        const units = syntaxTree.units;
+        let that = this;
+        const queryEnv = { blanks: {}, outCache: {} };
         this.registerNsInEnvironment(prologue, queryEnv);
-        var aqt = that.abstractQueryTree.parseExecutableUnit(units[0]);
+        const aqt = that.abstractQueryTree.parseExecutableUnit(units[0]);
         if (aqt.kind === "select") {
           this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function(err, result) {
             if (err == null) {
@@ -32178,7 +32637,7 @@ var rdfstore = (() => {
             }
           });
         } else if (aqt.kind === "ask") {
-          aqt.projection = [{ "token": "variable", "kind": "*" }];
+          aqt.projection = [{ token: "variable", kind: "*" }];
           this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function(err, result) {
             if (err == null) {
               if (result.length > 0) {
@@ -32192,44 +32651,52 @@ var rdfstore = (() => {
           });
         } else if (aqt.kind === "construct") {
           if (aqt.group != null || aqt.having != null) {
-            return callback(new NonSupportedSparqlFeatureError("GROUP BY in CONSTRUCT", "GROUP BY and HAVING are not supported in CONSTRUCT queries"));
+            return callback(
+              new NonSupportedSparqlFeatureError(
+                "GROUP BY in CONSTRUCT",
+                "GROUP BY and HAVING are not supported in CONSTRUCT queries"
+              )
+            );
           }
-          aqt.projection = [{ "token": "variable", "kind": "*" }];
+          aqt.projection = [{ token: "variable", kind: "*" }];
           that = this;
           this.executeSelect(aqt, queryEnv, defaultDataset, namedDataset, function(err, result) {
             if (err == null) {
               that.denormalizeBindingsList(result, queryEnv, function(result2) {
                 if (result2 != null) {
-                  var graph = new RDFModel.Graph();
+                  const graph = new RDFModel.Graph();
                   if (aqt.template == null) {
                     aqt.template = { triplesContext: aqt.pattern };
                   }
-                  var blankIdCounter = 1;
-                  var toClear = [];
-                  for (var i = 0; i < result2.length; i++) {
-                    var bindings = result2[i];
-                    for (var j = 0; j < toClear.length; j++)
-                      delete toClear[j].valuetmp;
-                    for (var j = 0; j < aqt.template.triplesContext.length; j++) {
-                      var components = ["subject", "predicate", "object"];
-                      var tripleTemplate = aqt.template.triplesContext[j];
-                      for (var p = 0; p < components.length; p++) {
-                        var component = components[p];
+                  let blankIdCounter = 1;
+                  const toClear = [];
+                  for (let i = 0; i < result2.length; i++) {
+                    const bindings = result2[i];
+                    for (let j = 0; j < toClear.length; j++) delete toClear[j].valuetmp;
+                    for (let j = 0; j < aqt.template.triplesContext.length; j++) {
+                      const components = ["subject", "predicate", "object"];
+                      const tripleTemplate = aqt.template.triplesContext[j];
+                      for (let p = 0; p < components.length; p++) {
+                        const component = components[p];
                         if (tripleTemplate[component].token === "blank") {
-                          if (tripleTemplate[component].valuetmp && tripleTemplate[component].valuetmp != null) {
-                          } else {
-                            var blankId = "_:b" + blankIdCounter;
+                          if (!tripleTemplate[component].valuetmp) {
+                            const blankId = "_:b" + blankIdCounter;
                             blankIdCounter++;
                             tripleTemplate[component].valuetmp = blankId;
                             toClear.push(tripleTemplate[component]);
                           }
                         }
                       }
-                      var s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings, that, queryEnv);
-                      var p = RDFModel.buildRDFResource(tripleTemplate.predicate, bindings, that, queryEnv);
-                      var o = RDFModel.buildRDFResource(tripleTemplate.object, bindings, that, queryEnv);
-                      if (s != null && p != null && o != null) {
-                        var triple = new RDFModel.Triple(s, p, o);
+                      const s = RDFModel.buildRDFResource(tripleTemplate.subject, bindings, that, queryEnv);
+                      const pred = RDFModel.buildRDFResource(
+                        tripleTemplate.predicate,
+                        bindings,
+                        that,
+                        queryEnv
+                      );
+                      const o = RDFModel.buildRDFResource(tripleTemplate.object, bindings, that, queryEnv);
+                      if (s != null && pred != null && o != null) {
+                        const triple = new RDFModel.Triple(s, pred, o);
                         graph.add(triple);
                       }
                     }
@@ -32245,32 +32712,30 @@ var rdfstore = (() => {
           });
         }
       };
-      QueryEngine.prototype.executeSelect = function(unit, env, defaultDataset, namedDataset, callback) {
+      QueryEngineQuery.executeSelect = function(unit, env, defaultDataset, namedDataset, callback) {
         if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
-          var projection = unit.projection;
-          var dataset = unit.dataset;
-          var modifier = unit.modifier;
-          var limit = unit.limit;
-          var offset = unit.offset;
-          var order = unit.order;
-          var that = this;
-          var reply = callback;
+          const projection = unit.projection;
+          const dataset = unit.dataset;
+          const modifier = unit.modifier;
+          const limit = unit.limit;
+          const offset = unit.offset;
+          const order = unit.order;
+          const that = this;
+          const reply = callback;
           callback = function(err, result) {
-            if (err == null && env.unsupportedFeature != null)
-              reply(env.unsupportedFeature);
-            else
-              reply(err, result);
+            if (err == null && env.unsupportedFeature != null) reply(env.unsupportedFeature);
+            else reply(err, result);
           };
           if (defaultDataset != null || namedDataset != null) {
             dataset.implicit = defaultDataset || [];
             dataset.named = namedDataset || [];
           }
-          var completeDataset = function(next) {
+          const completeDataset = function(next) {
             if (dataset.implicit.length > 0 || dataset.named.length > 0) {
               next();
             } else if (that.unionDefaultGraph && unit.kind !== "modify") {
               that.lexicon.registeredGraphs(true, function(uris) {
-                var graphs = uris.map(function(uri) {
+                const graphs = uris.map(function(uri) {
                   return { token: "uri", prefix: null, suffix: null, value: uri };
                 });
                 dataset.implicit = [that.lexicon.defaultGraphUriTerm].concat(graphs);
@@ -32290,14 +32755,14 @@ var rdfstore = (() => {
                   callback(err);
                 } else if (result != null) {
                   if (unit.group == null || unit.group === "") {
-                    var foundUniqueGroup = unit.having != null;
-                    for (var i = 0; i < unit.projection.length; i++) {
-                      if (QueryEngine.containsAggregate(unit.projection[i].expression)) {
+                    let foundUniqueGroup = unit.having != null;
+                    for (let i = 0; i < unit.projection.length; i++) {
+                      if (QueryEngineAggregates.containsAggregate(unit.projection[i].expression)) {
                         foundUniqueGroup = true;
                       }
                     }
-                    for (i = 0; order != null && i < order.length; i++) {
-                      if (QueryEngine.containsAggregate(order[i].expression)) {
+                    for (let i = 0; order != null && i < order.length; i++) {
+                      if (QueryEngineAggregates.containsAggregate(order[i].expression)) {
                         foundUniqueGroup = true;
                       }
                     }
@@ -32307,38 +32772,76 @@ var rdfstore = (() => {
                   }
                   if (unit.group && unit.group != "") {
                     if (that.checkGroupSemantics(unit.group, projection)) {
-                      var plan = QueryEngine.planGroups(unit.group, projection, unit.having, order);
+                      const plan = QueryEngineAggregates.planGroups(
+                        unit.group,
+                        projection,
+                        unit.having,
+                        order
+                      );
                       if (plan.ungroupedVariable != null) {
-                        return callback(new Error("Variable ?" + plan.ungroupedVariable + " is neither grouped nor aggregated"));
+                        return callback(
+                          new Error(
+                            "Variable ?" + plan.ungroupedVariable + " is neither grouped nor aggregated"
+                          )
+                        );
                       }
                       that.groupSolution(result, unit.group, dataset, env, function(groupedBindings) {
-                        var scopes = [];
-                        async.eachSeries(groupedBindings, function(groupedBindingsGroup, k) {
-                          that.copyDenormalizedBindings(groupedBindingsGroup, env.outCache, function(denormGroup) {
-                            var scope = that.groupScope(plan, denormGroup, dataset, env);
-                            for (var h = 0; h < plan.having.length; h++) {
-                              if (QueryFilters.ebv(QueryFilters.runFilter(plan.having[h], scope, that, dataset, env)) !== true) {
-                                return k();
+                        const scopes = [];
+                        Utils.eachSeries(
+                          groupedBindings,
+                          function(groupedBindingsGroup, k) {
+                            that.copyDenormalizedBindings(
+                              groupedBindingsGroup,
+                              env.outCache,
+                              function(denormGroup) {
+                                const scope = that.groupScope(plan, denormGroup, dataset, env);
+                                for (let h = 0; h < plan.having.length; h++) {
+                                  if (QueryFilters.ebv(
+                                    QueryFilters.runFilter(
+                                      plan.having[h],
+                                      scope,
+                                      that,
+                                      dataset,
+                                      env
+                                    )
+                                  ) !== true) {
+                                    return k();
+                                  }
+                                }
+                                scopes.push(scope);
+                                k();
                               }
-                            }
-                            scopes.push(scope);
-                            k();
-                          });
-                        }, function() {
-                          that.applyOrderBy(plan.order, scopes, dataset, env, function(orderedScopes) {
-                            var aggregatedBindings = [];
-                            for (var s = 0; s < orderedScopes.length; s++) {
-                              var projected = {};
-                              for (var p = 0; p < plan.projection.length; p++) {
-                                projected[plan.projection[p].name] = orderedScopes[s][plan.projection[p].name];
+                            );
+                          },
+                          function() {
+                            that.applyOrderBy(
+                              plan.order,
+                              scopes,
+                              dataset,
+                              env,
+                              function(orderedScopes) {
+                                const aggregatedBindings = [];
+                                for (let s = 0; s < orderedScopes.length; s++) {
+                                  const projected = {};
+                                  for (let p = 0; p < plan.projection.length; p++) {
+                                    projected[plan.projection[p].name] = orderedScopes[s][plan.projection[p].name];
+                                  }
+                                  aggregatedBindings.push(projected);
+                                }
+                                const modifiedBindings = that.applyModifier(
+                                  modifier,
+                                  aggregatedBindings
+                                );
+                                const limitedBindings = that.applyLimitOffset(
+                                  offset,
+                                  limit,
+                                  modifiedBindings
+                                );
+                                callback(null, { bindings: limitedBindings, denorm: true });
                               }
-                              aggregatedBindings.push(projected);
-                            }
-                            var modifiedBindings = that.applyModifier(modifier, aggregatedBindings);
-                            var limitedBindings = that.applyLimitOffset(offset, limit, modifiedBindings);
-                            callback(null, { "bindings": limitedBindings, "denorm": true });
-                          });
-                        });
+                            );
+                          }
+                        );
                       });
                     } else {
                       callback(new Error("Incompatible Group and Projection variables"));
@@ -32346,9 +32849,9 @@ var rdfstore = (() => {
                   } else {
                     that.extendBindings(projection, result, dataset, env, function(extendedBindings) {
                       that.applyOrderBy(order, extendedBindings, dataset, env, function(orderedBindings) {
-                        var projectedBindings = that.projectBindings(projection, orderedBindings);
-                        var modifiedBindings = that.applyModifier(modifier, projectedBindings);
-                        var limitedBindings = that.applyLimitOffset(offset, limit, modifiedBindings);
+                        const projectedBindings = that.projectBindings(projection, orderedBindings);
+                        const modifiedBindings = that.applyModifier(modifier, projectedBindings);
+                        const limitedBindings = that.applyLimitOffset(offset, limit, modifiedBindings);
                         callback(null, limitedBindings);
                       });
                     });
@@ -32363,435 +32866,352 @@ var rdfstore = (() => {
           callback(new Error("Cannot execute " + unit.kind + " query as a select query"));
         }
       };
-      QueryEngine.prototype.groupSolution = function(bindings, group, dataset, queryEnv, callback) {
-        var order = [];
-        var filteredBindings = [];
-        var initialized = false;
-        var that = this;
-        if (group === "singleGroup") {
-          callback([bindings]);
+      module.exports = QueryEngineQuery;
+    }
+  });
+
+  // src/query_engine_terms.js
+  var require_query_engine_terms = __commonJS({
+    "src/query_engine_terms.js"(exports, module) {
+      "use strict";
+      var Utils = require_utils();
+      var QueryEngineTerms = {};
+      QueryEngineTerms.normalizeTerm = function(term, env, shouldIndex, callback) {
+        if (term.token === "uri") {
+          const uri = Utils.lexicalFormBaseUri(term, env);
+          if (uri == null) {
+            callback(null);
+          } else {
+            if (shouldIndex) {
+              this.lexicon.registerUri(uri, callback);
+            } else {
+              this.lexicon.resolveUri(uri, callback);
+            }
+          }
+        } else if (term.token === "literal") {
+          const lexicalFormLiteral = Utils.lexicalFormLiteral(term, env);
+          if (shouldIndex) {
+            this.lexicon.registerLiteral(lexicalFormLiteral, callback);
+          } else {
+            this.lexicon.resolveLiteral(lexicalFormLiteral, callback);
+          }
+        } else if (term.token === "blank") {
+          const label = term.value;
+          if (term.oid != null) {
+            callback(term.oid);
+          } else if (!shouldIndex) {
+            callback("blank:" + label);
+          } else if (env.blanks[label] != null) {
+            callback(env.blanks[label]);
+          } else {
+            this.lexicon.registerBlank(function(oid) {
+              env.blanks[label] = oid;
+              callback(oid);
+            });
+          }
+        } else if (term.token === "var") {
+          callback(term.value);
         } else {
-          async.eachSeries(bindings, function(currentBindings, k) {
-            var mustAddBindings = true;
-            async.eachSeries(group, function(currentOrderClause, kk) {
-              var orderVariable = null;
-              if (currentOrderClause.token === "var") {
-                orderVariable = currentOrderClause.value;
-                if (initialized == false) {
-                  order.push(orderVariable);
-                }
-                kk();
-              } else if (currentOrderClause.token === "aliased_expression") {
-                orderVariable = currentOrderClause.alias.value;
-                if (initialized == false) {
-                  order.push(orderVariable);
-                }
-                if (currentOrderClause.expression.primaryexpression === "var") {
-                  currentBindings[currentOrderClause.alias.value] = currentBindings[currentOrderClause.expression.value.value];
-                  kk();
-                } else {
-                  that.copyDenormalizedBindings([currentBindings], queryEnv.outCache, function(denormBindings) {
-                    var filterResultEbv = QueryFilters.runFilter(currentOrderClause.expression, denormBindings[0], that, dataset, queryEnv);
-                    if (!QueryFilters.isEbvError(filterResultEbv)) {
-                      currentBindings[currentOrderClause.alias.value] = QueryFilters.resultTerm(filterResultEbv);
-                    } else {
-                      mustAddBindings = false;
-                    }
-                    kk();
-                  });
-                }
-              } else {
-                orderVariable = "groupCondition" + group.indexOf(currentOrderClause);
-                if (initialized == false) {
-                  order.push(orderVariable);
-                }
-                that.copyDenormalizedBindings([currentBindings], queryEnv.outCache, function(denormBindings) {
-                  var filterResultEbv = QueryFilters.runFilter(currentOrderClause, denormBindings[0], that, dataset, queryEnv);
-                  if (!QueryFilters.isEbvError(filterResultEbv)) {
-                    currentBindings[orderVariable] = filterResultEbv;
-                  } else {
-                    mustAddBindings = false;
-                  }
-                  kk();
-                });
-              }
-            }, function() {
-              if (initialized == false) {
-                initialized = true;
-              }
-              if (mustAddBindings === true) {
-                filteredBindings.push(currentBindings);
-              }
+          callback(null);
+        }
+      };
+      QueryEngineTerms.normalizeDatasets = function(datasets, outerEnv, callback) {
+        const that = this;
+        Utils.eachSeries(
+          datasets,
+          function(dataset, k) {
+            if (dataset.value === that.lexicon.defaultGraphUri) {
+              dataset.oid = that.lexicon.defaultGraphOid;
               k();
-            });
-          }, function() {
-            var dups = {};
-            var groupMap = {};
-            var groupCounter = 0;
-            for (var i = 0; i < filteredBindings.length; i++) {
-              var currentTransformedBinding = filteredBindings[i];
-              var keyParts = [];
-              for (var j = 0; j < order.length; j++) {
-                var maybeObject = currentTransformedBinding[order[j]];
-                if (maybeObject == null) {
-                  keyParts.push(null);
-                } else if (typeof maybeObject === "object") {
-                  keyParts.push([maybeObject.token, maybeObject.value, maybeObject.type || null, maybeObject.lang || null]);
-                } else {
-                  keyParts.push(maybeObject);
+            } else {
+              that.normalizeTerm(dataset, outerEnv, false, function(oid) {
+                if (oid != null) {
+                  dataset.oid = oid;
                 }
-              }
-              var key = keyParts.length === 1 && typeof keyParts[0] !== "object" ? String(keyParts[0]) : JSON.stringify(keyParts);
-              if (dups[key] == null) {
-                groupMap[key] = groupCounter;
-                dups[key] = [currentTransformedBinding];
-              } else {
-                dups[key].push(currentTransformedBinding);
-              }
+                k();
+              });
             }
-            var groups = [];
-            for (var k in dups) {
-              groups.push(dups[k]);
-            }
-            callback(groups);
-          });
-        }
-      };
-      QueryEngine.prototype.executeSelectUnit = function(projection, dataset, pattern, env, callback) {
-        if (pattern.kind === "BGP") {
-          this.executeAndBGP(projection, dataset, pattern, env, callback);
-        } else if (pattern.kind === "UNION") {
-          this.executeUNION(projection, dataset, pattern.value, env, callback);
-        } else if (pattern.kind === "JOIN") {
-          this.executeJOIN(projection, dataset, pattern, env, callback);
-        } else if (pattern.kind === "LEFT_JOIN") {
-          this.executeLEFT_JOIN(projection, dataset, pattern, env, callback);
-        } else if (pattern.kind === "FILTER") {
-          var that = this;
-          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
-            if (err != null) {
-              callback(err);
-            } else if (results != null) {
-              QueryFilters.checkFilters(pattern, results, false, dataset, env, that, callback);
-            } else {
-              callback(null, []);
-            }
-          });
-        } else if (pattern.kind === "EXTEND") {
-          var that = this;
-          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
-            if (err != null) {
-              callback(err);
-            } else if (results != null) {
-              that.runBinds(pattern.binds, results, dataset, env, callback);
-            } else {
-              callback(null, []);
-            }
-          });
-        } else if (pattern.kind === "GRAPH") {
-          this.executeSelectUnit(projection, dataset, pattern.value, env, function(err, results) {
-            if (err != null || results == null || pattern.internal == null) {
-              callback(err, results);
-            } else {
-              var name = pattern.graph.value;
-              var internal = pattern.internal.value;
-              var solutions2 = [];
-              for (var i2 = 0; i2 < results.length; i2++) {
-                var solution2 = results[i2];
-                var graph = solution2[internal];
-                delete solution2[internal];
-                if (graph == null) {
-                  solutions2.push(solution2);
-                } else if (solution2[name] == null) {
-                  solution2[name] = graph;
-                  solutions2.push(solution2);
-                } else if (solution2[name] === graph) {
-                  solutions2.push(solution2);
-                }
-              }
-              callback(null, solutions2);
-            }
-          });
-        } else if (pattern.kind === "EMPTY_PATTERN") {
-          if (pattern.graph == null) {
-            callback(null, [{}]);
-          } else if (pattern.graph.token === "var") {
-            var solutions = [];
-            var seen = {};
-            for (var i = 0; i < dataset.named.length; i++) {
-              if (seen[dataset.named[i].oid] == null) {
-                seen[dataset.named[i].oid] = true;
-                var solution = {};
-                solution[pattern.graph.value] = dataset.named[i].oid;
-                solutions.push(solution);
-              }
-            }
-            callback(null, solutions);
-          } else {
-            this.isDatasetGraph(pattern.graph, dataset, env, function(inDataset) {
-              callback(null, inDataset ? [{}] : []);
-            });
-          }
-        } else if (pattern.kind === "PATH") {
-          PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
-        } else if (pattern.kind === "BGP_SCOPE") {
-          this.executeBGPScope(projection, dataset, pattern.value, env, callback);
-        } else {
-          callback(new NonSupportedSparqlFeatureError(pattern.kind));
-        }
-      };
-      QueryEngine.prototype.executeSelectUnits = function(projection, dataset, setQuery1, setQuery2, env, skipIfFirstEmpty, callback) {
-        var that = this;
-        var set1, set2;
-        async.seq(
-          function(k) {
-            that.executeSelectUnit(projection, dataset, setQuery1, env, function(err, result) {
-              set1 = result;
-              k(err);
-            });
           },
-          function(k) {
-            if (skipIfFirstEmpty && set1 != null && set1.length === 0) {
-              set2 = [];
-              return k();
-            }
-            that.executeSelectUnit(projection, dataset, setQuery2, env, function(err, result) {
-              set2 = result;
-              k(err);
+          function() {
+            callback(true);
+          }
+        );
+      };
+      QueryEngineTerms.isDatasetGraph = function(graph, dataset, env, callback) {
+        const that = this;
+        this.normalizeTerm(graph, env, false, function(oid) {
+          if (oid == null || oid === -1) {
+            callback(false);
+          } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
+            callback(
+              dataset.named.some(function(named) {
+                return named.oid === oid;
+              })
+            );
+          } else if (dataset.registeredGraphs != null) {
+            callback(dataset.registeredGraphs.indexOf(oid) !== -1);
+          } else {
+            that.lexicon.registeredGraphs(false, function(graphs) {
+              dataset.registeredGraphs = graphs;
+              callback(graphs.indexOf(oid) !== -1);
             });
           }
-        )(function(err) {
-          if (err != null)
-            callback(err);
-          else
-            callback(null, set1, set2);
         });
       };
-      QueryEngine.prototype.executeUNION = function(projection, dataset, patterns, env, callback) {
-        if (patterns.length != 2) {
-          return callback(new Error("SPARQL algebra UNION with more than two components"));
-        }
-        var that = this;
-        this.executeSelectUnits(projection, dataset, patterns[0], patterns[1], env, false, function(err, set1, set2) {
-          if (err != null) {
-            callback(err);
-          } else {
-            QueryFilters.checkFilters(patterns, QueryPlan.unionBindings(set1, set2), false, dataset, env, that, callback);
-          }
-        });
-      };
-      var withoutInternalVariables = function(results) {
-        return results.map(function(result) {
-          var solution = {};
-          for (var name in result) {
-            if (name.indexOf("blank:") !== 0 && name.indexOf("fresh:") !== 0) {
-              solution[name] = result[name];
-            }
-          }
-          return solution;
-        });
-      };
-      var boundValues = function(term, solutions) {
-        var name = term.token === "var" ? term.value : term.token === "blank" && term.oid == null ? "blank:" + term.value : null;
-        if (name == null) {
-          return void 0;
-        }
-        var values = /* @__PURE__ */ new Map();
-        for (var i = 0; i < solutions.length; i++) {
-          var value = solutions[i][name];
-          if (value == null) {
-            return void 0;
-          }
-          values.set(typeof value === "number" ? value : JSON.stringify(value), value);
-        }
-        return Array.from(values.values());
-      };
-      QueryEngine.prototype.executeBGPScope = function(projection, dataset, parts, env, callback) {
-        var that = this;
-        var solutions = null;
-        async.eachSeries(parts, function(part, k) {
-          if (solutions != null && solutions.length === 0) {
-            return k();
-          }
-          var join = function(err, results) {
-            if (err == null) {
-              solutions = solutions == null ? results : QueryPlan.joinBindings(solutions, results);
-            }
-            k(err);
-          };
-          if (part.kind === "PATH") {
-            var candidates = solutions == null ? {} : { starts: boundValues(part.subject, solutions), ends: boundValues(part.object, solutions) };
-            PropertyPaths.execute(that, dataset, part, env, candidates, join);
-          } else {
-            that.executeSelectUnit(projection, dataset, part, env, join);
-          }
-        }, function(err) {
-          if (err != null) {
-            callback(err);
-          } else {
-            callback(null, withoutInternalVariables(solutions));
-          }
-        });
-      };
-      QueryEngine.prototype.executeAndBGP = function(projection, dataset, pattern, env, callback) {
-        var that = this;
-        QueryPlan.executeAndBGPsDPSize(pattern.value, dataset, this, env, function(err, result) {
-          if (err != null) {
-            callback(err);
-          } else if (result != null) {
-            QueryFilters.checkFilters(pattern, pattern.scoped === true ? result : withoutInternalVariables(result), false, dataset, env, that, callback);
-          } else {
-            callback(null, null);
-          }
-        });
-      };
-      var restoreFailedLeftSolutions = function(bindings, leftSolutions, set2) {
-        var acum = [];
-        var failed = [];
-        var kept = /* @__PURE__ */ new Set();
-        for (var i = 0; i < bindings.length; i++) {
-          if (bindings[i]["__nullify__"] === true) {
-            failed.push(bindings[i]["bindings"]);
-          } else {
-            acum.push(bindings[i]);
-            kept.add(leftSolutions.get(bindings[i]) || bindings[i]);
-          }
-        }
-        var rightVars = {};
-        for (i = 0; i < set2.length; i++) {
-          for (var p in set2[i]) {
-            rightVars[p] = true;
-          }
-        }
-        for (i = 0; i < failed.length; i++) {
-          var merged = failed[i];
-          var left = leftSolutions.get(merged) || merged;
-          if (kept.has(left)) {
-            continue;
-          }
-          kept.add(left);
-          var solution = {};
-          for (p in left) {
-            solution[p] = left[p];
-          }
-          QueryPlan.augmentMissingBindings(solution, rightVars);
-          acum.push(solution);
-        }
-        return acum;
-      };
-      QueryEngine.prototype.executeLEFT_JOIN = function(projection, dataset, patterns, env, callback) {
-        var setQuery1 = patterns.lvalue;
-        var setQuery2 = patterns.rvalue;
-        var that = this;
-        this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function(err, set1, set2) {
-          if (err != null) {
-            callback(err);
-          } else {
-            var leftSolutions = patterns.filter != null && patterns.filter.length > 0 ? /* @__PURE__ */ new Map() : null;
-            var result = QueryPlan.leftOuterJoinBindings(set1, set2, leftSolutions);
-            if (leftSolutions == null) {
-              callback(null, result);
+      QueryEngineTerms.normalizeQuad = function(quad2, queryEnv, shouldIndex, callback) {
+        let subject = null;
+        let predicate = null;
+        let object = null;
+        let graph = null;
+        const that = this;
+        let error = false;
+        Utils.seq(
+          function(k) {
+            if (quad2.graph == null || quad2.graph.value === that.lexicon.defaultGraphUri) {
+              graph = 0;
+              k();
             } else {
-              QueryFilters.checkFilters(patterns, result, true, dataset, env, that, function(err2, bindings) {
-                if (err2 != null) {
-                  callback(err2);
+              that.normalizeTerm(quad2.graph, queryEnv, shouldIndex, function(oid) {
+                if (oid != null) {
+                  graph = oid;
+                  k();
                 } else {
-                  callback(null, restoreFailedLeftSolutions(bindings, leftSolutions, set2));
+                  error = true;
+                  k();
                 }
               });
             }
+          },
+          function(k) {
+            if (error === false) {
+              that.normalizeTerm(quad2.subject, queryEnv, shouldIndex, function(oid) {
+                if (oid != null) {
+                  subject = oid;
+                  k();
+                } else {
+                  error = true;
+                  k();
+                }
+              });
+            } else {
+              k();
+            }
+          },
+          function(k) {
+            if (error === false) {
+              that.normalizeTerm(quad2.predicate, queryEnv, shouldIndex, function(oid) {
+                if (oid != null) {
+                  predicate = oid;
+                  k();
+                } else {
+                  error = true;
+                  k();
+                }
+              });
+            } else {
+              k();
+            }
+          },
+          function(k) {
+            if (error === false) {
+              that.normalizeTerm(quad2.object, queryEnv, shouldIndex, function(oid) {
+                if (oid != null) {
+                  object = oid;
+                  k();
+                } else {
+                  error = true;
+                  k();
+                }
+              });
+            } else {
+              k();
+            }
           }
-        });
-      };
-      QueryEngine.prototype.executeJOIN = function(projection, dataset, patterns, env, callback) {
-        var setQuery1 = patterns.lvalue;
-        var setQuery2 = patterns.rvalue;
-        var that = this;
-        this.executeSelectUnits(projection, dataset, setQuery1, setQuery2, env, true, function(err, set1, set2) {
-          if (err != null) {
-            callback(err);
-          } else if (set1.length === 0 || set2.length === 0) {
-            callback(null, []);
-          } else {
-            QueryFilters.checkFilters(patterns, QueryPlan.joinBindings(set1, set2), false, dataset, env, that, callback);
-          }
-        });
-      };
-      QueryEngine.prototype.rangeQuery = function(quad2, queryEnv, callback) {
-        var that = this;
-        that.normalizeQuad(quad2, queryEnv, false, function(key) {
-          if (key != null) {
-            that.backend.range(new QuadIndex.Pattern(key), function(quads) {
-              if (quads == null || quads.length == 0) {
-                callback([]);
-              } else {
-                callback(quads);
-              }
-            });
-          } else {
+        )(function() {
+          if (error === true) {
             callback(null);
+          } else {
+            callback({
+              subject,
+              predicate,
+              object,
+              graph
+            });
           }
         });
       };
-      QueryEngine.prototype.executeUpdate = function(syntaxTree, callback) {
-        var prologue = syntaxTree.prologue;
-        var units = syntaxTree.units;
-        var that = this;
-        var queryEnv = { blanks: {}, outCache: {} };
-        var prologues = syntaxTree.prologues || [prologue];
+      QueryEngineTerms.denormalizeBindingsList = function(bindingsList, env, callback) {
+        const that = this;
+        const denormList = [];
+        Utils.eachSeries(
+          bindingsList,
+          function(bindings, k) {
+            that.denormalizeBindings(bindings, env, function(denorm) {
+              denormList.push(denorm);
+              k();
+            });
+          },
+          function() {
+            callback(denormList);
+          }
+        );
+      };
+      QueryEngineTerms.copyDenormalizedBindings = function(bindingsList, out, callback) {
+        const that = this;
+        const denormList = [];
+        Utils.eachSeries(
+          bindingsList,
+          function(bindings, k) {
+            const denorm = {};
+            const variables = Utils.keys(bindings);
+            Utils.eachSeries(
+              variables,
+              function(variable2, kk) {
+                const oid = bindings[variable2];
+                if (oid == null) {
+                  denorm[variable2] = null;
+                  kk();
+                } else if (typeof oid === "object") {
+                  denorm[variable2] = oid;
+                  kk();
+                } else {
+                  const inOut = out[oid];
+                  if (inOut != null) {
+                    denorm[variable2] = inOut;
+                    kk();
+                  } else {
+                    that.lexicon.retrieve(oid, function(val) {
+                      out[oid] = val;
+                      denorm[variable2] = val;
+                      kk();
+                    });
+                  }
+                }
+              },
+              function() {
+                denormList.push(denorm);
+                k();
+              }
+            );
+          },
+          function() {
+            callback(denormList);
+          }
+        );
+      };
+      QueryEngineTerms.denormalizeBindings = function(bindings, env, callback) {
+        const variables = Utils.keys(bindings);
+        const envOut = env.outCache;
+        const that = this;
+        Utils.eachSeries(
+          variables,
+          function(variable2, k) {
+            const oid = bindings[variable2];
+            if (oid == null) {
+              bindings[variable2] = null;
+              k();
+            } else if (typeof oid === "object") {
+              k();
+            } else {
+              if (envOut[oid] != null) {
+                bindings[variable2] = envOut[oid];
+                k();
+              } else {
+                that.lexicon.retrieve(oid, function(val) {
+                  bindings[variable2] = val;
+                  k();
+                });
+              }
+            }
+          },
+          function() {
+            callback(bindings);
+          }
+        );
+      };
+      module.exports = QueryEngineTerms;
+    }
+  });
+
+  // src/query_engine_update.js
+  var require_query_engine_update = __commonJS({
+    "src/query_engine_update.js"(exports, module) {
+      "use strict";
+      var Callbacks = require_graph_callbacks().CallbacksBackend;
+      var QuadIndex = require_quad_index();
+      var Utils = require_utils();
+      var QueryEngineUpdate = {};
+      QueryEngineUpdate.executeUpdate = function(syntaxTree, callback) {
+        const prologue = syntaxTree.prologue;
+        const units = syntaxTree.units;
+        const that = this;
+        const queryEnv = { blanks: {}, outCache: {} };
+        const prologues = syntaxTree.prologues || [prologue];
         this.registerNsInEnvironment(prologues[0], queryEnv);
-        var lastResult;
-        var index = 0;
-        async.eachSeries(units, function(unit, k) {
-          var aqt;
-          if (index > 0) {
-            that.registerNsInEnvironment(prologues[index], queryEnv);
-          }
-          index++;
-          try {
-            aqt = that.abstractQueryTree.parseExecutableUnit(unit);
-          } catch (e) {
-            return k(e);
-          }
-          that._executeUpdateUnit(aqt, queryEnv, function(err, result) {
-            lastResult = result;
-            k(err);
-          });
-        }, function(err) {
-          if (err != null)
-            callback(err);
-          else
-            callback(null, lastResult);
+        this.callbacksBackend.releasePendingTerms(function() {
+          that._executeUpdateUnits(units, prologues, queryEnv, callback);
         });
       };
-      QueryEngine.prototype._executeUpdateUnit = function(aqt, queryEnv, callback) {
-        var that = this;
+      QueryEngineUpdate._executeUpdateUnits = function(units, prologues, queryEnv, callback) {
+        const that = this;
+        let lastResult;
+        let index = 0;
+        Utils.eachSeries(
+          units,
+          function(unit, k) {
+            let aqt;
+            if (index > 0) {
+              that.registerNsInEnvironment(prologues[index], queryEnv);
+            }
+            index++;
+            try {
+              aqt = that.abstractQueryTree.parseExecutableUnit(unit);
+            } catch (e) {
+              return k(e);
+            }
+            that._executeUpdateUnit(aqt, queryEnv, function(err, result) {
+              lastResult = result;
+              k(err);
+            });
+          },
+          function(err) {
+            if (err != null) callback(err);
+            else callback(null, lastResult);
+          }
+        );
+      };
+      QueryEngineUpdate._executeUpdateUnit = function(aqt, queryEnv, callback) {
+        const that = this;
         if (aqt.kind === "insertdata") {
-          async.eachSeries(aqt.quads, function(quad2, k) {
-            that._executeQuadInsert(quad2, queryEnv, k);
-          }, function(err) {
-            if (err != null)
-              callback(err);
-            else
-              callback(null, true);
-          });
+          Utils.eachSeries(
+            aqt.quads,
+            function(quad2, k) {
+              that._executeQuadInsert(quad2, queryEnv, k);
+            },
+            function(err) {
+              if (err != null) callback(err);
+              else callback(null, true);
+            }
+          );
         } else if (aqt.kind === "deletedata") {
-          async.eachSeries(aqt.quads, function(quad2, k) {
-            that._executeQuadDelete(quad2, queryEnv, null, k);
-          }, function(err) {
-            if (err != null)
-              callback(err);
-            else
-              callback(null, true);
-          });
+          Utils.eachSeries(
+            aqt.quads,
+            function(quad2, k) {
+              that._executeQuadDelete(quad2, queryEnv, null, k);
+            },
+            function(err) {
+              if (err != null) callback(err);
+              else callback(null, true);
+            }
+          );
         } else if (aqt.kind === "modify") {
           this._executeModifyQuery(aqt, queryEnv, callback);
         } else if (aqt.kind === "create") {
           callback(null, true);
         } else if (aqt.kind === "load") {
-          var graph = { "uri": this.lexicon.defaultGraphUri };
+          let graph = { uri: this.lexicon.defaultGraphUri };
           if (aqt.destinyGraph != null) {
-            graph = { "uri": Utils.lexicalFormBaseUri(aqt.destinyGraph, queryEnv) };
+            graph = { uri: Utils.lexicalFormBaseUri(aqt.destinyGraph, queryEnv) };
           }
           this.rdfLoader.load(Utils.lexicalFormBaseUri(aqt.sourceGraph, queryEnv), graph, function(err, result) {
             if (err) {
@@ -32808,35 +33228,41 @@ var rdfstore = (() => {
           callback(new Error("not supported execution unit: " + aqt.kind));
         }
       };
-      QueryEngine.prototype.batchLoad = function(quads, callback) {
-        var counter = 0;
-        var blanks = {};
-        var that = this;
-        var components = ["subject", "predicate", "object", "graph"];
-        for (var q = 0; q < quads.length; q++) {
-          for (var c = 0; c < components.length; c++) {
+      QueryEngineUpdate.batchLoad = function(quads, callback) {
+        const that = this;
+        const components = ["subject", "predicate", "object", "graph"];
+        for (let q = 0; q < quads.length; q++) {
+          for (let c = 0; c < components.length; c++) {
             if (quads[q][components[c]] == null || typeof quads[q][components[c]] !== "object") {
               return callback(new Error("Cannot load a quad without a " + components[c]));
             }
           }
         }
-        if (this.eventsOnBatchLoad)
-          this.callbacksBackend.startGraphModification();
-        var registerComponent = function(quad2, component, newQuad, k) {
-          var maybeBlankOid, oid, quad2;
+        this.callbacksBackend.releasePendingTerms(function() {
+          that._batchLoadQuads(quads, callback);
+        });
+      };
+      QueryEngineUpdate._batchLoadQuads = function(quads, callback) {
+        let counter = 0;
+        const blanks = {};
+        const that = this;
+        const components = ["subject", "predicate", "object", "graph"];
+        if (this.eventsOnBatchLoad) this.callbacksBackend.startGraphModification();
+        const registerComponent = function(quad2, component, newQuad, k) {
+          let maybeBlankOid;
           if (quad2[component]["uri"] || quad2[component].token === "uri") {
-            var uriValue = quad2[component].uri || quad2[component].value;
-            that.lexicon.registerUri(uriValue, function(oid2) {
-              var returnUriComponent = function() {
+            const uriValue = quad2[component].uri || quad2[component].value;
+            that.lexicon.registerUri(uriValue, function(oid) {
+              const returnUriComponent = function() {
                 if (quad2[component].uri != null) {
-                  quad2[component] = { "token": "uri", "value": quad2[component].uri };
+                  quad2[component] = { token: "uri", value: quad2[component].uri };
                   delete quad2[component]["uri"];
                 }
-                newQuad[component] = oid2;
+                newQuad[component] = oid;
                 k();
               };
               if (component === "graph") {
-                that.lexicon.registerGraph(oid2, uriValue, function() {
+                that.lexicon.registerGraph(oid, uriValue, function() {
                   returnUriComponent();
                 });
               } else {
@@ -32847,8 +33273,8 @@ var rdfstore = (() => {
             if (quad2[component].literal != null) {
               quad2[component] = that.lexicon.parseLiteral(quad2[component].literal);
             }
-            that.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad2[component], {}), function(oid2) {
-              newQuad[component] = oid2;
+            that.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad2[component], {}), function(oid) {
+              newQuad[component] = oid;
               k();
             });
           } else {
@@ -32875,62 +33301,74 @@ var rdfstore = (() => {
             }
           }
         };
-        async.eachSeries(quads, function(quad2, k) {
-          var newQuad = {};
-          async.eachSeries(components, function(component, kk) {
-            registerComponent(quad2, component, newQuad, kk);
-          }, function() {
-            var originalQuad = quad2;
-            quad2 = newQuad;
-            var key = new QuadIndex.NodeKey(quad2);
-            that.backend.search(key, function(result) {
-              if (!result) {
-                that.backend.index(key, function(result2) {
-                  if (result2) {
-                    if (that.eventsOnBatchLoad)
-                      that.callbacksBackend.nextGraphModification(Callbacks.added, [originalQuad, quad2]);
-                    counter = counter + 1;
+        Utils.eachSeries(
+          quads,
+          function(quad2, k) {
+            const newQuad = {};
+            Utils.eachSeries(
+              components,
+              function(component, kk) {
+                registerComponent(quad2, component, newQuad, kk);
+              },
+              function() {
+                const originalQuad = quad2;
+                quad2 = newQuad;
+                const key = new QuadIndex.NodeKey(quad2);
+                that.backend.search(key, function(result) {
+                  if (!result) {
+                    that.backend.index(key, function(result2) {
+                      if (result2) {
+                        if (that.eventsOnBatchLoad)
+                          that.callbacksBackend.nextGraphModification(Callbacks.added, [
+                            originalQuad,
+                            quad2
+                          ]);
+                        counter = counter + 1;
+                      }
+                      k();
+                    });
+                  } else {
+                    that.lexicon.release(originalQuad, quad2, function() {
+                      k();
+                    });
                   }
-                  k();
                 });
-              } else {
-                k();
               }
-            });
-          });
-        }, function() {
-          if (that.lexicon.updateAfterWrite != null)
-            that.lexicon.updateAfterWrite();
-          var exitFn = function() {
-            callback(null, counter);
-          };
-          if (that.eventsOnBatchLoad) {
-            that.callbacksBackend.endGraphModification(exitFn);
-          } else {
-            exitFn();
+            );
+          },
+          function() {
+            if (that.lexicon.updateAfterWrite != null) that.lexicon.updateAfterWrite();
+            const exitFn = function() {
+              callback(null, counter);
+            };
+            if (that.eventsOnBatchLoad) {
+              that.callbacksBackend.endGraphModification(exitFn);
+            } else {
+              exitFn();
+            }
           }
-        });
+        );
       };
-      QueryEngine.prototype._executeModifyQuery = function(aqt, queryEnv, callback) {
-        var that = this;
-        var querySuccess = true;
-        var error = new Error("Error executing modify query");
-        var solutions = null;
-        var bindings = null;
-        var blanks = [];
+      QueryEngineUpdate._executeModifyQuery = function(aqt, queryEnv, callback) {
+        const that = this;
+        let querySuccess = true;
+        let error = new Error("Error executing modify query");
+        let solutions = null;
+        let bindings = null;
+        const blanks = [];
         aqt.insert = aqt.insert == null ? [] : aqt.insert;
         aqt.delete = aqt.delete == null ? [] : aqt.delete;
-        async.seq(
+        Utils.seq(
           function(k) {
-            var defaultGraph2 = [];
-            var namedGraph = [];
+            const defaultGraph2 = [];
+            let namedGraph = [];
             if (aqt.with != null) {
               defaultGraph2.push(aqt.with);
             }
             if (aqt.using != null) {
               namedGraph = [];
-              for (var i = 0; i < aqt.using.length; i++) {
-                var usingGraph = aqt.using[i];
+              for (let i = 0; i < aqt.using.length; i++) {
+                const usingGraph = aqt.using[i];
                 if (usingGraph.kind === "named") {
                   namedGraph.push(usingGraph.uri);
                 } else {
@@ -32939,7 +33377,7 @@ var rdfstore = (() => {
               }
             }
             aqt.dataset = {};
-            aqt.projection = [{ "token": "variable", "kind": "*" }];
+            aqt.projection = [{ token: "variable", kind: "*" }];
             that.executeSelect(aqt, queryEnv, defaultGraph2, namedGraph, function(err, result) {
               if (err) {
                 error = err;
@@ -32956,30 +33394,54 @@ var rdfstore = (() => {
           },
           function(k) {
             if (querySuccess) {
-              that.instantiateTemplate(aqt.delete, solutions, bindings, aqt.with, null, queryEnv, function(instances) {
-                async.eachSeries(instances, function(instance, kk) {
-                  that._executeQuadDelete(instance.quad, instance.env, blanks, function() {
-                    kk();
-                  });
-                }, function() {
-                  k();
-                });
-              });
+              that.instantiateTemplate(
+                aqt.delete,
+                solutions,
+                bindings,
+                aqt.with,
+                null,
+                queryEnv,
+                function(instances) {
+                  Utils.eachSeries(
+                    instances,
+                    function(instance, kk) {
+                      that._executeQuadDelete(instance.quad, instance.env, blanks, function() {
+                        kk();
+                      });
+                    },
+                    function() {
+                      k();
+                    }
+                  );
+                }
+              );
             } else {
               k();
             }
           },
           function(k) {
             if (querySuccess) {
-              that.instantiateTemplate(aqt.insert, solutions, bindings, aqt.with, blanks, queryEnv, function(instances) {
-                async.eachSeries(instances, function(instance, kk) {
-                  that._executeQuadInsert(instance.quad, instance.env, function() {
-                    kk();
-                  });
-                }, function() {
-                  k();
-                });
-              });
+              that.instantiateTemplate(
+                aqt.insert,
+                solutions,
+                bindings,
+                aqt.with,
+                blanks,
+                queryEnv,
+                function(instances) {
+                  Utils.eachSeries(
+                    instances,
+                    function(instance, kk) {
+                      that._executeQuadInsert(instance.quad, instance.env, function() {
+                        kk();
+                      });
+                    },
+                    function() {
+                      k();
+                    }
+                  );
+                }
+              );
             } else {
               k();
             }
@@ -32990,83 +33452,95 @@ var rdfstore = (() => {
             });
           }
         )(function() {
-          if (querySuccess)
-            callback(null, true);
-          else
-            callback(error);
+          if (querySuccess) callback(null, true);
+          else callback(error);
         });
       };
-      QueryEngine.prototype.instantiateTemplate = function(template, solutions, bindings, defaultGraph2, newBlanks, queryEnv, callback) {
-        var that = this;
-        var components = ["subject", "predicate", "object", "graph"];
-        var instances = [];
-        var index = 0;
-        async.eachSeries(bindings, function(binding, k) {
-          var solution = solutions[index++];
-          var env = { blanks: {}, outCache: queryEnv.outCache, namespaces: queryEnv.namespaces, base: queryEnv.base };
-          for (var variable2 in solution) {
-            if (typeof solution[variable2] === "number" && binding[variable2] != null && binding[variable2].token === "blank") {
-              env.blanks[binding[variable2].value] = solution[variable2];
+      QueryEngineUpdate.instantiateTemplate = function(template, solutions, bindings, defaultGraph2, newBlanks, queryEnv, callback) {
+        const that = this;
+        const components = ["subject", "predicate", "object", "graph"];
+        const instances = [];
+        let index = 0;
+        Utils.eachSeries(
+          bindings,
+          function(binding, k) {
+            const solution = solutions[index++];
+            const env = {
+              blanks: {},
+              outCache: queryEnv.outCache,
+              namespaces: queryEnv.namespaces,
+              base: queryEnv.base
+            };
+            for (const variable2 in solution) {
+              if (typeof solution[variable2] === "number" && binding[variable2] != null && binding[variable2].token === "blank") {
+                env.blanks[binding[variable2].value] = solution[variable2];
+              }
             }
-          }
-          var fresh = {};
-          async.eachSeries(template, function(src, kk) {
-            var quad2 = {};
-            var newTerms = [];
-            for (var c = 0; c < components.length; c++) {
-              var component = components[c];
-              var term = src[component];
-              if (component === "graph" && term == null) {
-                quad2.graph = defaultGraph2;
-              } else if (term.token === "var") {
-                var value = binding[term.value];
-                if (value == null)
-                  return kk();
-                if (value.token === "blank" && env.blanks[value.value] == null) {
-                  if (newBlanks == null)
-                    return kk();
-                  newTerms.push([component, "v" + value.value]);
+            const fresh = {};
+            Utils.eachSeries(
+              template,
+              function(src, kk) {
+                const quad2 = {};
+                const newTerms = [];
+                for (let c = 0; c < components.length; c++) {
+                  const component = components[c];
+                  const term = src[component];
+                  if (component === "graph" && term == null) {
+                    quad2.graph = defaultGraph2;
+                  } else if (term.token === "var") {
+                    const value = binding[term.value];
+                    if (value == null) return kk();
+                    if (value.token === "blank" && env.blanks[value.value] == null) {
+                      if (newBlanks == null) return kk();
+                      newTerms.push([component, "v" + value.value]);
+                    }
+                    quad2[component] = value;
+                  } else if (term.token === "blank") {
+                    if (newBlanks == null) return kk();
+                    newTerms.push([component, "t" + term.value]);
+                    quad2[component] = term;
+                  } else {
+                    quad2[component] = term;
+                  }
                 }
-                quad2[component] = value;
-              } else if (term.token === "blank") {
-                if (newBlanks == null)
-                  return kk();
-                newTerms.push([component, "t" + term.value]);
-                quad2[component] = term;
-              } else {
-                quad2[component] = term;
+                Utils.eachSeries(
+                  newTerms,
+                  function(newTerm, kkk) {
+                    const component = newTerm[0], key = newTerm[1];
+                    if (fresh[key] != null) {
+                      quad2[component] = fresh[key];
+                      return kkk();
+                    }
+                    that.lexicon.registerBlank(function(oid) {
+                      fresh[key] = { token: "blank", value: "_:" + oid };
+                      env.blanks[fresh[key].value] = oid;
+                      newBlanks.push(oid);
+                      quad2[component] = fresh[key];
+                      kkk();
+                    });
+                  },
+                  function() {
+                    instances.push({ quad: quad2, env });
+                    kk();
+                  }
+                );
+              },
+              function() {
+                k();
               }
-            }
-            async.eachSeries(newTerms, function(newTerm, kkk) {
-              var component2 = newTerm[0], key = newTerm[1];
-              if (fresh[key] != null) {
-                quad2[component2] = fresh[key];
-                return kkk();
-              }
-              that.lexicon.registerBlank(function(oid) {
-                fresh[key] = { token: "blank", value: "_:" + oid };
-                env.blanks[fresh[key].value] = oid;
-                newBlanks.push(oid);
-                quad2[component2] = fresh[key];
-                kkk();
-              });
-            }, function() {
-              instances.push({ quad: quad2, env });
-              kk();
-            });
-          }, function() {
-            k();
-          });
-        }, function() {
-          callback(instances);
-        });
+            );
+          },
+          function() {
+            callback(instances);
+          }
+        );
       };
-      QueryEngine.prototype._executeQuadInsert = function(quad2, queryEnv, callback) {
-        var that = this;
-        var normalized;
-        var error = false;
-        var errorMessage = null;
-        async.seq(
+      QueryEngineUpdate._executeQuadInsert = function(quad2, queryEnv, callback) {
+        const that = this;
+        let normalized;
+        let error = false;
+        let errorMessage = null;
+        Utils.seq(
           function(k) {
             that.normalizeQuad(quad2, queryEnv, true, function(result) {
               if (result != null) {
@@ -33080,14 +33554,24 @@ var rdfstore = (() => {
           },
           function(k) {
             if (error === false) {
-              var key = new QuadIndex.NodeKey(normalized);
+              const key = new QuadIndex.NodeKey(normalized);
               that.backend.search(key, function(found) {
                 if (found === true) {
-                  k();
+                  that.lexicon.release(quad2, normalized, function() {
+                    k();
+                  });
                 } else {
                   that.backend.index(key, function() {
-                    that.callbacksBackend.nextGraphModification(Callbacks.added, [quad2, normalized]);
-                    k();
+                    const announce = function() {
+                      that.callbacksBackend.nextGraphModification(Callbacks.added, [quad2, normalized]);
+                      k();
+                    };
+                    if (quad2.graph != null && quad2.graph.token === "uri") {
+                      const graphUri = Utils.lexicalFormBaseUri(quad2.graph, queryEnv);
+                      that.lexicon.registerGraph(normalized.graph, graphUri, announce);
+                    } else {
+                      announce();
+                    }
                   });
                 }
               });
@@ -33095,23 +33579,21 @@ var rdfstore = (() => {
               k();
             }
           }
-        )(
-          function() {
-            if (error) {
-              callback(new Error(errorMessage));
-            } else {
-              callback(null, true);
-            }
+        )(function() {
+          if (error) {
+            callback(new Error(errorMessage));
+          } else {
+            callback(null, true);
           }
-        );
+        });
       };
-      QueryEngine.prototype._executeQuadDelete = function(quad2, queryEnv, deletedBlanks, callback) {
-        var that = this;
-        var normalized;
-        var error = false;
-        var found = false;
-        var errorMessage, key;
-        async.seq(
+      QueryEngineUpdate._executeQuadDelete = function(quad2, queryEnv, deletedBlanks, callback) {
+        const that = this;
+        let normalized;
+        let error = false;
+        let found = false;
+        let errorMessage, key;
+        Utils.seq(
           function(k) {
             that.normalizeQuad(quad2, queryEnv, true, function(result) {
               if (result != null) {
@@ -33143,16 +33625,18 @@ var rdfstore = (() => {
           function(k) {
             if (error === false) {
               that.lexicon.unregister(quad2, key, function() {
-                if (found)
+                if (!found) return k();
+                that.lexicon.release(quad2, key, function() {
                   that.callbacksBackend.nextGraphModification(Callbacks["deleted"], [quad2, normalized]);
-                k();
+                  k();
+                });
               });
             } else {
               k();
             }
           },
           function(k) {
-            var blanks = error === false ? that._blankOids(quad2, normalized) : [];
+            const blanks = error === false ? that._blankOids(quad2, normalized) : [];
             if (deletedBlanks != null) {
               Array.prototype.push.apply(deletedBlanks, blanks);
               k();
@@ -33162,44 +33646,48 @@ var rdfstore = (() => {
               });
             }
           }
-        )(
+        )(function() {
+          if (error) {
+            callback(new Error(errorMessage));
+          } else {
+            callback(null, true);
+          }
+        });
+      };
+      QueryEngineUpdate._blankOids = function(quad2, normalized) {
+        const oids = [];
+        if (quad2.subject.token === "blank") oids.push(normalized.subject);
+        if (quad2.object.token === "blank") oids.push(normalized.object);
+        return oids;
+      };
+      QueryEngineUpdate._releaseBlanks = function(oids, callback) {
+        const that = this;
+        Utils.eachSeries(
+          Array.from(new Set(oids)),
+          function(oid, k) {
+            that.backend.range(
+              new QuadIndex.Pattern({ subject: oid, predicate: "p", object: "o", graph: "g" }),
+              function(asSubject) {
+                if (asSubject != null && asSubject.length > 0) return k();
+                that.backend.range(
+                  new QuadIndex.Pattern({ subject: "s", predicate: "p", object: oid, graph: "g" }),
+                  function(asObject) {
+                    if (asObject != null && asObject.length > 0) return k();
+                    that.lexicon.unregisterBlank(oid, function() {
+                      k();
+                    });
+                  }
+                );
+              }
+            );
+          },
           function() {
-            if (error) {
-              callback(new Error(errorMessage));
-            } else {
-              callback(null, true);
-            }
+            callback();
           }
         );
       };
-      QueryEngine.prototype._blankOids = function(quad2, normalized) {
-        var oids = [];
-        if (quad2.subject.token === "blank")
-          oids.push(normalized.subject);
-        if (quad2.object.token === "blank")
-          oids.push(normalized.object);
-        return oids;
-      };
-      QueryEngine.prototype._releaseBlanks = function(oids, callback) {
-        var that = this;
-        async.eachSeries(Array.from(new Set(oids)), function(oid, k) {
-          that.backend.range(new QuadIndex.Pattern({ subject: oid, predicate: "p", object: "o", graph: "g" }), function(asSubject) {
-            if (asSubject != null && asSubject.length > 0)
-              return k();
-            that.backend.range(new QuadIndex.Pattern({ subject: "s", predicate: "p", object: oid, graph: "g" }), function(asObject) {
-              if (asObject != null && asObject.length > 0)
-                return k();
-              that.lexicon.unregisterBlank(oid, function() {
-                k();
-              });
-            });
-          });
-        }, function() {
-          callback();
-        });
-      };
-      QueryEngine.prototype._executeNestedUpdate = function(queryString, callback) {
-        var syntaxTree;
+      QueryEngineUpdate._executeNestedUpdate = function(queryString, callback) {
+        let syntaxTree;
         try {
           syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
         } catch (e) {
@@ -33207,45 +33695,49 @@ var rdfstore = (() => {
         }
         this.executeUpdate(syntaxTree, callback);
       };
-      QueryEngine.prototype._executeClearGraph = function(destinyGraph, queryEnv, callback) {
-        var that = this;
-        var finish = function(err) {
-          if (err)
-            callback(err);
-          else
-            callback(null, true);
+      QueryEngineUpdate._executeClearGraph = function(destinyGraph, queryEnv, callback) {
+        const that = this;
+        const finish = function(err) {
+          if (err) callback(err);
+          else callback(null, true);
         };
         if (destinyGraph === "default") {
           this._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", finish);
         } else if (destinyGraph === "named") {
           that.lexicon.registeredGraphs(true, function(graphs) {
             if (graphs != null) {
-              var foundErrorDeleting = null;
-              async.eachSeries(graphs, function(graph, k) {
-                if (foundErrorDeleting == null) {
-                  that._executeNestedUpdate("DELETE { GRAPH <" + graph + "> { ?s ?p ?o } } WHERE { GRAPH <" + graph + "> { ?s ?p ?o } }", function(err) {
-                    if (!err) {
-                      that.lexicon.resolveUri(graph, function(oid) {
-                        if (oid != -1) {
-                          that.lexicon.knownGraphs.delete(oid, function() {
-                            k();
+              let foundErrorDeleting = null;
+              Utils.eachSeries(
+                graphs,
+                function(graph, k) {
+                  if (foundErrorDeleting == null) {
+                    that._executeNestedUpdate(
+                      "DELETE { GRAPH <" + graph + "> { ?s ?p ?o } } WHERE { GRAPH <" + graph + "> { ?s ?p ?o } }",
+                      function(err) {
+                        if (!err) {
+                          that.lexicon.resolveUri(graph, function(oid) {
+                            if (oid != -1) {
+                              that.lexicon.knownGraphs.delete(oid, function() {
+                                k();
+                              });
+                            } else {
+                              k();
+                            }
                           });
                         } else {
-                          foundErrorDeleting = new Error("Cannot find graph " + graph + " to clear it");
+                          foundErrorDeleting = err;
                           k();
                         }
-                      });
-                    } else {
-                      foundErrorDeleting = err;
-                      k();
-                    }
-                  });
-                } else {
-                  k();
+                      }
+                    );
+                  } else {
+                    k();
+                  }
+                },
+                function() {
+                  finish(foundErrorDeleting);
                 }
-              }, function() {
-                finish(foundErrorDeleting);
-              });
+              );
             } else {
               finish(new Error("Error deleting named graphs"));
             }
@@ -33260,9 +33752,12 @@ var rdfstore = (() => {
           });
         } else {
           if (destinyGraph.token == "uri") {
-            var graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
+            const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
             if (graphUri != null) {
-              this._executeNestedUpdate("DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }", finish);
+              this._executeNestedUpdate(
+                "DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }",
+                finish
+              );
             } else {
               finish(new Error("wrong graph URI"));
             }
@@ -33271,94 +33766,105 @@ var rdfstore = (() => {
           }
         }
       };
-      QueryEngine.prototype.checkGroupSemantics = function(groupVars, projectionVars) {
-        if (projectionVars[0].kind === "*") {
-          return false;
+      module.exports = QueryEngineUpdate;
+    }
+  });
+
+  // src/query_engine.js
+  var require_query_engine = __commonJS({
+    "src/query_engine.js"(exports, module) {
+      "use strict";
+      var AbstractQueryTree = require_abstract_query_tree().AbstractQueryTree;
+      var Callbacks = require_graph_callbacks().CallbacksBackend;
+      var RDFLoader = require_rdf_loader().RDFLoader;
+      var Utils = require_utils();
+      var QueryEngine = function(params) {
+        if (arguments.length != 0) {
+          this.backend = params.backend;
+          this.lexicon = params.lexicon;
+          this.eventsOnBatchLoad = params.eventsOnBatchLoad || false;
+          this.defaultPrefixes = {};
+          this.abstractQueryTree = new AbstractQueryTree();
+          this.rdfLoader = new RDFLoader(params["communication"]);
+          this.callbacksBackend = new Callbacks(this);
+          this.customFns = params.customFns || {};
+          this.unionDefaultGraph = params.unionDefaultGraph === true;
+          this.bnodeCounter = 0;
+          this.bnodeLabels = /* @__PURE__ */ new WeakMap();
         }
-        var projection = {};
-        var names = QueryEngine.groupVariables(groupVars);
-        for (var i = 0; i < names.length; i++) {
-          projection[names[i]] = true;
+      };
+      Object.assign(
+        QueryEngine.prototype,
+        require_query_engine_grouping(),
+        require_query_engine_modifiers(),
+        require_query_engine_patterns(),
+        require_query_engine_query(),
+        require_query_engine_terms(),
+        require_query_engine_update()
+      );
+      QueryEngine.prototype.setCustomFunctions = function(customFns) {
+        this.customFns = customFns;
+      };
+      QueryEngine.prototype.registerNsInEnvironment = function(prologue, env) {
+        const namespaces = {};
+        let p;
+        const previous = env.namespaces || this.defaultPrefixes;
+        for (p in previous) {
+          namespaces[p] = previous[p];
         }
-        for (i = 0; i < projectionVars.length; i++) {
-          var projectionVar = projectionVars[i];
-          if (projectionVar.kind === "var") {
-            if (projection[projectionVar.value.value] == null) {
-              return false;
-            }
-          } else if (projectionVar.kind === "aliased" && projectionVar.expression && projectionVar.expression.primaryexpression === "var") {
-            if (projection[projectionVar.expression.value.value] == null) {
-              return false;
-            }
+        let base = env.base || null;
+        const declarations = prologue != null && prologue.declarations != null ? prologue.declarations : [];
+        for (let i = 0; i < declarations.length; i++) {
+          const declaration = declarations[i];
+          if (declaration.token === "base") {
+            base = Utils.resolveIri(base, declaration.value);
+          } else if (declaration.token === "prefix") {
+            namespaces[declaration.prefix] = Utils.resolveIri(base, declaration.local);
           }
         }
-        return true;
+        env.namespaces = namespaces;
+        env.base = base;
       };
-      QueryEngine.prototype.runBinds = function(binds, bindings, dataset, env, callback) {
-        var that = this;
-        var originalBindings = bindings;
-        if (binds != null && binds.length > 0) {
-          that.copyDenormalizedBindings(bindings, env.outCache, function(denormBindings) {
-            var terms = [];
-            for (var i = 0; i < bindings.length; i++) {
-              for (var j = 0; j < binds.length; j++) {
-                var bind = binds[j];
-                var thisDenormBindings = denormBindings[i];
-                var ebv = QueryFilters.runFilter(bind.expression, thisDenormBindings, that, dataset, env);
-                if (!QueryFilters.isEbvError(ebv)) {
-                  var term = QueryFilters.resultTerm(ebv);
-                  originalBindings[i][bind.as.value] = term;
-                  thisDenormBindings[bind.as.value] = term;
-                  if (term != null && term.token === "blank") {
-                    for (var v in originalBindings[i]) {
-                      var bound = thisDenormBindings[v];
-                      if (typeof originalBindings[i][v] === "number" && bound != null && bound.token === "blank" && bound.value === term.value) {
-                        originalBindings[i][bind.as.value] = originalBindings[i][v];
-                        break;
-                      }
-                    }
-                  } else if (term != null && (term.token === "uri" || term.token === "literal")) {
-                    terms.push({ solution: originalBindings[i], variable: bind.as.value, term });
-                  }
-                }
-              }
-            }
-            var oids = /* @__PURE__ */ new Map();
-            async.eachSeries(terms, function(entry, k) {
-              var key = entry.term.token === "uri" ? "u" + entry.term.value : "l" + Utils.lexicalFormLiteral(entry.term, env);
-              var replace = function(oid) {
-                if (oid != null && oid !== -1) {
-                  entry.solution[entry.variable] = oid;
-                }
-                k();
-              };
-              if (oids.has(key)) {
-                replace(oids.get(key));
-              } else {
-                that.normalizeTerm(entry.term, env, false, function(oid) {
-                  oids.set(key, oid);
-                  replace(oid);
-                });
-              }
-            }, function() {
-              callback(null, bindings);
-            });
-          });
-        } else {
-          callback(null, bindings);
-        }
-      };
-      QueryEngine.prototype.computeCosts = function(quads, env, callback) {
-        for (var i = 0; i < quads.length; i++) {
-          quads[i]["_cost"] = this.quadCost(quads[i], env);
-        }
-        callback(quads);
-      };
-      QueryEngine.prototype.quadCost = function(quad2, env) {
-        return 1;
+      QueryEngine.prototype.resolveNsInEnvironment = function(prefix, env) {
+        const namespaces = env.namespaces;
+        return namespaces[prefix];
       };
       QueryEngine.prototype.registerDefaultNamespace = function(ns, prefix) {
         this.defaultPrefixes[ns] = prefix;
+      };
+      QueryEngine.prototype.execute = function(queryString, callback, defaultDataset, namedDataset) {
+        const that = this;
+        const done = Utils.once(callback);
+        let modificationStarted = false;
+        try {
+          queryString = Utils.normalizeUnicodeLiterals(queryString);
+          const syntaxTree = this.abstractQueryTree.parseQueryString(queryString);
+          if (syntaxTree == null) {
+            done(new Error("Error parsing query string"));
+          } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
+            this.callbacksBackend.startGraphModification();
+            modificationStarted = true;
+            this.executeUpdate(syntaxTree, function(err, result) {
+              if (that.lexicon.updateAfterWrite) that.lexicon.updateAfterWrite();
+              if (err) {
+                that.callbacksBackend.cancelGraphModification();
+                done(err, result);
+              } else {
+                that.callbacksBackend.endGraphModification(function() {
+                  done(null, result);
+                });
+              }
+            });
+          } else if (syntaxTree.token === "query" && syntaxTree.kind == "query") {
+            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
+          } else {
+            done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+          }
+        } catch (e) {
+          if (done.called) throw e;
+          if (modificationStarted) this.callbacksBackend.cancelGraphModification();
+          done(Utils.toError(e));
+        }
       };
       module.exports = {
         QueryEngine
@@ -33371,24 +33877,31 @@ var rdfstore = (() => {
     "src/quad_backend.js"(exports, module) {
       "use strict";
       var QuadIndex = require_quad_index().QuadIndex;
-      var utils = require_utils();
+      var Utils = require_utils();
       var QuadBackend = function(configuration, callback) {
         this.indexMap = {};
         this.treeOrder = configuration["treeOrder"];
         this.indices = configuration["index"] || QuadBackend.allIndices;
         this.componentOrders = QuadBackend.componentOrders;
-        var that = this;
-        utils.eachSeries(this.indices, function(indexKey, k) {
-          new QuadIndex({
-            order: that.treeOrder,
-            componentOrder: that.componentOrders[indexKey]
-          }, function(tree) {
-            that.indexMap[indexKey] = tree;
-            k();
-          });
-        }, function() {
-          callback(that);
-        });
+        const that = this;
+        Utils.eachSeries(
+          this.indices,
+          function(indexKey, k) {
+            new QuadIndex(
+              {
+                order: that.treeOrder,
+                componentOrder: that.componentOrders[indexKey]
+              },
+              function(tree) {
+                that.indexMap[indexKey] = tree;
+                k();
+              }
+            );
+          },
+          function() {
+            callback(that);
+          }
+        );
       };
       QuadBackend.allIndices = ["SPOG", "GP", "OGS", "POG", "GSP", "OS"];
       QuadBackend.componentOrders = {
@@ -33400,12 +33913,12 @@ var rdfstore = (() => {
         OS: ["object", "subject", "predicate", "graph"]
       };
       QuadBackend.prototype._indexForPattern = function(pattern) {
-        var indexKey = pattern.indexKey;
-        for (var i = 0; i < QuadBackend.allIndices.length; i++) {
-          var index = QuadBackend.allIndices[i];
-          var indexComponents = QuadBackend.componentOrders[index];
-          for (var j = 0; j < indexComponents.length; j++) {
-            if (utils.include(indexKey, indexComponents[j]) === false) {
+        const indexKey = pattern.indexKey;
+        for (let i = 0; i < QuadBackend.allIndices.length; i++) {
+          const index = QuadBackend.allIndices[i];
+          const indexComponents = QuadBackend.componentOrders[index];
+          for (let j = 0; j < indexComponents.length; j++) {
+            if (Utils.include(indexKey, indexComponents[j]) === false) {
               break;
             }
             if (j == indexKey.length - 1) {
@@ -33416,19 +33929,23 @@ var rdfstore = (() => {
         return "SPOG";
       };
       QuadBackend.prototype.index = function(quad2, callback) {
-        var that = this;
-        utils.eachSeries(this.indices, function(indexKey, k) {
-          var index = that.indexMap[indexKey];
-          index.insert(quad2, function() {
-            k();
-          });
-        }, function() {
-          callback(true);
-        });
+        const that = this;
+        Utils.eachSeries(
+          this.indices,
+          function(indexKey, k) {
+            const index = that.indexMap[indexKey];
+            index.insert(quad2, function() {
+              k();
+            });
+          },
+          function() {
+            callback(true);
+          }
+        );
       };
       QuadBackend.prototype.range = function(pattern, callback) {
-        var indexKey = this._indexForPattern(pattern);
-        var index = this.indexMap[indexKey];
+        const indexKey = this._indexForPattern(pattern);
+        const index = this.indexMap[indexKey];
         if (index != null) {
           index.range(pattern, function(quads) {
             callback(quads);
@@ -33436,7 +33953,7 @@ var rdfstore = (() => {
         }
       };
       QuadBackend.prototype.search = function(quad2, callback) {
-        var index = this.indexMap["SPOG"];
+        const index = this.indexMap["SPOG"];
         if (index != null) {
           index.search(quad2, function(result) {
             callback(result != null);
@@ -33444,29 +33961,40 @@ var rdfstore = (() => {
         }
       };
       QuadBackend.prototype.delete = function(quad2, callback) {
-        var that = this;
-        utils.eachSeries(this.indices, function(indexKey, k) {
-          var index = that.indexMap[indexKey];
-          index.delete(quad2, function() {
-            k();
-          });
-        }, function() {
-          callback(true);
-        });
+        const that = this;
+        Utils.eachSeries(
+          this.indices,
+          function(indexKey, k) {
+            const index = that.indexMap[indexKey];
+            index.delete(quad2, function() {
+              k();
+            });
+          },
+          function() {
+            callback(true);
+          }
+        );
       };
       QuadBackend.prototype.clear = function(callback) {
-        var that = this;
-        utils.eachSeries(this.indices, function(indexKey, k) {
-          new QuadIndex({
-            order: that.treeOrder,
-            componentOrder: that.componentOrders[indexKey]
-          }, function(tree) {
-            that.indexMap[indexKey] = tree;
-            k();
-          });
-        }, function() {
-          callback(true);
-        });
+        const that = this;
+        Utils.eachSeries(
+          this.indices,
+          function(indexKey, k) {
+            new QuadIndex(
+              {
+                order: that.treeOrder,
+                componentOrder: that.componentOrders[indexKey]
+              },
+              function(tree) {
+                that.indexMap[indexKey] = tree;
+                k();
+              }
+            );
+          },
+          function() {
+            callback(true);
+          }
+        );
       };
       module.exports.QuadBackend = QuadBackend;
     }
@@ -33476,11 +34004,11 @@ var rdfstore = (() => {
   var require_persistent_quad_backend = __commonJS({
     "src/persistent_quad_backend.js"(exports, module) {
       "use strict";
-      var utils = require_utils();
+      var Utils = require_utils();
       var PersistentQuadBackend = function(configuration, callback) {
-        var that = this;
+        const that = this;
         if (arguments !== 0) {
-          utils.registerIndexedDB(that);
+          Utils.registerIndexedDB(that);
           this.indexMap = {};
           this.indices = ["S", "P", "O", "G", "SP", "SO", "SG", "PO", "PG", "OG", "SPO", "SPG", "SOG", "POG", "SPOG"];
           this.componentOrders = {
@@ -33501,13 +34029,13 @@ var rdfstore = (() => {
             SPOG: ["subject", "predicate", "object", "graph"]
           };
           this.componentOrdersMap = {};
-          for (var index in this.componentOrders) {
-            var indexComponents = this.componentOrders[index];
-            var key = indexComponents.slice(0, index.length).sort().join(".");
+          for (const index in this.componentOrders) {
+            const indexComponents = this.componentOrders[index];
+            const key = indexComponents.slice(0, index.length).sort().join(".");
             this.componentOrdersMap[key] = index;
           }
           that.dbName = configuration["name"] || "rdfstorejs";
-          var request = that.indexedDB.open(this.dbName + "_db", 1);
+          const request = that.indexedDB.open(this.dbName + "_db", 1);
           request.onerror = function(event) {
             callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
           };
@@ -33516,49 +34044,49 @@ var rdfstore = (() => {
             callback(that);
           };
           request.onupgradeneeded = function(event) {
-            var db = event.target.result;
-            var objectStore = db.createObjectStore(that.dbName, { keyPath: "SPOG" });
-            utils.each(that.indices, function(index2) {
-              if (index2 !== "SPOG") {
-                objectStore.createIndex(index2, index2, { unique: false });
+            const db = event.target.result;
+            const objectStore = db.createObjectStore(that.dbName, { keyPath: "SPOG" });
+            Utils.each(that.indices, function(index) {
+              if (index !== "SPOG") {
+                objectStore.createIndex(index, index, { unique: false });
               }
             });
           };
         }
       };
       PersistentQuadBackend.prototype.index = function(quad2, callback) {
-        var that = this;
-        utils.each(this.indices, function(index) {
+        const that = this;
+        Utils.each(this.indices, function(index) {
           quad2[index] = that._genMinIndexKey(quad2, index);
         });
-        var transaction = that.db.transaction([that.dbName], "readwrite");
+        const transaction = that.db.transaction([that.dbName], "readwrite");
         transaction.oncomplete = function(event) {
         };
         transaction.onerror = function(event) {
           callback(null, new Error(event.target.statusCode));
         };
-        var objectStore = transaction.objectStore(that.dbName);
-        var request = objectStore.add(quad2);
+        const objectStore = transaction.objectStore(that.dbName);
+        const request = objectStore.add(quad2);
         request.onsuccess = function(event) {
           callback(true);
         };
       };
       PersistentQuadBackend.prototype.range = function(pattern, callback) {
-        var that = this;
-        var objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
-        var indexKey = this._indexForPattern(pattern);
-        var minIndexKeyValue = this._genMinIndexKey(pattern, indexKey);
-        var maxIndexKeyValue = this._genMaxIndexKey(pattern, indexKey);
-        var keyRange = that.IDBKeyRange.bound(minIndexKeyValue, maxIndexKeyValue, false, false);
-        var quads = [];
-        var cursorSource;
+        const that = this;
+        const objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
+        const indexKey = this._indexForPattern(pattern);
+        const minIndexKeyValue = this._genMinIndexKey(pattern, indexKey);
+        const maxIndexKeyValue = this._genMaxIndexKey(pattern, indexKey);
+        const keyRange = that.IDBKeyRange.bound(minIndexKeyValue, maxIndexKeyValue, false, false);
+        const quads = [];
+        let cursorSource;
         if (indexKey === "SPOG") {
           cursorSource = objectStore;
         } else {
           cursorSource = objectStore.index(indexKey);
         }
         cursorSource.openCursor(keyRange).onsuccess = function(event) {
-          var cursor = event.target.result;
+          const cursor = event.target.result;
           if (cursor) {
             quads.push(cursor.value);
             cursor.continue();
@@ -33568,10 +34096,10 @@ var rdfstore = (() => {
         };
       };
       PersistentQuadBackend.prototype.search = function(quad2, callback) {
-        var that = this;
-        var objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
-        var indexKey = this._genMinIndexKey(quad2, "SPOG");
-        var request = objectStore.get(indexKey);
+        const that = this;
+        const objectStore = that.db.transaction([that.dbName]).objectStore(that.dbName);
+        const indexKey = this._genMinIndexKey(quad2, "SPOG");
+        const request = objectStore.get(indexKey);
         request.onerror = function(event) {
           callback(null, new Error(event.target.statusCode));
         };
@@ -33580,9 +34108,9 @@ var rdfstore = (() => {
         };
       };
       PersistentQuadBackend.prototype.delete = function(quad2, callback) {
-        var that = this;
-        var indexKey = that._genMinIndexKey(quad2, "SPOG");
-        var request = that.db.transaction([that.dbName], "readwrite").objectStore(that.dbName).delete(indexKey);
+        const that = this;
+        const indexKey = that._genMinIndexKey(quad2, "SPOG");
+        const request = that.db.transaction([that.dbName], "readwrite").objectStore(that.dbName).delete(indexKey);
         request.onsuccess = function() {
           callback(true);
         };
@@ -33591,8 +34119,8 @@ var rdfstore = (() => {
         };
       };
       PersistentQuadBackend.prototype._genMinIndexKey = function(quad2, index) {
-        var indexComponents = this.componentOrders[index];
-        return utils.map(indexComponents, function(component) {
+        const indexComponents = this.componentOrders[index];
+        return Utils.map(indexComponents, function(component) {
           if (typeof quad2[component] === "string" || quad2[component] == null) {
             return "0";
           } else {
@@ -33601,27 +34129,26 @@ var rdfstore = (() => {
         }).join(".");
       };
       PersistentQuadBackend.prototype._genMaxIndexKey = function(quad2, index) {
-        var indexComponents = this.componentOrders[index];
-        var acum = [];
-        var foundFirstMissing = false;
-        for (var i = 0; i < indexComponents.length; i++) {
-          var component = indexComponents[i];
-          var componentValue = quad2[component];
+        const indexComponents = this.componentOrders[index];
+        const acum = [];
+        for (let i = 0; i < indexComponents.length; i++) {
+          const component = indexComponents[i];
+          const componentValue = quad2[component];
           if (typeof componentValue === "string") {
             acum[i] = "z";
           } else {
             acum[i] = componentValue;
           }
         }
-        return utils.map(acum, function(componentValue2) {
-          return "" + componentValue2;
+        return Utils.map(acum, function(componentValue) {
+          return "" + componentValue;
         }).join(".");
       };
       PersistentQuadBackend.prototype._indexForPattern = function(pattern) {
-        var that = this;
-        var indexKey = pattern.indexKey;
-        var indexKeyString = indexKey.sort().join(".");
-        var index = that.componentOrdersMap[indexKeyString];
+        const that = this;
+        const indexKey = pattern.indexKey;
+        const indexKeyString = indexKey.sort().join(".");
+        const index = that.componentOrdersMap[indexKeyString];
         if (index == null) {
           throw new Error("Error, cannot find index for indexKey " + indexKeyString);
         } else {
@@ -33629,9 +34156,9 @@ var rdfstore = (() => {
         }
       };
       PersistentQuadBackend.prototype.clear = function(callback) {
-        var that = this;
-        var transaction = that.db.transaction([that.dbName], "readwrite"), request;
-        request = transaction.objectStore(that.dbName).clear();
+        const that = this;
+        const transaction = that.db.transaction([that.dbName], "readwrite");
+        const request = transaction.objectStore(that.dbName).clear();
         request.onsuccess = function() {
           callback();
         };
@@ -33647,47 +34174,53 @@ var rdfstore = (() => {
   var require_lexicon = __commonJS({
     "src/lexicon.js"(exports, module) {
       "use strict";
-      var async = require_utils();
+      var Utils = require_utils();
       var Tree = require_btree().Tree;
       var Lexicon = function(callback) {
-        var that = this;
+        const that = this;
         this.defaultGraphOid = 0;
         this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-        this.defaultGraphUriTerm = { "token": "uri", "prefix": null, "suffix": null, "value": this.defaultGraphUri };
+        this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
         this.oidCounter = 1;
-        async.seq(function(k) {
-          new Tree(2, function(tree) {
-            that.uris = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.literals = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.knownGraphs = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidUris = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidLiterals = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidBlanks = tree;
-            k();
-          });
-        })(function() {
-          if (callback != null)
-            callback(that);
+        Utils.seq(
+          function(k) {
+            new Tree(2, function(tree) {
+              that.uris = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.literals = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.knownGraphs = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidUris = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidLiterals = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidBlanks = tree;
+              k();
+            });
+          }
+        )(function() {
+          if (callback != null) callback(that);
         });
       };
       Lexicon.prototype.registerGraph = function(oid, uriToken, callback) {
@@ -33700,40 +34233,46 @@ var rdfstore = (() => {
         }
       };
       Lexicon.prototype.registeredGraphs = function(returnUris, callback) {
-        var graphs = [];
-        this.knownGraphs.walk(function(node) {
-          if (returnUris === true) {
-            graphs.push(node.data);
-          } else {
-            graphs.push(node.key);
+        const graphs = [];
+        this.knownGraphs.walk(
+          function(node) {
+            if (returnUris === true) {
+              graphs.push(node.data);
+            } else {
+              graphs.push(node.key);
+            }
+          },
+          function() {
+            callback(graphs);
           }
-        }, function() {
-          callback(graphs);
-        });
+        );
       };
       Lexicon.prototype.registerUri = function(uri, callback) {
-        var that = this;
+        const that = this;
         if (uri === this.defaultGraphUri) {
           callback(this.defaultGraphOid);
         } else {
           this.uris.search(uri, function(oidData) {
             if (oidData == null) {
-              var oid = that.oidCounter;
-              var oidStr = "u" + oid;
+              const oid = that.oidCounter;
+              const oidStr = "u" + oid;
               that.oidCounter++;
-              async.seq(function(k) {
-                that.uris.insert(uri, [oid, 0], function() {
-                  k();
-                });
-              }, function(k) {
-                that.oidUris.insert(oidStr, uri, function() {
-                  k();
-                });
-              })(function() {
+              Utils.seq(
+                function(k) {
+                  that.uris.insert(uri, [oid, 0], function() {
+                    k();
+                  });
+                },
+                function(k) {
+                  that.oidUris.insert(oidStr, uri, function() {
+                    k();
+                  });
+                }
+              )(function() {
                 callback(oid);
               });
             } else {
-              oid = oidData[0];
+              const oid = oidData[0];
               oidData[1] = oidData[1] + 1;
               callback(oid);
             }
@@ -33754,33 +34293,36 @@ var rdfstore = (() => {
         }
       };
       Lexicon.prototype.registerBlank = function(callback) {
-        var oid = this.oidCounter;
+        const oid = this.oidCounter;
         this.oidCounter++;
-        var oidStr = "" + oid;
+        const oidStr = "" + oid;
         this.oidBlanks.insert(oidStr, oidStr, function() {
           callback(oid);
         });
       };
       Lexicon.prototype.registerLiteral = function(literal2, callback) {
-        var that = this;
+        const that = this;
         this.literals.search(literal2, function(oidData) {
           if (oidData == null) {
-            var oid = that.oidCounter;
-            var oidStr = "l" + oid;
+            const oid = that.oidCounter;
+            const oidStr = "l" + oid;
             that.oidCounter++;
-            async.seq(function(k) {
-              that.literals.insert(literal2, [oid, 0], function() {
-                k();
-              });
-            }, function(k) {
-              that.oidLiterals.insert(oidStr, literal2, function() {
-                k();
-              });
-            })(function() {
+            Utils.seq(
+              function(k) {
+                that.literals.insert(literal2, [oid, 0], function() {
+                  k();
+                });
+              },
+              function(k) {
+                that.oidLiterals.insert(oidStr, literal2, function() {
+                  k();
+                });
+              }
+            )(function() {
               callback(oid);
             });
           } else {
-            var oid = oidData[0];
+            const oid = oidData[0];
             oidData[1] = oidData[1] + 1;
             callback(oid);
           }
@@ -33796,26 +34338,26 @@ var rdfstore = (() => {
         });
       };
       Lexicon.prototype.parseLiteral = function(literalString) {
-        var parts = literalString.lastIndexOf("@");
+        let parts = literalString.lastIndexOf("@");
         if (parts != -1 && literalString[parts - 1] === '"' && literalString.substring(parts, literalString.length).match(/^@[a-zA-Z]+(-[a-zA-Z0-9]+)*$/) != null) {
-          var value = literalString.substring(1, parts - 1);
-          var lang = literalString.substring(parts + 1, literalString.length).toLowerCase();
-          return { token: "literal", value, lang };
+          const value2 = literalString.substring(1, parts - 1);
+          const lang = literalString.substring(parts + 1, literalString.length).toLowerCase();
+          return { token: "literal", value: value2, lang };
         }
-        var parts = literalString.lastIndexOf("^^");
+        parts = literalString.lastIndexOf("^^");
         if (parts != -1 && literalString[parts - 1] === '"' && literalString[parts + 2] === "<" && literalString[literalString.length - 1] === ">") {
-          var value = literalString.substring(1, parts - 1);
-          var type = literalString.substring(parts + 3, literalString.length - 1);
-          return { token: "literal", value, type };
+          const value2 = literalString.substring(1, parts - 1);
+          const type = literalString.substring(parts + 3, literalString.length - 1);
+          return { token: "literal", value: value2, type };
         }
-        var value = literalString.substring(1, literalString.length - 1);
+        const value = literalString.substring(1, literalString.length - 1);
         return { token: "literal", value };
       };
       Lexicon.prototype.parseUri = function(uriString) {
         return { token: "uri", value: uriString };
       };
       Lexicon.prototype.retrieve = function(oid, callback) {
-        var that = this;
+        const that = this;
         if (oid === this.defaultGraphOid) {
           callback({
             token: "uri",
@@ -33825,175 +34367,165 @@ var rdfstore = (() => {
             defaultGraph: true
           });
         } else {
-          async.seq(function(found, k) {
-            that.oidUris.search("u" + oid, function(maybeUri) {
-              if (maybeUri != null) {
-                k(null, that.parseUri(maybeUri));
+          Utils.seq(
+            function(found, k) {
+              that.oidUris.search("u" + oid, function(maybeUri) {
+                if (maybeUri != null) {
+                  k(null, that.parseUri(maybeUri));
+                } else {
+                  k(null, null);
+                }
+              });
+            },
+            function(found, k) {
+              if (found == null) {
+                that.oidLiterals.search("l" + oid, function(maybeLiteral) {
+                  if (maybeLiteral != null) {
+                    k(null, that.parseLiteral(maybeLiteral));
+                  } else {
+                    k(null, null);
+                  }
+                });
               } else {
-                k(null, null);
+                k(null, found);
               }
-            });
-          }, function(found, k) {
-            if (found == null) {
-              that.oidLiterals.search("l" + oid, function(maybeLiteral) {
-                if (maybeLiteral != null) {
-                  k(null, that.parseLiteral(maybeLiteral));
-                } else {
-                  k(null, null);
-                }
-              });
-            } else {
-              k(null, found);
+            },
+            function(found, k) {
+              if (found == null) {
+                that.oidBlanks.search("" + oid, function(maybeBlank) {
+                  if (maybeBlank != null) {
+                    k(null, { token: "blank", value: "_:" + oid });
+                  } else {
+                    k(null, null);
+                  }
+                });
+              } else {
+                k(null, found);
+              }
             }
-          }, function(found, k) {
-            if (found == null) {
-              that.oidBlanks.search("" + oid, function(maybeBlank) {
-                if (maybeBlank != null) {
-                  k(null, { token: "blank", value: "_:" + oid });
-                } else {
-                  k(null, null);
-                }
-              });
-            } else {
-              k(null, found);
-            }
-          })(null, function(_, found) {
+          )(null, function(_, found) {
             callback(found);
           });
         }
       };
       Lexicon.prototype.clear = function(callback) {
-        var that = this;
+        const that = this;
         this.defaultGraphOid = 0;
         this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-        this.defaultGraphUriTerm = { "token": "uri", "prefix": null, "suffix": null, "value": this.defaultGraphUri };
+        this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
         this.oidCounter = 1;
-        async.seq(function(k) {
-          new Tree(2, function(tree) {
-            that.uris = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.literals = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.knownGraphs = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidUris = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidLiterals = tree;
-            k();
-          });
-        }, function(k) {
-          new Tree(2, function(tree) {
-            that.oidBlanks = tree;
-            k();
-          });
-        })(function() {
-          if (callback != null)
-            callback();
+        Utils.seq(
+          function(k) {
+            new Tree(2, function(tree) {
+              that.uris = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.literals = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.knownGraphs = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidUris = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidLiterals = tree;
+              k();
+            });
+          },
+          function(k) {
+            new Tree(2, function(tree) {
+              that.oidBlanks = tree;
+              k();
+            });
+          }
+        )(function() {
+          if (callback != null) callback();
         });
       };
       Lexicon.prototype.unregister = function(quad2, key, callback) {
-        var that = this;
-        var unregisterTerm = function(term, oid, k) {
+        const that = this;
+        const unregisterTerm = function(term, oid, k) {
           if (term == null || term.token === "blank") {
             k();
           } else {
             that._unregisterTerm(term.token, oid, k);
           }
         };
-        async.seq(function(k) {
-          unregisterTerm(quad2.subject, key.subject, k);
-        }, function(k) {
-          unregisterTerm(quad2.predicate, key.predicate, k);
-        }, function(k) {
-          unregisterTerm(quad2.object, key.object, k);
-        }, function(k) {
-          unregisterTerm(quad2.graph, key.graph, k);
-        })(function() {
+        Utils.seq(
+          function(k) {
+            unregisterTerm(quad2.subject, key.subject, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.predicate, key.predicate, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.object, key.object, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.graph, key.graph, k);
+          }
+        )(function() {
           callback(true);
         });
+      };
+      Lexicon.prototype.release = function(quad2, key, callback) {
+        this.unregister(quad2, key, callback);
       };
       Lexicon.prototype.unregisterBlank = function(oid, callback) {
         this._unregisterTerm("blank", oid, callback);
       };
-      Lexicon.prototype._unregisterTerm = function(kind, oid, callback) {
-        var that = this;
-        if (kind === "uri") {
-          if (oid != this.defaultGraphOid) {
-            var oidStr = "u" + oid;
-            that.oidUris.search(oidStr, function(uri) {
-              that.uris.search(uri, function(oidData) {
-                var counter = oidData[1];
-                if ("" + oidData[0] === "" + oid) {
-                  if (counter === 0) {
-                    async.seq(function(k) {
-                      that.oidUris.delete(oidStr, function() {
-                        k();
-                      });
-                    }, function(k) {
-                      that.uris.delete(uri, function() {
-                        k();
-                      });
-                    }, function(k) {
-                      that.knownGraphs.delete(oid, function() {
-                        k();
-                      });
-                    })(function() {
-                      callback();
-                    });
-                  } else {
-                    that.uris.insert(uri, [oid, counter - 1], function() {
-                      callback();
-                    });
-                  }
-                } else {
-                  callback();
-                }
+      Lexicon.prototype._releaseTerm = function(values, oids, oidStr, oid, removeMore, callback) {
+        oids.search(oidStr, function(value) {
+          if (value == null) return callback();
+          values.search(value, function(oidData) {
+            if (oidData == null || "" + oidData[0] !== "" + oid) return callback();
+            if (oidData[1] > 0) {
+              oidData[1]--;
+              return callback();
+            }
+            values.delete(value, function() {
+              oids.delete(oidStr, function() {
+                if (removeMore == null) return callback();
+                removeMore(callback);
               });
             });
+          });
+        });
+      };
+      Lexicon.prototype._unregisterTerm = function(kind, oid, callback) {
+        const that = this;
+        if (kind === "uri") {
+          if (oid != this.defaultGraphOid) {
+            this._releaseTerm(
+              this.uris,
+              this.oidUris,
+              "u" + oid,
+              oid,
+              function(k) {
+                that.knownGraphs.delete(oid, function() {
+                  k();
+                });
+              },
+              callback
+            );
           } else {
             callback();
           }
         } else if (kind === "literal") {
-          this.oidCounter++;
-          var oidStr = "l" + oid;
-          that.oidLiterals.search(oidStr, function(literal2) {
-            that.literals.search(literal2, function(oidData) {
-              var counter = oidData[1];
-              if ("" + oidData[0] === "" + oid) {
-                if (counter === 0) {
-                  async.seq(function(k) {
-                    that.oidLiterals.delete(oidStr, function() {
-                      k();
-                    });
-                  }, function(k) {
-                    that.literals.delete(literal2, function() {
-                      k();
-                    });
-                  })(function() {
-                    callback();
-                  });
-                } else {
-                  that.literals.insert(literal2, [oid, counter - 1], function() {
-                    callback();
-                  });
-                }
-              } else {
-                callback();
-              }
-            });
-          });
+          this._releaseTerm(this.literals, this.oidLiterals, "l" + oid, oid, null, callback);
         } else if (kind === "blank") {
           that.oidBlanks.delete("" + oid, function() {
             callback();
@@ -34012,19 +34544,17 @@ var rdfstore = (() => {
   var require_persistent_lexicon = __commonJS({
     "src/persistent_lexicon.js"(exports, module) {
       "use strict";
-      var Tree = require_btree().Tree;
-      var utils = require_utils();
-      var async = utils;
+      var Utils = require_utils();
       var InMemoryLexicon = require_lexicon().Lexicon;
       var PersistentLexicon = function(callback, dbName) {
-        var that = this;
-        utils.registerIndexedDB(that);
+        const that = this;
+        Utils.registerIndexedDB(that);
         this.defaultGraphOid = 0;
         this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-        this.defaultGraphUriTerm = { "token": "uri", "prefix": null, "suffix": null, "value": this.defaultGraphUri };
+        this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
         this.oidCounter = 1;
         that.dbName = dbName || "rdfstorejs";
-        var request = that.indexedDB.open(this.dbName + "_lexicon", 1);
+        const request = that.indexedDB.open(this.dbName + "_lexicon", 1);
         request.onerror = function(event) {
           callback(null, new Error("Error opening IndexedDB: " + event.target.errorCode));
         };
@@ -34034,26 +34564,26 @@ var rdfstore = (() => {
         };
         request.onupgradeneeded = function(event) {
           that.db = event.target.result;
-          var graphStore = that.db.createObjectStore("knownGraphs", { keyPath: "oid" });
+          const graphStore = that.db.createObjectStore("knownGraphs", { keyPath: "oid" });
           graphStore.createIndex("uriToken", "uriToken", { unique: true });
-          var uriStore = that.db.createObjectStore("components", { keyPath: "id", autoIncrement: true });
+          const uriStore = that.db.createObjectStore("components", { keyPath: "id", autoIncrement: true });
           uriStore.createIndex("value", "value", { unique: true });
         };
       };
       PersistentLexicon.prototype.registerGraph = function(oid, uriToken, callback) {
         if (oid != this.defaultGraphOid) {
-          var transaction = this.db.transaction(["knownGraphs"], "readwrite");
+          const transaction = this.db.transaction(["knownGraphs"], "readwrite");
           transaction.onerror = function(event) {
             callback(null, new Error(event.target.statusCode));
           };
-          var objectStore = transaction.objectStore("knownGraphs");
-          var request = objectStore.get(uriToken);
+          const objectStore = transaction.objectStore("knownGraphs");
+          const request = objectStore.get(uriToken);
           request.onsuccess = function(event) {
-            var graphData = event.target.result;
+            const graphData = event.target.result;
             if (graphData) {
               callback(true);
             } else {
-              var request2 = objectStore.add({ oid, uriToken });
+              const request2 = objectStore.add({ oid, uriToken });
               request2.onsuccess = function(_) {
                 callback(true);
               };
@@ -34064,11 +34594,11 @@ var rdfstore = (() => {
         }
       };
       PersistentLexicon.prototype.registeredGraphs = function(returnUris, callback) {
-        var graphs = [];
-        var objectStore = this.db.transaction(["knownGraphs"], "readwrite").objectStore("knownGraphs");
-        var request = objectStore.openCursor();
+        const graphs = [];
+        const objectStore = this.db.transaction(["knownGraphs"], "readwrite").objectStore("knownGraphs");
+        const request = objectStore.openCursor();
         request.onsuccess = function(event) {
-          var cursor = event.target.result;
+          const cursor = event.target.result;
           if (cursor) {
             if (returnUris === true) {
               graphs.push(cursor.value.uriToken);
@@ -34085,18 +34615,18 @@ var rdfstore = (() => {
         };
       };
       PersistentLexicon.prototype.registerUri = function(uri, callback) {
-        var that = this;
+        const that = this;
         if (uri === this.defaultGraphUri) {
           callback(this.defaultGraphOid);
         } else {
-          var objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
-          var request = objectStore.index("value").get("_u:" + uri);
+          const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+          const request = objectStore.index("value").get("_u:" + uri);
           request.onsuccess = function(event) {
-            var uriData = event.target.result;
+            const uriData = event.target.result;
             if (uriData) {
               uriData.counter++;
-              var oid = uriData.id;
-              var requestUpdate = objectStore.put(uriData);
+              const oid = uriData.id;
+              const requestUpdate = objectStore.put(uriData);
               requestUpdate.onsuccess = function(_) {
                 callback(oid);
               };
@@ -34104,7 +34634,7 @@ var rdfstore = (() => {
                 callback(null, new Error("Error updating the URI data" + event2.target.errorCode));
               };
             } else {
-              var requestAdd = objectStore.add({ value: "_u:" + uri, counter: 0, uri: true });
+              const requestAdd = objectStore.add({ value: "_u:" + uri, counter: 0, uri: true });
               requestAdd.onsuccess = function(event2) {
                 callback(event2.target.result);
               };
@@ -34122,13 +34652,12 @@ var rdfstore = (() => {
         if (uri === this.defaultGraphUri) {
           callback(this.defaultGraphOid);
         } else {
-          var objectStore = this.db.transaction(["components"]).objectStore("components");
-          var request = objectStore.index("value").get("_u:" + uri);
+          const objectStore = this.db.transaction(["components"]).objectStore("components");
+          const request = objectStore.index("value").get("_u:" + uri);
           request.onsuccess = function(event) {
             if (event.target.result != null) {
               callback(event.target.result.id);
-            } else
-              callback(-1);
+            } else callback(-1);
           };
           request.onerror = function(event) {
             callback(null, new Error("Error retrieving uri data " + event.target.errorCode));
@@ -34136,10 +34665,10 @@ var rdfstore = (() => {
         }
       };
       PersistentLexicon.prototype.registerBlank = function(callback) {
-        var oidStr = utils.guid();
-        var that = this;
-        var objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
-        var requestAdd = objectStore.add({ value: "_b:" + oidStr, counter: 0, label: true });
+        const oidStr = Utils.guid();
+        const that = this;
+        const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+        const requestAdd = objectStore.add({ value: "_b:" + oidStr, counter: 0, label: true });
         requestAdd.onsuccess = function(event) {
           callback(event.target.result);
         };
@@ -34148,15 +34677,15 @@ var rdfstore = (() => {
         };
       };
       PersistentLexicon.prototype.registerLiteral = function(literal2, callback) {
-        var that = this;
-        var objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
-        var request = objectStore.index("value").get("_l:" + literal2);
+        const that = this;
+        const objectStore = that.db.transaction(["components"], "readwrite").objectStore("components");
+        const request = objectStore.index("value").get("_l:" + literal2);
         request.onsuccess = function(event) {
-          var literalData = event.target.result;
+          const literalData = event.target.result;
           if (literalData) {
             literalData.counter++;
-            var oid = literalData.id;
-            var requestUpdate = objectStore.put(literalData);
+            const oid = literalData.id;
+            const requestUpdate = objectStore.put(literalData);
             requestUpdate.onsuccess = function(event2) {
               callback(oid);
             };
@@ -34164,7 +34693,7 @@ var rdfstore = (() => {
               callback(null, new Error("Error updating the literal data" + event2.target.errorCode));
             };
           } else {
-            var requestAdd = objectStore.add({ value: "_l:" + literal2, counter: 0, literal: true });
+            const requestAdd = objectStore.add({ value: "_l:" + literal2, counter: 0, literal: true });
             requestAdd.onsuccess = function(event2) {
               callback(event2.target.result);
             };
@@ -34178,13 +34707,12 @@ var rdfstore = (() => {
         };
       };
       PersistentLexicon.prototype.resolveLiteral = function(literal2, callback) {
-        var objectStore = this.db.transaction(["components"]).objectStore("components");
-        var request = objectStore.index("value").get("_l:" + literal2);
+        const objectStore = this.db.transaction(["components"]).objectStore("components");
+        const request = objectStore.index("value").get("_l:" + literal2);
         request.onsuccess = function(event) {
           if (event.target.result != null) {
             callback(event.target.result.id);
-          } else
-            callback(-1);
+          } else callback(-1);
         };
         request.onerror = function(event) {
           callback(null, new Error("Error retrieving literal data " + event.target.errorCode));
@@ -34197,7 +34725,7 @@ var rdfstore = (() => {
         return InMemoryLexicon.prototype.parseUri(uriString);
       };
       PersistentLexicon.prototype.retrieve = function(oid, callback) {
-        var that = this, transaction, request;
+        const that = this;
         if (oid === this.defaultGraphOid) {
           callback({
             token: "uri",
@@ -34207,20 +34735,21 @@ var rdfstore = (() => {
             defaultGraph: true
           });
         } else {
-          transaction = that.db.transaction(["components"]);
-          request = transaction.objectStore("components").get(oid);
+          const transaction = that.db.transaction(["components"]);
+          const request = transaction.objectStore("components").get(oid);
           request.onsuccess = function(event) {
             if (event.target.result != null) {
               if (event.target.result.label != null) {
-                var label = "_:" + event.target.result.id;
+                const label = "_:" + event.target.result.id;
                 callback({ token: "blank", value: label });
               } else if (event.target.result.uri != null) {
                 callback(that.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
               } else if (event.target.result.literal != null) {
                 callback(that.parseLiteral(event.target.result.value.slice(3, event.target.result.value.length)));
               } else {
-                console.log(event.target.result);
-                callback(null, new Error("Unknown type of component " + event.target.result));
+                const error = new Error("Unknown type of component " + JSON.stringify(event.target.result));
+                console.warn(error.message);
+                callback(null, error);
               }
             } else {
               callback(null, null);
@@ -34232,51 +34761,59 @@ var rdfstore = (() => {
         }
       };
       PersistentLexicon.prototype.clear = function(callback) {
-        var that = this;
+        const that = this;
         this.defaultGraphOid = 0;
         this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-        this.defaultGraphUriTerm = { "token": "uri", "prefix": null, "suffix": null, "value": this.defaultGraphUri };
-        var transaction = that.db.transaction(["components"], "readwrite"), request;
-        var components = transaction.objectStore("components");
-        var k = function() {
-          if (callback != null)
-            callback();
+        this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+        const transaction = that.db.transaction(["components"], "readwrite");
+        const components = transaction.objectStore("components");
+        const k = function() {
+          if (callback != null) callback();
         };
-        request = components.clear();
+        const request = components.clear();
         request.onsuccess = k;
         request.onerror = k;
       };
       PersistentLexicon.prototype.unregister = function(quad2, key, callback) {
-        var that = this;
-        var unregisterTerm = function(term, oid, k) {
+        const that = this;
+        const unregisterTerm = function(term, oid, k) {
           if (term == null || term.token === "blank") {
             k();
           } else {
             that._unregisterTerm(term.token, oid, k);
           }
         };
-        async.seq(function(k) {
-          unregisterTerm(quad2.subject, key.subject, k);
-        }, function(k) {
-          unregisterTerm(quad2.predicate, key.predicate, k);
-        }, function(k) {
-          unregisterTerm(quad2.object, key.object, k);
-        }, function(k) {
-          unregisterTerm(quad2.graph, key.graph, k);
-        })(function() {
+        Utils.seq(
+          function(k) {
+            unregisterTerm(quad2.subject, key.subject, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.predicate, key.predicate, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.object, key.object, k);
+          },
+          function(k) {
+            unregisterTerm(quad2.graph, key.graph, k);
+          }
+        )(function() {
           callback(true);
         });
+      };
+      PersistentLexicon.prototype.release = function(quad2, key, callback) {
+        callback(true);
       };
       PersistentLexicon.prototype.unregisterBlank = function(oid, callback) {
         this._unregisterTerm("blank", oid, callback);
       };
       PersistentLexicon.prototype._unregisterTerm = function(kind, oid, callback) {
-        var that = this, request;
-        var transaction = that.db.transaction(["components", "knownGraphs"], "readwrite");
+        const that = this;
+        let request;
+        const transaction = that.db.transaction(["components", "knownGraphs"], "readwrite");
         if (kind === "uri") {
           if (oid != this.defaultGraphOid) {
-            var removeKnownGraphs = function() {
-              var request2 = transaction.objectStore("knownGraphs").delete(oid);
+            const removeKnownGraphs = function() {
+              const request2 = transaction.objectStore("knownGraphs").delete(oid);
               request2.onsuccess = function() {
                 callback();
               };
@@ -34305,7 +34842,7 @@ var rdfstore = (() => {
       "use strict";
       var Utils = require_utils();
       var createStorePromises = function(store) {
-        var callStore = function(method, args, optional) {
+        const callStore = function(method, args, optional) {
           if (optional != null) {
             args = args.concat([optional]);
           }
@@ -34313,7 +34850,7 @@ var rdfstore = (() => {
             store[method].apply(store, args.concat([cb]));
           });
         };
-        var executeWithEnvironment = function(query, defaultGraphs, namedGraphs) {
+        const executeWithEnvironment = function(query, defaultGraphs, namedGraphs) {
           if (!Array.isArray(defaultGraphs) || !Array.isArray(namedGraphs)) {
             return Promise.reject(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
           }
@@ -34324,7 +34861,11 @@ var rdfstore = (() => {
             if (defaultGraphs == null && namedGraphs == null) {
               return callStore("execute", [query]);
             }
-            return executeWithEnvironment(query, defaultGraphs == null ? [] : defaultGraphs, namedGraphs == null ? [] : namedGraphs);
+            return executeWithEnvironment(
+              query,
+              defaultGraphs == null ? [] : defaultGraphs,
+              namedGraphs == null ? [] : namedGraphs
+            );
           },
           executeWithEnvironment,
           load: function(mediaType, data, graphOrOptions) {
@@ -34370,11 +34911,11 @@ var rdfstore = (() => {
       var InMemoryLexicon = require_lexicon().Lexicon;
       var PersistentLexicon = require_persistent_lexicon().PersistentLexicon;
       var RDFModel = require_rdf_model();
-      var _ = require_utils();
+      var Utils = require_utils();
       var createStorePromises = require_store_promises().createStorePromises;
       var Store = function(arg1, arg2) {
-        var callback = null;
-        var params = null;
+        let callback = null;
+        let params = null;
         if (arguments.length == 0) {
           params = {};
         } else if (arguments.length == 1) {
@@ -34389,19 +34930,19 @@ var rdfstore = (() => {
         if (params["treeOrder"] == null) {
           params["treeOrder"] = 15;
         }
-        var Lexicon = InMemoryLexicon;
-        var QuadBackend = InMemoryQuadBackend;
+        let Lexicon = InMemoryLexicon;
+        let QuadBackend = InMemoryQuadBackend;
         if (params["persistent"] === true) {
           Lexicon = PersistentLexicon;
           QuadBackend = PersistentBackend;
         }
         this.functionMap = /* @__PURE__ */ new Map();
-        var that = this;
+        const that = this;
         this.customFns = {};
         new Lexicon(function(lexicon) {
-          var createQuadBackend = function() {
+          const createQuadBackend = function() {
             new QuadBackend(params, function(backend) {
-              var createEngine = function() {
+              const createEngine = function() {
                 params.backend = backend;
                 params.lexicon = lexicon;
                 that.engine = new QueryEngine(params);
@@ -34424,7 +34965,7 @@ var rdfstore = (() => {
       Store.prototype.rdf = RDFModel.rdf;
       Object.defineProperty(Store.prototype, "promises", {
         get: function() {
-          var promises2 = createStorePromises(this);
+          const promises2 = createStorePromises(this);
           Object.defineProperty(this, "promises", { value: promises2 });
           return promises2;
         }
@@ -34436,24 +34977,15 @@ var rdfstore = (() => {
       };
       Store.prototype.execute = function() {
         if (arguments.length === 3) {
-          this.executeWithEnvironment(
-            arguments[0],
-            arguments[1],
-            arguments[2]
-          );
+          this.executeWithEnvironment(arguments[0], arguments[1], arguments[2]);
         } else if (arguments.length === 4) {
-          this.executeWithEnvironment(
-            arguments[0],
-            arguments[1],
-            arguments[2],
-            arguments[3]
-          );
+          this.executeWithEnvironment(arguments[0], arguments[1], arguments[2], arguments[3]);
         } else {
-          var queryString;
-          var callback;
+          let queryString;
+          let callback;
           if (arguments.length === 1) {
             queryString = arguments[0];
-            var callback = function() {
+            callback = function() {
             };
           } else if (arguments.length === 2) {
             queryString = arguments[0];
@@ -34463,30 +34995,30 @@ var rdfstore = (() => {
         }
       };
       Store.prototype.executeWithEnvironment = function() {
-        var queryString, defaultGraphs, namedGraphs;
+        let queryString, defaultGraphs, namedGraphs, callback;
         if (arguments.length === 3) {
           queryString = arguments[0];
-          var callback = function() {
+          callback = function() {
           };
           defaultGraphs = arguments[1];
           namedGraphs = arguments[2];
         } else if (arguments.length === 4) {
           queryString = arguments[0];
-          var callback = arguments[3];
+          callback = arguments[3];
           defaultGraphs = arguments[1];
           namedGraphs = arguments[2];
         }
-        defaultGraphs = _.map(defaultGraphs, function(graph) {
-          return { "token": "uri", "value": graph };
+        defaultGraphs = Utils.map(defaultGraphs, function(graph) {
+          return { token: "uri", value: graph };
         });
-        namedGraphs = _.map(namedGraphs, function(graph) {
-          return { "token": "uri", "value": graph };
+        namedGraphs = Utils.map(namedGraphs, function(graph) {
+          return { token: "uri", value: graph };
         });
         this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
       };
       Store.prototype.graph = function() {
-        var graphUri = null;
-        var callback = null;
+        let graphUri = null;
+        let callback = null;
         if (arguments.length === 1) {
           callback = arguments[0] || function() {
           };
@@ -34504,9 +35036,9 @@ var rdfstore = (() => {
         this.engine.execute("CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }", callback);
       };
       Store.prototype.node = function() {
-        var graphUri = null;
-        var callback = null;
-        var nodeUri = null;
+        let graphUri = null;
+        let callback = null;
+        let nodeUri = null;
         if (arguments.length === 2) {
           nodeUri = arguments[0];
           callback = arguments[1] || function() {
@@ -34526,10 +35058,13 @@ var rdfstore = (() => {
         if (this.rdf.resolve(nodeUri) != null) {
           nodeUri = this.rdf.resolve(nodeUri);
         }
-        this.engine.execute("CONSTRUCT { <" + nodeUri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + nodeUri + "> ?p ?o } }", callback);
+        this.engine.execute(
+          "CONSTRUCT { <" + nodeUri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + nodeUri + "> ?p ?o } }",
+          callback
+        );
       };
       Store.prototype.startObservingNode = function() {
-        var uri, graphUri, callback;
+        let uri, graphUri, callback;
         if (arguments.length === 2) {
           uri = arguments[0];
           callback = arguments[1];
@@ -34547,9 +35082,9 @@ var rdfstore = (() => {
         this.engine.callbacksBackend.stopObservingNode(callback);
       };
       Store.prototype.startObservingQuery = function() {
-        var query = arguments[0];
-        var callback = arguments[1];
-        var endCallback = arguments[2];
+        const query = arguments[0];
+        const callback = arguments[1];
+        const endCallback = arguments[2];
         if (endCallback != null) {
           this.engine.callbacksBackend.observeQuery(query, callback, endCallback);
         } else {
@@ -34561,15 +35096,15 @@ var rdfstore = (() => {
         this.engine.callbacksBackend.stopObservingQuery(query);
       };
       Store.prototype.subscribe = function(s, p, o, g, callback, readyCallback) {
-        var that = this;
-        var adapterCb = function(event, triples) {
-          var acum = [];
-          var queryEnv = { blanks: {}, outCache: {} };
-          var bindings = [];
-          _.each(triples, function(triple) {
-            var s2 = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
-            var p2 = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
-            var o2 = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
+        const that = this;
+        const adapterCb = function(event, triples) {
+          const acum = [];
+          const queryEnv = { blanks: {}, outCache: {} };
+          const bindings = [];
+          Utils.each(triples, function(triple) {
+            const s2 = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
+            const p2 = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
+            const o2 = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
             if (s2 != null && p2 != null && o2 != null) {
               triple = new RDFModel.Triple(s2, p2, o2);
               acum.push(triple);
@@ -34589,8 +35124,8 @@ var rdfstore = (() => {
         );
       };
       Store.prototype.unsubscribe = function(callback) {
-        var adapters = this.functionMap.get(callback) || [];
-        for (var i = 0; i < adapters.length; i++) {
+        const adapters = this.functionMap.get(callback) || [];
+        for (let i = 0; i < adapters.length; i++) {
           this.engine.callbacksBackend.unsubscribe(adapters[i]);
         }
         this.functionMap.delete(callback);
@@ -34602,9 +35137,9 @@ var rdfstore = (() => {
         this.rdf.setDefaultPrefix(uri);
       };
       Store.prototype.insert = function() {
-        var graph;
-        var triples;
-        var callback;
+        let graph;
+        let triples;
+        let callback;
         if (arguments.length === 1) {
           triples = arguments[0];
           callback = function() {
@@ -34621,8 +35156,8 @@ var rdfstore = (() => {
         } else {
           throw "The triples to insert, an optional graph and callback must be provided";
         }
-        var query = "";
-        var that = this;
+        let query = "";
+        const that = this;
         triples.forEach(function(triple) {
           query = query + that._nodeToQuery(triple.subject) + that._nodeToQuery(triple.predicate) + that._nodeToQuery(triple.object) + ".";
         });
@@ -34635,7 +35170,7 @@ var rdfstore = (() => {
       };
       Store.prototype._nodeToQuery = function(term) {
         if (term.interfaceName === "NamedNode") {
-          var resolvedUri = this.rdf.resolve(term.valueOf());
+          const resolvedUri = this.rdf.resolve(term.valueOf());
           if (resolvedUri != null) {
             return "<" + resolvedUri + ">";
           } else {
@@ -34646,9 +35181,9 @@ var rdfstore = (() => {
         }
       };
       Store.prototype.delete = function() {
-        var graph;
-        var triples;
-        var callback;
+        let graph;
+        let triples;
+        let callback;
         if (arguments.length === 1) {
           triples = arguments[0];
           callback = function() {
@@ -34665,8 +35200,8 @@ var rdfstore = (() => {
         } else {
           throw "The triples to delete, an optional graph and callback must be provided";
         }
-        var query = "";
-        var that = this;
+        let query = "";
+        const that = this;
         triples.forEach(function(triple) {
           query = query + that._nodeToQuery(triple.subject) + that._nodeToQuery(triple.predicate) + that._nodeToQuery(triple.object) + ".";
         });
@@ -34678,11 +35213,11 @@ var rdfstore = (() => {
         this.engine.execute(query, callback);
       };
       Store.prototype.clear = function() {
-        var graph;
-        var callback;
+        let graph;
+        let callback;
         if (arguments.length === 0) {
           graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-          var callback = function() {
+          callback = function() {
           };
         } else if (arguments.length === 1) {
           graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
@@ -34695,7 +35230,7 @@ var rdfstore = (() => {
         } else {
           throw "The optional graph and a callback must be provided";
         }
-        var query = "CLEAR GRAPH " + this._nodeToQuery(graph);
+        const query = "CLEAR GRAPH " + this._nodeToQuery(graph);
         this.engine.execute(query, callback);
       };
       Store.prototype.setBatchLoadEvents = function(mustFireEvents) {
@@ -34706,17 +35241,17 @@ var rdfstore = (() => {
         this.engine.registerDefaultNamespace(ns, prefix);
       };
       Store.prototype.registerDefaultProfileNamespaces = function() {
-        var defaultNsMap = this.rdf.prefixes.values();
-        for (var p in defaultNsMap) {
+        const defaultNsMap = this.rdf.prefixes.values();
+        for (const p in defaultNsMap) {
           this.registerDefaultNamespace(p, defaultNsMap[p]);
         }
       };
       Store.prototype.load = function() {
-        var mediaType;
-        var data;
-        var graph;
-        var callback;
-        var options = {};
+        let mediaType;
+        let data;
+        let graph;
+        let callback;
+        let options = {};
         if (arguments.length === 3) {
           graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
           mediaType = arguments[0];
@@ -34742,20 +35277,20 @@ var rdfstore = (() => {
         }
         if (mediaType === "remote") {
           data = this.rdf.createNamedNode(data);
-          var query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
+          const query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
           this.engine.execute(query, callback);
         } else {
-          var that = this;
-          var parser = this.engine.rdfLoader.parsers[mediaType];
+          const that = this;
+          const parser = this.engine.rdfLoader.parsers[mediaType];
           if (!parser) return callback(new Error("Cannot find parser for the provided media type:" + mediaType));
-          var cb = function(err, quads) {
+          const cb = function(err, quads) {
             if (err) {
               callback(err);
             } else {
               that.engine.batchLoad(quads, callback);
             }
           };
-          var graphTerm = { "token": "uri", "value": graph.valueOf() };
+          const graphTerm = { token: "uri", value: graph.valueOf() };
           if (data && typeof data === "string" && data.indexOf("file://") === 0) {
             this.engine.rdfLoader.loadFromFile(parser, graphTerm, data, options, cb);
           } else {
@@ -34768,7 +35303,7 @@ var rdfstore = (() => {
       };
       Store.prototype.registeredGraphs = function(callback) {
         this.engine.lexicon.registeredGraphs(true, function(graphs) {
-          var graphNodes = _.map(graphs, function(graph) {
+          const graphNodes = Utils.map(graphs, function(graph) {
             return new RDFModel.NamedNode(graph);
           });
           callback(null, graphNodes);
@@ -34781,17 +35316,14 @@ var rdfstore = (() => {
         this.engine.rdfLoader.networkTransport = networkTransportImpl;
       };
       Store.prototype.close = function(cb) {
-        if (cb == null)
-          cb = function() {
-          };
-        if (this.engine.close)
-          this.engine.close(cb);
-        else
-          cb();
+        if (cb == null) cb = function() {
+        };
+        if (this.engine.close) this.engine.close(cb);
+        else cb();
       };
-      Store.VERSION = "0.9.18-alpha.25";
+      Store.VERSION = "0.9.18-alpha.26";
       var connect = function() {
-        var callback;
+        let callback;
         if (arguments.length == 1) {
           callback = arguments[0];
         } else if (arguments.length == 2) {
@@ -34809,14 +35341,13 @@ var rdfstore = (() => {
         } else {
           return new Store();
         }
-        ;
       };
       Store.yieldFrequency = function(val) {
-        _.yieldFrequency(val);
+        Utils.yieldFrequency(val);
       };
       var promises = {
         create: function(params) {
-          return _.toPromise(function(cb) {
+          return Utils.toPromise(function(cb) {
             new Store(params || {}, cb);
           });
         }
