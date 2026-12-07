@@ -203,6 +203,33 @@ const iso8601 = function (date) {
     return date.toISOString();
 };
 
+// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
+// lexicon. Computed terms and query constants carry null fields and get a copy without them, since the term may
+// be shared (a node of the query or a cached value). `value` stays even when null (the error literal of
+// QueryFilters.ebvError). Runs for every result value: checks before it allocates.
+const resultTerm = function (term) {
+    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
+        return term;
+    }
+    let needsCopy = false;
+    for (const p in term) {
+        if (p !== "value" && term[p] == null) {
+            needsCopy = true;
+            break;
+        }
+    }
+    if (!needsCopy) {
+        return term;
+    }
+    const copy = {};
+    for (const p in term) {
+        if (p === "value" || term[p] != null) {
+            copy[p] = term[p];
+        }
+    }
+    return copy;
+};
+
 const lexicalFormLiteral = function (term, env) {
     const value = term.value;
     const lang = term.lang;
@@ -575,6 +602,7 @@ module.exports = {
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,
+    resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     hashTerm: hashTerm,

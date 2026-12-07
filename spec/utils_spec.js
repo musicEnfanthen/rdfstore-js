@@ -1,3 +1,4 @@
+const QueryFilters = require("../src/query_filters").QueryFilters;
 const Utils = require("../src/utils");
 
 describe("Utils", function () {
@@ -106,6 +107,76 @@ describe("Utils", function () {
 
         it("should leave incomplete escapes alone", function () {
             expect(Utils.normalizeUnicodeLiterals("\\u12 \\uZZZZ")).toBe("\\u12 \\uZZZZ");
+        });
+    });
+
+    describe("resultTerm", function () {
+        const xsdInteger = "http://www.w3.org/2001/XMLSchema#integer";
+
+        it("should copy a literal without its null lang and type, keeping the set ones", function () {
+            expect(Utils.resultTerm({ token: "literal", value: "x", lang: null, type: null })).toEqual({
+                token: "literal",
+                value: "x",
+            });
+            expect(Utils.resultTerm({ token: "literal", value: "x", lang: "de", type: null })).toEqual({
+                token: "literal",
+                value: "x",
+                lang: "de",
+            });
+            expect(Utils.resultTerm({ token: "literal", value: "1", lang: null, type: xsdInteger })).toEqual({
+                token: "literal",
+                value: "1",
+                type: xsdInteger,
+            });
+        });
+
+        it("should copy a URI without its null prefix and suffix", function () {
+            expect(Utils.resultTerm({ token: "uri", value: "http://example/a", prefix: null, suffix: null })).toEqual({
+                token: "uri",
+                value: "http://example/a",
+            });
+        });
+
+        it("should copy a blank node without a null field", function () {
+            expect(Utils.resultTerm({ token: "blank", value: "_:b1", label: null })).toEqual({
+                token: "blank",
+                value: "_:b1",
+            });
+        });
+
+        it("should copy a term without an undefined field", function () {
+            const result = Utils.resultTerm({ token: "literal", value: "ok", lang: undefined });
+
+            expect(Object.keys(result)).toEqual(["token", "value"]);
+        });
+
+        it("should keep the null value of an error literal", function () {
+            const error = QueryFilters.ebvError();
+
+            expect(Utils.resultTerm(error)).toBe(error);
+            expect(error.value).toBeNull();
+        });
+
+        it("should return a copy and leave the given term unchanged", function () {
+            const term = { token: "literal", value: "x", lang: null, type: null };
+            const before = { ...term };
+
+            const result = Utils.resultTerm(term);
+
+            expect(result).not.toBe(term);
+            expect(term).toEqual(before);
+        });
+
+        it("should return terms without null fields as they are", function () {
+            [
+                { token: "literal", value: "x" },
+                { token: "literal", value: "x", lang: "en" },
+                { token: "uri", value: "http://example/a" },
+                { token: "blank", value: "_:b1" },
+            ].forEach(function (term) {
+                expect(Utils.resultTerm(term)).toBe(term);
+            });
+            expect(Utils.resultTerm(null)).toBeNull();
         });
     });
 });
