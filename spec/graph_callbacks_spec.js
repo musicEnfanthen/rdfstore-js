@@ -268,13 +268,14 @@ describe("Events API", function () {
                 insertAB(store, function () {
                     let calls = 0;
                     store.startObservingQuery(
-                        "SELECT ?o { ?s ?p ?o FILTER(COALESCE(?o)) }",
+                        // parses, but fails when it runs: ?o is neither grouped nor aggregated
+                        "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
                         function () {
                             calls++;
                         },
                         function (err) {
                             expect(err instanceof Error).toBe(true);
-                            expect(err.name).toBe("NonSupportedSparqlFeatureError");
+                            expect(err.message).toBe("Incompatible Group and Projection variables");
                             expect(calls).toBe(0);
                             store.startObservingQuery(
                                 "SELECT ?o { ?s ?p ?o }",
@@ -291,6 +292,70 @@ describe("Events API", function () {
                     );
                 });
             });
+        });
+
+        describe("should pass the error to the ready callback and register nothing", function () {
+            const expectRejectedObservation = async function (query, errorName) {
+                const store = await new Promise(withStore);
+                const backend = store.engine.callbacksBackend;
+                let calls = 0;
+                const errors = [];
+                store.startObservingQuery(
+                    query,
+                    function () {
+                        calls++;
+                    },
+                    function (err) {
+                        errors.push(err);
+                    },
+                );
+                await new Promise(function (resolve) {
+                    insertAB(store, resolve);
+                });
+                expect(errors.length).toBe(1);
+                expect(errors[0]).toEqual(jasmine.any(Error));
+                expect(errors[0].name).toBe(errorName);
+                expect(calls).toBe(0);
+                expect(backend.queriesList).toEqual([]);
+            };
+
+            [
+                {
+                    name: "for a syntax error",
+                    query: "SELECT ?o { ?s ?p ?o",
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for an unsupported feature",
+                    query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://o1> } }",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for an unregistered custom function",
+                    query: "SELECT ?o { ?s ?p ?o FILTER(custom:missing(?o)) }",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for an update",
+                    query: "INSERT DATA { <http://a> <http://p> <http://o3> }",
+                    errorName: "Error",
+                },
+            ].forEach(function (testCase) {
+                it(testCase.name, async function () {
+                    await expectRejectedObservation(testCase.query, testCase.errorName);
+                });
+            });
+        });
+
+        it("should throw the error without a ready callback and register nothing", async function () {
+            const store = await new Promise(withStore);
+
+            expect(function () {
+                store.startObservingQuery("SELECT ?o { ?s ?p ?o", function () {});
+            }).toThrowMatching(function (e) {
+                return e.name === "SyntaxError";
+            });
+            expect(store.engine.callbacksBackend.queriesList).toEqual([]);
         });
 
         it("should notify a query with PREFIX and BASE declarations", function (done) {

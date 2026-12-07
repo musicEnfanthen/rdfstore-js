@@ -27,10 +27,49 @@ SparqlParserError.constructor = SparqlParserError;
  */
 const AbstractQueryTree = function () {};
 
-AbstractQueryTree.prototype.parseQueryString = function (query_string) {
+// The builtins QueryFilters.runBuiltInCall evaluates; the grammar parses every SPARQL 1.1 builtin.
+const IMPLEMENTED_BUILTINS = new Set([
+    "bnode",
+    "bound",
+    "datatype",
+    "exists",
+    "isblank",
+    "isliteral",
+    "isuri",
+    "lang",
+    "langmatches",
+    "notexists",
+    "sameterm",
+    "str",
+]);
+
+// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, and,
+// given the registered custom functions, for the first custom:name call not among them, so that a query
+// using one fails whatever the data.
+const rejectUnsupportedFunctions = function (node, customFns) {
+    if (node == null || typeof node !== "object") return;
+    let name = null;
+    if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
+        name = node.builtincall.toUpperCase();
+    } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
+        name = "SAMPLE";
+    } else if (node.expressionType === "custom" && customFns != null && !Object.hasOwn(customFns, node.name)) {
+        name = "custom:" + node.name;
+    }
+    if (name != null) {
+        throw new NonSupportedSparqlFeatureError(name, name + " is not supported");
+    }
+    for (const key in node) {
+        rejectUnsupportedFunctions(node[key], customFns);
+    }
+};
+
+// customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
+AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
     const syntaxTree = SparqlParser.parse(query_string);
     // the VALUES block after a query is parsed, but its bindings are not evaluated
     if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
+    rejectUnsupportedFunctions(syntaxTree, customFns);
     return syntaxTree;
 };
 
