@@ -165,42 +165,45 @@ const resolveIri = function (base, iri) {
     );
 };
 
-const parseISO8601 = function (str) {
-    return Date.parse(str);
+// The parts of an xsd:dateTime or xsd:date lexical form: date ("2020-01-01", "-0044-03-15"), its year ("-", "0044"),
+// time ("T10:00:00", null for a date) and zone ("Z", "+02:00", null without one); null if malformed. A year has four
+// digits or more, without a leading zero beyond four.
+const splitISO8601 = function (str) {
+    const match = /^((-?)([1-9]\d{3,}|0\d{3})-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(
+        str,
+    );
+    return match == null
+        ? null
+        : { date: match[1], sign: match[2], year: match[3], time: match[4] || null, zone: match[5] || null };
 };
 
-if (!Date.prototype.toISOString) {
-    (function () {
-        function pad(number) {
-            if (number < 10) {
-                return "0" + number;
-            }
-            return number;
-        }
+// no zone, Z, or an offset of at most 14 hours
+const isTimeZone = function (zone) {
+    const match = /^[+-](\d{2}):(\d{2})$/.exec(zone);
+    return zone == null || zone === "Z" || (match != null && match[2] < 60 && match[1] * 60 + +match[2] <= 14 * 60);
+};
 
-        Date.prototype.toISOString = function () {
-            return (
-                this.getUTCFullYear() +
-                "-" +
-                pad(this.getUTCMonth() + 1) +
-                "-" +
-                pad(this.getUTCDate()) +
-                "T" +
-                pad(this.getUTCHours()) +
-                ":" +
-                pad(this.getUTCMinutes()) +
-                ":" +
-                pad(this.getUTCSeconds()) +
-                "." +
-                (this.getUTCMilliseconds() / 1000).toFixed(3).slice(2, 5) +
-                "Z"
-            );
-        };
-    })();
-}
-
-const iso8601 = function (date) {
-    return date.toISOString();
+// The milliseconds since the epoch of an xsd:dateTime or xsd:date, NaN if malformed or beyond the range of a JavaScript
+// date (about 275000 years). A date is its start (00:00), a value without a time zone is read as UTC, so results don't
+// depend on the time zone of the host. Years count as in XSD 1.1 and JavaScript: 0000 is 1 BC, -0001 is 2 BC.
+const parseISO8601 = function (str) {
+    const parts = splitISO8601(str);
+    if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
+        return NaN;
+    }
+    // Date.parse reads four-digit years and signed six-digit ones (-0044 becomes -000044, 12345 becomes +012345), and
+    // rolls an impossible day over (2021-02-29 to 2021-03-01), so the day is checked
+    const year = (parts.sign || "+") + parts.year.padStart(6, "0");
+    const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
+    const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
+    if (
+        isNaN(start) ||
+        start.getUTCMonth() + 1 !== Number(monthDay.slice(1, 3)) ||
+        start.getUTCDate() !== Number(monthDay.slice(4))
+    ) {
+        return NaN;
+    }
+    return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
 // A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
@@ -598,7 +601,7 @@ module.exports = {
     lexicalFormBaseUri: lexicalFormBaseUri,
     resolveIri: resolveIri,
     parseISO8601: parseISO8601,
-    iso8601: iso8601,
+    splitISO8601: splitISO8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,

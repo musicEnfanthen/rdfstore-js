@@ -281,14 +281,14 @@ describe("QueryFilters", function () {
                 iriref: xsdInteger,
                 args: [varX],
                 bindings: { x: { token: "literal", type: xsd + "boolean", value: "true" } },
-                expected: { token: "literal", type: xsd + "integer", value: 1 },
+                expected: { token: "literal", type: xsd + "integer", value: "1" },
             },
             {
                 name: "should truncate a float cast with xsd:integer",
                 iriref: xsdInteger,
                 args: [varX],
                 bindings: { x: { token: "literal", type: xsd + "float", value: "2.7" } },
-                expected: { token: "literal", type: xsd + "integer", value: 2 },
+                expected: { token: "literal", type: xsd + "integer", value: "2" },
             },
             {
                 name: "should report a malformed string cast with xsd:integer as an error",
@@ -309,6 +309,16 @@ describe("QueryFilters", function () {
                 );
                 expect(result).toEqual(testCase.expected);
             });
+        });
+
+        it("should leave the argument of a cast unchanged", function () {
+            const xsdString = { token: "uri", prefix: "xsd", suffix: "string", value: null };
+            const bindings = { x: { token: "literal", value: "3", type: xsd + "integer" } };
+
+            const result = QueryFilters.runIriRefOrFunction(xsdString, [varX], bindings, null, null, env);
+
+            expect(result).toEqual({ token: "literal", value: "3", type: xsd + "string" });
+            expect(bindings.x).toEqual({ token: "literal", value: "3", type: xsd + "integer" });
         });
     });
 });
