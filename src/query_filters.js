@@ -123,12 +123,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 } else {
                                     success = QueryFilters.ebvBoolean(result.length === 0);
                                 }
-                                let bindingsKey = [];
-                                for (const p in bindings) {
-                                    bindingsKey.push(JSON.stringify(bindings[p]));
-                                }
-                                bindingsKey = bindingsKey.sort().join("");
-                                bindingsResults[bindingsKey] = success;
+                                bindingsResults[solutionKey(bindings)] = success;
                                 kk();
                             });
                         },
@@ -307,7 +302,7 @@ QueryFilters.collect = function (filterExpr, bindings, dataset, env, queryEngine
     });
 };
 
-// A key for a whole solution, for COUNT(DISTINCT *)
+// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
 const solutionKey = function (bindings) {
     const names = Object.keys(bindings).sort();
     const key = [];
@@ -766,11 +761,11 @@ QueryFilters.ebv = function (term) {
                 term.type == xmlSchema + "unsignedByte" ||
                 term.type == xmlSchema + "positiveInteger"
             ) {
-                const tmp = parseFloat(term.value);
-                if (isNaN(tmp)) {
+                const tmp = Number.parseFloat(term.value);
+                if (Number.isNaN(tmp)) {
                     return false;
                 } else {
-                    return parseFloat(term.value) != 0;
+                    return tmp != 0;
                 }
             } else if (term.type === xmlSchema + "boolean") {
                 return term.value === "true" || term.value === true || term.value === "True";
@@ -865,19 +860,19 @@ QueryFilters.runRelationalFilter = function (filterExpr, op1, op2, bindings, que
 // The number of a numeric literal: its lexical form, or the number of a computed literal.
 QueryFilters.numericValue = function (value) {
     if (value === "INF" || value === "+INF") {
-        return Infinity;
+        return Number.POSITIVE_INFINITY;
     } else if (value === "-INF") {
-        return -Infinity;
+        return Number.NEGATIVE_INFINITY;
     }
-    return typeof value === "number" ? value : parseFloat(value);
+    return typeof value === "number" ? value : Number.parseFloat(value);
 };
 
 // The lexical form of a computed number: INF, -INF and NaN for infinite and undefined results, and no
 // exponent notation (which JavaScript uses from 1e21 and below 1e-6) except for xsd:double and xsd:float.
 QueryFilters.lexicalForm = function (value, type) {
-    if (value === Infinity) {
+    if (value === Number.POSITIVE_INFINITY) {
         return "INF";
-    } else if (value === -Infinity) {
+    } else if (value === Number.NEGATIVE_INFINITY) {
         return "-INF";
     }
     let lexical = "" + value;
@@ -887,9 +882,18 @@ QueryFilters.lexicalForm = function (value, type) {
         type !== xmlSchema + "double" &&
         type !== xmlSchema + "float"
     ) {
-        lexical = Number.isInteger(value) ? BigInt(value).toString() : value.toFixed(20).replace(/.?0+$/, "");
+        lexical = Number.isInteger(value) ? BigInt(value).toString() : smallDecimal(lexical);
     }
     return lexical;
+};
+
+// The decimal form of a number below 1e-6 from its exponent notation, with the same digits: "1.5e-7" is "0.00000015".
+// A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
+const smallDecimal = function (lexical) {
+    const [mantissa, exponent] = lexical.split("e");
+    const sign = mantissa[0] === "-" ? "-" : "";
+    const digits = mantissa.replace("-", "").replace(".", "");
+    return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
 };
 
 // A computed literal as a value of a solution: expressions compute literals with a number or boolean
@@ -1291,14 +1295,8 @@ QueryFilters.runCustomFunction = function (name, args, bindings, queryEngine, da
 
 QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine, dataset, env) {
     if (builtincall === "notexists" || builtincall === "exists") {
-        // args hast to be the boolean value preprocessed already so we can keep this function sync
-        let bindingsKey = [];
-        for (const p in bindings) {
-            bindingsKey.push(JSON.stringify(bindings[p]));
-        }
-        bindingsKey = bindingsKey.sort().join("");
-
-        return args[bindingsKey];
+        // args holds the results checkFilters computed per solution, so this function stays synchronous
+        return args[solutionKey(bindings)];
     } else {
         const ops = QueryFilters.runArguments(args, bindings, queryEngine, dataset, env);
         if (QueryFilters.isEbvError(ops)) {
@@ -1643,7 +1641,7 @@ const castToNumber = function (fun, from) {
         return castToInteger(fun, sourceType, value);
     }
     const number = QueryFilters.numericValue(value);
-    if (fun === xmlSchema + "decimal" && !isFinite(number)) {
+    if (fun === xmlSchema + "decimal" && !Number.isFinite(number)) {
         return QueryFilters.ebvError();
     }
     return { token: "literal", value: number, type: fun };
@@ -1654,7 +1652,7 @@ const castToInteger = function (fun, sourceType, value) {
     let integer;
     if (typeof value === "number" || sourceType === xmlSchema + "float" || sourceType === xmlSchema + "double") {
         const number = QueryFilters.numericValue(value);
-        if (!isFinite(number)) {
+        if (!Number.isFinite(number)) {
             return QueryFilters.ebvError();
         }
         integer = BigInt(Math.trunc(number));
@@ -1672,12 +1670,21 @@ const castToInteger = function (fun, sourceType, value) {
     return { token: "literal", value: integer.toString(), type: fun };
 };
 
+// The digits without their trailing zeros, in linear time
+const trimTrailingZeros = function (digits) {
+    let end = digits.length;
+    while (end > 0 && digits[end - 1] === "0") {
+        end--;
+    }
+    return digits.slice(0, end);
+};
+
 // The canonical form of an integer or decimal lexical form, as XPath casts it to xsd:string: "01" is "1", "1.50" is
 // "1.5", and a decimal without a fraction is written as an integer ("1.0" is "1")
 const canonicalDecimal = function (lexical) {
     const match = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(lexical);
     const whole = (match[2] || "0").replace(/^0+(?=\d)/, "");
-    const fraction = (match[3] || "").replace(/0+$/, "");
+    const fraction = trimTrailingZeros(match[3] || "");
     const sign = match[1] === "-" && (whole !== "0" || fraction !== "") ? "-" : "";
     return sign + whole + (fraction === "" ? "" : "." + fraction);
 };
@@ -1703,7 +1710,7 @@ const castToString = function (fun, from) {
         }
     } else if (from.type === xmlSchema + "dateTime" || from.type === xmlSchema + "date") {
         const lexical = ("" + from.value).trim();
-        value = isNaN(dateValue(lexical, from.type)) ? null : lexical;
+        value = Number.isNaN(dateValue(lexical, from.type)) ? null : lexical;
     } else if (from.type == null || from.type === xmlSchema + "string") {
         value = "" + from.value;
     }
@@ -1718,7 +1725,7 @@ const castToBoolean = function (from) {
         const value = numericSourceValue(from.value, from.type);
         if (value != null) {
             const number = QueryFilters.numericValue(value);
-            bool = number !== 0 && !isNaN(number);
+            bool = number !== 0 && !Number.isNaN(number);
         }
     }
     if (bool == null) {
@@ -1732,7 +1739,7 @@ const dateValue = function (value, type) {
     const lexical = ("" + value).trim();
     const parts = Utils.splitISO8601(lexical);
     return parts == null || (parts.time != null) !== (type === xmlSchema + "dateTime")
-        ? NaN
+        ? Number.NaN
         : Utils.parseISO8601(lexical);
 };
 
@@ -1761,7 +1768,7 @@ const castToDate = function (fun, from) {
         return QueryFilters.ebvError();
     }
     const lexical = ("" + from.value).trim();
-    if (isNaN(dateValue(lexical, fromString ? fun : from.type))) {
+    if (Number.isNaN(dateValue(lexical, fromString ? fun : from.type))) {
         return QueryFilters.ebvError();
     }
     const parts = Utils.splitISO8601(lexical);

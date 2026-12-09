@@ -104,7 +104,8 @@ describe("RDFModel", function () {
     });
 
     it("should serialize a graph to N-Triples", function () {
-        const rdf = RDFModel.rdf;
+        // an own environment: the blank node label and the prefixes don't depend on other specs
+        const rdf = new RDFModel.RDFEnvironment();
         const graph = new rdf.createGraph();
 
         rdf.setPrefix("earl", "http://www.w3.org/ns/earl#");
@@ -165,5 +166,25 @@ describe("RDFModel", function () {
     it("should serialize a named node", function () {
         const node = RDFModel.rdf.createNamedNode("http://www.w3.org/People/Berners-Lee/card#i");
         expect(node.toString()).toBe("http://www.w3.org/People/Berners-Lee/card#i");
+    });
+
+    it("should give each node and the environment its own non-enumerable constructor", function () {
+        // an own environment, so the blank node it creates doesn't shift the labels of other specs
+        const rdf = new RDFModel.RDFEnvironment();
+        const instances = [
+            { instance: rdf, own: RDFModel.RDFEnvironment, parent: RDFModel.Profile },
+            { instance: rdf.createBlankNode(), own: RDFModel.BlankNode, parent: RDFModel.RDFNode },
+            { instance: rdf.createLiteral("alice"), own: RDFModel.Literal, parent: RDFModel.RDFNode },
+            {
+                instance: rdf.createNamedNode("http://example.org/alice"),
+                own: RDFModel.NamedNode,
+                parent: RDFModel.RDFNode,
+            },
+        ];
+        instances.forEach(function ({ instance, own, parent }) {
+            expect(instance.constructor).toBe(own);
+            expect(instance instanceof parent).toBe(true);
+            expect(Object.getOwnPropertyDescriptor(own.prototype, "constructor").enumerable).toBe(false);
+        });
     });
 });

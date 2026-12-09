@@ -41,11 +41,8 @@ const hashTerm = function (term) {
         } else if (term.token === "blank") {
             return "b" + term.value;
         } else if (term.token === "literal") {
-            let l = "l" + term.value;
-            l = l + (term.type || "");
-            l = l + (term.lang || "");
-
-            return l;
+            // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
+            return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
         }
     } catch (e) {
         if (typeof term === "object") {
@@ -142,15 +139,15 @@ const resolveIri = function (base, iri) {
     let authority = b.authority;
     let path,
         query = r.query;
-    if (r.authority !== undefined) {
+    if (r.authority != null) {
         authority = r.authority;
         path = removeDotSegments(r.path);
     } else if (r.path === "") {
         path = b.path;
-        query = r.query !== undefined ? r.query : b.query;
+        query = r.query != null ? r.query : b.query;
     } else if (r.path[0] === "/") {
         path = removeDotSegments(r.path);
-    } else if (b.authority !== undefined && b.path === "") {
+    } else if (b.authority != null && b.path === "") {
         path = removeDotSegments("/" + r.path);
     } else {
         path = removeDotSegments(b.path.slice(0, b.path.lastIndexOf("/") + 1) + r.path);
@@ -158,10 +155,10 @@ const resolveIri = function (base, iri) {
     return (
         b.scheme +
         ":" +
-        (authority !== undefined ? "//" + authority : "") +
+        (authority != null ? "//" + authority : "") +
         path +
-        (query !== undefined ? "?" + query : "") +
-        (r.fragment !== undefined ? "#" + r.fragment : "")
+        (query != null ? "?" + query : "") +
+        (r.fragment != null ? "#" + r.fragment : "")
     );
 };
 
@@ -189,7 +186,7 @@ const isTimeZone = function (zone) {
 const parseISO8601 = function (str) {
     const parts = splitISO8601(str);
     if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
-        return NaN;
+        return Number.NaN;
     }
     // Date.parse reads four-digit years and signed six-digit ones (-0044 becomes -000044, 12345 becomes +012345), and
     // rolls an impossible day over (2021-02-29 to 2021-03-01), so the day is checked
@@ -197,11 +194,11 @@ const parseISO8601 = function (str) {
     const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
     const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
     if (
-        isNaN(start) ||
+        Number.isNaN(start.getTime()) ||
         start.getUTCMonth() + 1 !== Number(monthDay.slice(1, 3)) ||
         start.getUTCDate() !== Number(monthDay.slice(4))
     ) {
-        return NaN;
+        return Number.NaN;
     }
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
@@ -277,7 +274,7 @@ const lexicalFormLiteral = function (term, env) {
 // Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
     return string.replace(/\\u([0-9a-fA-F]{4})/g, function (escape, hex) {
-        return String.fromCharCode(parseInt(hex, 16));
+        return String.fromCodePoint(Number.parseInt(hex, 16));
     });
 };
 
@@ -400,26 +397,6 @@ const size = function (xs) {
 const clone = function (value) {
     return JSON.parse(JSON.stringify(value));
 };
-
-const isObject = function (value) {
-    // Avoid a V8 JIT bug in Chrome 19-20.
-    // See https://code.google.com/p/v8/issues/detail?id=2291 for more details.
-    const type = typeof value;
-    return type == "function" || (value && type == "object") || false;
-};
-
-const create = (function () {
-    function Object() {}
-    return function (prototype) {
-        let result;
-        if (isObject(prototype)) {
-            Object.prototype = prototype;
-            result = new Object();
-            Object.prototype = null;
-        }
-        return result || Object();
-    };
-})();
 
 const whilst = function (test, iterator, callback) {
     if (test()) {
@@ -619,7 +596,6 @@ module.exports = {
     reject: reject,
     remove: remove,
     clone: clone,
-    create: create,
     whilst: whilst,
     eachSeries: eachSeries,
     eachParallel: eachParallel,

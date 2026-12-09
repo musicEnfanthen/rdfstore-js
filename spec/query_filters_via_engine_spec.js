@@ -96,6 +96,15 @@ describe("QueryFilters via the engine", function () {
             "x=1000000000000000000000^^integer y=1000000000000000000000^^integer",
         ]);
 
+        // a decimal below 1e-6 keeps all its digits
+        results = await execute(
+            engine,
+            "SELECT ?x ?y ?z { BIND(0.0000001 * 1 AS ?x) BIND(-0.00000015 * 1 AS ?y) BIND(0.000000000123456789 * 1 AS ?z) }",
+        );
+        expect(termRows(results, ["x", "y", "z"])).toEqual([
+            "x=0.0000001^^decimal y=-0.00000015^^decimal z=0.000000000123456789^^decimal",
+        ]);
+
         // the same form from an aggregate
         results = await execute(
             engine,
@@ -351,6 +360,13 @@ describe("QueryFilters via the engine", function () {
         const result = await execute(engine, query);
         expect(result.length).toEqual(1);
         expect(result[0].title.value).toEqual("The Semantic Web");
+    });
+
+    it("should keep the EXISTS results of solutions with swapped values apart", async function () {
+        await checkQueries(":x :p :y . :x :q :y . :y :q :x", [
+            ["SELECT ?a ?b { ?a :q ?b FILTER EXISTS { ?a :p ?b } }", ["a", "b"], ["a=x b=y"]],
+            ["SELECT ?a ?b { ?a :q ?b FILTER NOT EXISTS { ?a :p ?b } }", ["a", "b"], ["a=y b=x"]],
+        ]);
     });
 
     it("should combine EXISTS with other conditions (FILTER EXISTS composition)", async function () {
