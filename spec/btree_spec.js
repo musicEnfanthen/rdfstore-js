@@ -35,6 +35,16 @@ const remove = function (tree, key) {
     });
 };
 
+// a node built by hand, for trees that break the B-tree invariant; a leaf without children
+const makeNode = function (tree, keys, children) {
+    const node = tree._allocateNode();
+    node.keys = keys.map((key) => ({ key: key, data: key }));
+    node.numberActives = keys.length;
+    node.isLeaf = children == null;
+    node.children = children || [];
+    return node;
+};
+
 const keysOf = function (nodes) {
     return nodes.map((node) => node.key);
 };
@@ -92,6 +102,17 @@ describe("BTree", () => {
         expect(found).toEqual([]);
     });
 
+    it("should pass null once for a missing or empty subtree to _getMinKeyPos and _getMaxKeyPos", async () => {
+        const tree = await newTree(2);
+        for (const getKeyPos of [tree._getMinKeyPos, tree._getMaxKeyPos]) {
+            for (const subtree of [null, makeNode(tree, [])]) {
+                const results = [];
+                getKeyPos.call(tree, tree, subtree, (pos) => results.push(pos));
+                expect(results).toEqual([null]);
+            }
+        }
+    });
+
     it("should update a key", async () => {
         const tree = await newTree(2);
         await insert(tree, 1, 5);
@@ -122,5 +143,89 @@ describe("BTree", () => {
                 expect(found).toEqual([]);
             },
         );
+    });
+
+    describe("should call back false once and warn instead of hanging for a tree that breaks the B-tree invariant", () => {
+        [
+            {
+                name: "when a non-root leaf has too few keys",
+                order: 3,
+                root: (tree) => makeNode(tree, [5], [makeNode(tree, [1]), makeNode(tree, [7, 8, 9])]),
+                key: 1,
+            },
+            {
+                name: "when both children of an inner key have too few keys",
+                order: 3,
+                root: (tree) => makeNode(tree, [5], [makeNode(tree, [1]), makeNode(tree, [7])]),
+                key: 5,
+            },
+            {
+                name: "when no sibling of a minimal child can lend or merge",
+                order: 2,
+                root: (tree) => makeNode(tree, [5], [makeNode(tree, [1]), makeNode(tree, [])]),
+                key: 1,
+            },
+            {
+                name: "when the subtree of the predecessor misses a child",
+                order: 2,
+                root: (tree) =>
+                    makeNode(
+                        tree,
+                        [5],
+                        [
+                            makeNode(tree, [2, 3], [makeNode(tree, [1]), makeNode(tree, [2.5]), null]),
+                            makeNode(tree, [7, 8]),
+                        ],
+                    ),
+                key: 5,
+            },
+            {
+                name: "when the subtree of the predecessor ends in an empty leaf",
+                order: 2,
+                root: (tree) =>
+                    makeNode(
+                        tree,
+                        [5],
+                        [
+                            makeNode(tree, [2, 3], [makeNode(tree, [1]), makeNode(tree, [2.5]), makeNode(tree, [])]),
+                            makeNode(tree, [7, 8]),
+                        ],
+                    ),
+                key: 5,
+            },
+            {
+                name: "when the inner node holding the key misses a child",
+                order: 2,
+                root: (tree) => makeNode(tree, [5], [null, makeNode(tree, [7, 8])]),
+                key: 5,
+            },
+            {
+                name: "when an inner node on the search path misses a child",
+                order: 2,
+                root: (tree) => makeNode(tree, [5], [null, makeNode(tree, [7, 8])]),
+                key: 1,
+            },
+        ].forEach((testCase) => {
+            it(
+                testCase.name,
+                async () => {
+                    const tree = await newTree(testCase.order);
+                    tree.root = testCase.root(tree);
+                    spyOn(console, "warn");
+                    const results = [];
+                    await new Promise((resolve) => {
+                        tree.delete(testCase.key, (deleted) => {
+                            results.push(deleted);
+                            resolve();
+                        });
+                    });
+                    // a second callback would have arrived by now
+                    await new Promise((resolve) => setTimeout(resolve, 20));
+                    expect(results).toEqual([false]);
+                    expect(console.warn).toHaveBeenCalledTimes(1);
+                },
+                1000,
+            );
+        });
     });
 });
