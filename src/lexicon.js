@@ -8,51 +8,50 @@ const Tree = require("./btree").Tree;
  */
 
 const Lexicon = function (callback) {
-    const that = this;
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
     this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
     this.oidCounter = 1;
 
     Utils.seq(
-        function (k) {
-            new Tree(2, function (tree) {
-                that.uris = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.uris = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.literals = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.literals = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.knownGraphs = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.knownGraphs = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidUris = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidUris = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidLiterals = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidLiterals = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidBlanks = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidBlanks = tree;
                 k();
             });
         },
-    )(function () {
-        if (callback != null) callback(that);
+    )(() => {
+        if (callback != null) callback(this);
     });
 };
 
@@ -64,7 +63,7 @@ const Lexicon = function (callback) {
  */
 Lexicon.prototype.registerGraph = function (oid, uriToken, callback) {
     if (oid != this.defaultGraphOid) {
-        this.knownGraphs.insert(oid, uriToken, function () {
+        this.knownGraphs.insert(oid, uriToken, () => {
             callback();
         });
     } else {
@@ -80,14 +79,14 @@ Lexicon.prototype.registerGraph = function (oid, uriToken, callback) {
 Lexicon.prototype.registeredGraphs = function (returnUris, callback) {
     const graphs = [];
     this.knownGraphs.walk(
-        function (node) {
+        (node) => {
             if (returnUris === true) {
                 graphs.push(node.data);
             } else {
                 graphs.push(node.key);
             }
         },
-        function () {
+        () => {
             callback(graphs);
         },
     );
@@ -101,28 +100,27 @@ Lexicon.prototype.registeredGraphs = function (returnUris, callback) {
  * @returns URI's OID.
  */
 Lexicon.prototype.registerUri = function (uri, callback) {
-    const that = this;
     if (uri === this.defaultGraphUri) {
         callback(this.defaultGraphOid);
     } else {
-        this.uris.search(uri, function (oidData) {
+        this.uris.search(uri, (oidData) => {
             if (oidData == null) {
-                const oid = that.oidCounter;
+                const oid = this.oidCounter;
                 const oidStr = "u" + oid;
-                that.oidCounter++;
+                this.oidCounter++;
 
                 Utils.seq(
-                    function (k) {
-                        that.uris.insert(uri, [oid, 0], function () {
+                    (k) => {
+                        this.uris.insert(uri, [oid, 0], () => {
                             k();
                         });
                     },
-                    function (k) {
-                        that.oidUris.insert(oidStr, uri, function () {
+                    (k) => {
+                        this.oidUris.insert(oidStr, uri, () => {
                             k();
                         });
                     },
-                )(function () {
+                )(() => {
                     callback(oid);
                 });
             } else {
@@ -144,7 +142,7 @@ Lexicon.prototype.resolveUri = function (uri, callback) {
     if (uri === this.defaultGraphUri) {
         callback(this.defaultGraphOid);
     } else {
-        this.uris.search(uri, function (oidData) {
+        this.uris.search(uri, (oidData) => {
             if (oidData != null) {
                 callback(oidData[0]);
             } else {
@@ -163,7 +161,7 @@ Lexicon.prototype.registerBlank = function (callback) {
     const oid = this.oidCounter;
     this.oidCounter++;
     const oidStr = "" + oid;
-    this.oidBlanks.insert(oidStr, oidStr, function () {
+    this.oidBlanks.insert(oidStr, oidStr, () => {
         callback(oid);
     });
 };
@@ -175,26 +173,24 @@ Lexicon.prototype.registerBlank = function (callback) {
  * @returns the OID of the newly registered literal
  */
 Lexicon.prototype.registerLiteral = function (literal, callback) {
-    const that = this;
-
-    this.literals.search(literal, function (oidData) {
+    this.literals.search(literal, (oidData) => {
         if (oidData == null) {
-            const oid = that.oidCounter;
+            const oid = this.oidCounter;
             const oidStr = "l" + oid;
-            that.oidCounter++;
+            this.oidCounter++;
 
             Utils.seq(
-                function (k) {
-                    that.literals.insert(literal, [oid, 0], function () {
+                (k) => {
+                    this.literals.insert(literal, [oid, 0], () => {
                         k();
                     });
                 },
-                function (k) {
-                    that.oidLiterals.insert(oidStr, literal, function () {
+                (k) => {
+                    this.oidLiterals.insert(oidStr, literal, () => {
                         k();
                     });
                 },
-            )(function () {
+            )(() => {
                 callback(oid);
             });
         } else {
@@ -211,7 +207,7 @@ Lexicon.prototype.registerLiteral = function (literal, callback) {
  * @param callback
  */
 Lexicon.prototype.resolveLiteral = function (literal, callback) {
-    this.literals.search(literal, function (oidData) {
+    this.literals.search(literal, (oidData) => {
         if (oidData != null) {
             callback(oidData[0]);
         } else {
@@ -272,8 +268,6 @@ Lexicon.prototype.parseUri = function (uriString) {
  * @returns parsed token or null if not found.
  */
 Lexicon.prototype.retrieve = function (oid, callback) {
-    const that = this;
-
     if (oid === this.defaultGraphOid) {
         callback({
             token: "uri",
@@ -284,20 +278,20 @@ Lexicon.prototype.retrieve = function (oid, callback) {
         });
     } else {
         Utils.seq(
-            function (found, k) {
-                that.oidUris.search("u" + oid, function (maybeUri) {
+            (found, k) => {
+                this.oidUris.search("u" + oid, (maybeUri) => {
                     if (maybeUri != null) {
-                        k(null, that.parseUri(maybeUri));
+                        k(null, this.parseUri(maybeUri));
                     } else {
                         k(null, null);
                     }
                 });
             },
-            function (found, k) {
+            (found, k) => {
                 if (found == null) {
-                    that.oidLiterals.search("l" + oid, function (maybeLiteral) {
+                    this.oidLiterals.search("l" + oid, (maybeLiteral) => {
                         if (maybeLiteral != null) {
-                            k(null, that.parseLiteral(maybeLiteral));
+                            k(null, this.parseLiteral(maybeLiteral));
                         } else {
                             k(null, null);
                         }
@@ -306,9 +300,9 @@ Lexicon.prototype.retrieve = function (oid, callback) {
                     k(null, found);
                 }
             },
-            function (found, k) {
+            (found, k) => {
                 if (found == null) {
-                    that.oidBlanks.search("" + oid, function (maybeBlank) {
+                    this.oidBlanks.search("" + oid, (maybeBlank) => {
                         if (maybeBlank != null) {
                             k(null, { token: "blank", value: "_:" + oid });
                         } else {
@@ -319,7 +313,7 @@ Lexicon.prototype.retrieve = function (oid, callback) {
                     k(null, found);
                 }
             },
-        )(null, function (_, found) {
+        )(null, (_, found) => {
             callback(found);
         });
     }
@@ -330,50 +324,49 @@ Lexicon.prototype.retrieve = function (oid, callback) {
  * @param callback
  */
 Lexicon.prototype.clear = function (callback) {
-    const that = this;
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
     this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
     this.oidCounter = 1;
 
     Utils.seq(
-        function (k) {
-            new Tree(2, function (tree) {
-                that.uris = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.uris = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.literals = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.literals = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.knownGraphs = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.knownGraphs = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidUris = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidUris = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidLiterals = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidLiterals = tree;
                 k();
             });
         },
-        function (k) {
-            new Tree(2, function (tree) {
-                that.oidBlanks = tree;
+        (k) => {
+            new Tree(2, (tree) => {
+                this.oidBlanks = tree;
                 k();
             });
         },
-    )(function () {
+    )(() => {
         if (callback != null) callback();
     });
 };
@@ -387,28 +380,27 @@ Lexicon.prototype.clear = function (callback) {
  * @param callback
  */
 Lexicon.prototype.unregister = function (quad, key, callback) {
-    const that = this;
-    const unregisterTerm = function (term, oid, k) {
+    const unregisterTerm = (term, oid, k) => {
         if (term == null || term.token === "blank") {
             k();
         } else {
-            that._unregisterTerm(term.token, oid, k);
+            this._unregisterTerm(term.token, oid, k);
         }
     };
     Utils.seq(
-        function (k) {
+        (k) => {
             unregisterTerm(quad.subject, key.subject, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.predicate, key.predicate, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.object, key.object, k);
         },
-        function (k) {
+        (k) => {
             unregisterTerm(quad.graph, key.graph, k);
         },
-    )(function () {
+    )(() => {
         callback(true);
     });
 };
@@ -438,16 +430,16 @@ Lexicon.prototype.unregisterBlank = function (oid, callback) {
  * @private
  */
 Lexicon.prototype._releaseTerm = function (values, oids, oidStr, oid, removeMore, callback) {
-    oids.search(oidStr, function (value) {
+    oids.search(oidStr, (value) => {
         if (value == null) return callback();
-        values.search(value, function (oidData) {
+        values.search(value, (oidData) => {
             if (oidData == null || "" + oidData[0] !== "" + oid) return callback();
             if (oidData[1] > 0) {
                 oidData[1]--;
                 return callback();
             }
-            values.delete(value, function () {
-                oids.delete(oidStr, function () {
+            values.delete(value, () => {
+                oids.delete(oidStr, () => {
                     if (removeMore == null) return callback();
                     removeMore(callback);
                 });
@@ -464,7 +456,6 @@ Lexicon.prototype._releaseTerm = function (values, oids, oidStr, oid, removeMore
  * @private
  */
 Lexicon.prototype._unregisterTerm = function (kind, oid, callback) {
-    const that = this;
     if (kind === "uri") {
         if (oid != this.defaultGraphOid) {
             this._releaseTerm(
@@ -472,9 +463,9 @@ Lexicon.prototype._unregisterTerm = function (kind, oid, callback) {
                 this.oidUris,
                 "u" + oid,
                 oid,
-                function (k) {
+                (k) => {
                     // in case this URI is a graph identifier
-                    that.knownGraphs.delete(oid, function () {
+                    this.knownGraphs.delete(oid, () => {
                         k();
                     });
                 },
@@ -486,7 +477,7 @@ Lexicon.prototype._unregisterTerm = function (kind, oid, callback) {
     } else if (kind === "literal") {
         this._releaseTerm(this.literals, this.oidLiterals, "l" + oid, oid, null, callback);
     } else if (kind === "blank") {
-        that.oidBlanks.delete("" + oid, function () {
+        this.oidBlanks.delete("" + oid, () => {
             callback();
         });
     } else {

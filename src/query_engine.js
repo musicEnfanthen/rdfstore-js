@@ -6,23 +6,21 @@ const RDFLoader = require("./rdf_loader").RDFLoader;
 const Utils = require("./utils");
 
 const QueryEngine = function (params) {
-    if (arguments.length != 0) {
-        this.backend = params.backend;
-        this.lexicon = params.lexicon;
-        // batch loads should generate events?
-        this.eventsOnBatchLoad = params.eventsOnBatchLoad || false;
-        // list of namespaces that will be automatically added to every query
-        this.defaultPrefixes = {};
-        this.abstractQueryTree = new AbstractQueryTree();
-        this.rdfLoader = new RDFLoader(params["communication"]);
-        this.callbacksBackend = new Callbacks(this);
-        this.customFns = params.customFns || {};
-        // queries without a dataset read all graphs (store option unionDefaultGraph)
-        this.unionDefaultGraph = params.unionDefaultGraph === true;
-        // labels of the blank nodes BNODE() creates, unique for the engine; per solution, BNODE(str) -> label
-        this.bnodeCounter = 0;
-        this.bnodeLabels = new WeakMap();
-    }
+    this.backend = params.backend;
+    this.lexicon = params.lexicon;
+    // batch loads should generate events?
+    this.eventsOnBatchLoad = params.eventsOnBatchLoad || false;
+    // list of namespaces that will be automatically added to every query
+    this.defaultPrefixes = {};
+    this.abstractQueryTree = new AbstractQueryTree();
+    this.rdfLoader = new RDFLoader(params["communication"]);
+    this.callbacksBackend = new Callbacks(this);
+    this.customFns = params.customFns || {};
+    // queries without a dataset read all graphs (store option unionDefaultGraph)
+    this.unionDefaultGraph = params.unionDefaultGraph === true;
+    // labels of the blank nodes BNODE() creates, unique for the engine; per solution, BNODE(str) -> label
+    this.bnodeCounter = 0;
+    this.bnodeLabels = new WeakMap();
 };
 
 // the methods of each concern live in their own module; a name may be defined only once across them
@@ -74,7 +72,6 @@ QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
 };
 
 QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
-    const that = this;
     const done = Utils.once(callback);
     let modificationStarted = false;
     let normalized = queryString;
@@ -86,14 +83,14 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
         } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
             this.callbacksBackend.startGraphModification();
             modificationStarted = true;
-            this.executeUpdate(syntaxTree, function (err, result) {
-                if (that.lexicon.updateAfterWrite) that.lexicon.updateAfterWrite();
+            this.executeUpdate(syntaxTree, (err, result) => {
+                if (this.lexicon.updateAfterWrite) this.lexicon.updateAfterWrite();
 
                 if (err) {
-                    that.callbacksBackend.cancelGraphModification();
+                    this.callbacksBackend.cancelGraphModification();
                     done(err, result);
                 } else {
-                    that.callbacksBackend.endGraphModification(function () {
+                    this.callbacksBackend.endGraphModification(() => {
                         done(null, result);
                     });
                 }

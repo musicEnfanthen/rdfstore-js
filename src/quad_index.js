@@ -57,20 +57,19 @@ const Pattern = function (components) {
 
     const order = [];
     const indiferent = [];
-    const that = this;
 
     // components must have been already normalized and
     // inserted in the lexicon.
     // OIDs retrieved from the lexicon *are* numbers so
     // they can be told apart from variables (strings)
-    Utils.forEach(["subject", "predicate", "object", "graph"], function (component) {
-        if (typeof that[component] === "string") {
+    Utils.forEach(["subject", "predicate", "object", "graph"], (component) => {
+        if (typeof this[component] === "string") {
             indiferent.push(component);
-            that.keyComponents[component] = null;
+            this.keyComponents[component] = null;
         } else {
             order.push(component);
-            that.keyComponents[component] = that[component];
-            that.indexKey.push(component);
+            this.keyComponents[component] = this[component];
+            this.indexKey.push(component);
         }
     });
 
@@ -86,46 +85,44 @@ const Pattern = function (components) {
  * @constructor
  */
 const QuadIndex = function (params, callback) {
-    if (arguments != 0) {
-        this.componentOrder = params.componentOrder;
+    this.componentOrder = params.componentOrder;
 
-        BaseTree.call(this, params.order, function (tree) {
-            // For exact matches. Used by search.
-            tree.comparator = function (a, b) {
-                for (const component of tree.componentOrder) {
-                    const vala = a[component];
-                    const valb = b[component];
+    BaseTree.call(this, params.order, (tree) => {
+        // For exact matches. Used by search.
+        tree.comparator = function (a, b) {
+            for (const component of tree.componentOrder) {
+                const vala = a[component];
+                const valb = b[component];
 
-                    if (vala < valb) {
+                if (vala < valb) {
+                    return -1;
+                } else if (vala > valb) {
+                    return 1;
+                }
+            }
+
+            return 0;
+        };
+
+        // For range matches.
+        tree.rangeComparator = function (a, b) {
+            for (const component of tree.componentOrder) {
+                if (b[component] == null || a[component] == null) {
+                    return 0;
+                } else {
+                    if (a[component] < b[component]) {
                         return -1;
-                    } else if (vala > valb) {
+                    } else if (a[component] > b[component]) {
                         return 1;
                     }
                 }
+            }
 
-                return 0;
-            };
+            return 0;
+        };
 
-            // For range matches.
-            tree.rangeComparator = function (a, b) {
-                for (const component of tree.componentOrder) {
-                    if (b[component] == null || a[component] == null) {
-                        return 0;
-                    } else {
-                        if (a[component] < b[component]) {
-                            return -1;
-                        } else if (a[component] > b[component]) {
-                            return 1;
-                        }
-                    }
-                }
-
-                return 0;
-            };
-
-            callback(tree);
-        });
-    }
+        callback(tree);
+    });
 };
 
 QuadIndex.prototype = Object.create(BaseTree.prototype, {
@@ -138,7 +135,7 @@ QuadIndex.prototype = Object.create(BaseTree.prototype, {
  * @param callback
  */
 QuadIndex.prototype.insert = function (quad, callback) {
-    BaseTree.prototype.insert.call(this, quad, null, function (result) {
+    BaseTree.prototype.insert.call(this, quad, null, (result) => {
         callback(result);
     });
 };
@@ -152,7 +149,7 @@ QuadIndex.prototype.search = function (quad, callback) {
     BaseTree.prototype.search.call(
         this,
         quad,
-        function (result) {
+        (result) => {
             callback(result);
         },
         true,
@@ -175,10 +172,8 @@ QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
     const pendingNodes = [node];
 
     Utils.whilst(
-        function () {
-            return pendingNodes.length > 0;
-        },
-        function (k) {
+        () => pendingNodes.length > 0,
+        (k) => {
             // next node to process
             const node = pendingNodes.shift();
             let idxMin = 0;
@@ -205,35 +200,32 @@ QuadIndex.prototype._rangeTraverse = function (tree, node, pattern, callback) {
                 k();
             } else {
                 // the node is not a leaf, push potentially matching nodes requiring processing.
-                tree._diskRead(node.children[idxMin], function (childNode) {
+                tree._diskRead(node.children[idxMin], (childNode) => {
                     // pushing the found node
                     pendingNodes.push(childNode);
                     let idxMax = idxMin;
 
                     Utils.whilst(
-                        function () {
+                        () =>
                             // keep pushing nodes while the key for that nod ematches the pattern
-                            return (
-                                idxMax < node.numberActives &&
-                                tree.rangeComparator(node.keys[idxMax].key, patternKey) === 0
-                            );
-                        },
-                        function (kk) {
+                            idxMax < node.numberActives &&
+                            tree.rangeComparator(node.keys[idxMax].key, patternKey) === 0,
+                        (kk) => {
                             acum.push(node.keys[idxMax].key);
                             idxMax++;
-                            tree._diskRead(node.children[idxMax], function (childNode) {
+                            tree._diskRead(node.children[idxMax], (childNode) => {
                                 pendingNodes.push(childNode);
                                 kk();
                             });
                         },
-                        function () {
+                        () => {
                             k();
                         },
                     );
                 });
             }
         },
-        function () {
+        () => {
             callback(acum);
         },
     );

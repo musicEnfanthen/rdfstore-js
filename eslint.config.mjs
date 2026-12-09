@@ -23,6 +23,18 @@ const rules = {
             message: `Use Number.${name === "Infinity" ? "POSITIVE_INFINITY" : name} instead.`,
         })),
     ],
+    // A callback that needs the method's object is an arrow function, which takes `this` from the method.
+    "no-restricted-syntax": [
+        "error",
+        ...[
+            "VariableDeclarator[id.type='Identifier'][init.type='ThisExpression']",
+            "AssignmentExpression[left.type='Identifier'][right.type='ThisExpression']",
+        ].map((selector) => ({ selector, message: "Use an arrow function instead of aliasing this." })),
+    ],
+    // Callbacks are arrow functions, with an expression body where they only return a value.
+    // prefer-arrow-callback skips callbacks that read their own this or arguments.
+    "prefer-arrow-callback": "error",
+    "arrow-body-style": ["error", "as-needed"],
 };
 
 export default [

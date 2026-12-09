@@ -69,37 +69,33 @@ QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {
 
 QueryEngineModifiers.applySingleOrderBy = function (orderFilters, modifiedBindings, dataset, outEnv, callback) {
     const acum = [];
-    const that = this;
     Utils.eachSeries(
         orderFilters,
-        function (orderFilter, k) {
-            QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, that, function (results) {
+        (orderFilter, k) => {
+            QueryFilters.collect(orderFilter.expression, [modifiedBindings], dataset, outEnv, this, (results) => {
                 acum.push(results[0].value);
                 k();
             });
         },
-        function () {
+        () => {
             callback({ binding: modifiedBindings, value: acum });
         },
     );
 };
 
 QueryEngineModifiers.applyOrderBy = function (order, modifiedBindings, dataset, outEnv, callback) {
-    const that = this;
     const acum = [];
     if (order != null && order.length > 0) {
         Utils.eachSeries(
             modifiedBindings,
-            function (bindings, k) {
-                that.applySingleOrderBy(order, bindings, dataset, outEnv, function (results) {
+            (bindings, k) => {
+                this.applySingleOrderBy(order, bindings, dataset, outEnv, (results) => {
                     acum.push(results);
                     k();
                 });
             },
-            function () {
-                acum.sort(function (a, b) {
-                    return that.compareFilteredBindings(a, b, order, outEnv);
-                });
+            () => {
+                acum.sort((a, b) => this.compareFilteredBindings(a, b, order, outEnv));
 
                 const toReturn = [];
                 for (const entry of acum) {
@@ -215,15 +211,14 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     if (aliased.length === 0) {
         return callback(results);
     }
-    const usedBindings = results.map(function (result) {
+    const usedBindings = results.map((result) => {
         const usedResult = {};
         for (const variable of used) {
             usedResult[variable] = result[variable];
         }
         return usedResult;
     });
-    const that = this;
-    this.copyDenormalizedBindings(usedBindings, env.outCache, function (denormResults) {
+    this.copyDenormalizedBindings(usedBindings, env.outCache, (denormResults) => {
         const expressionEnv = { blanks: {}, outCache: {}, namespaces: env.namespaces, base: env.base };
         const extended = [];
         for (let i = 0; i < results.length; i++) {
@@ -232,7 +227,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
                 extendedResult[p] = results[i][p];
             }
             for (const item of aliased) {
-                const ebv = QueryFilters.runFilter(item.expression, denormResults[i], that, dataset, expressionEnv);
+                const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);
                 extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
             }
             extended.push(extendedResult);
@@ -246,7 +241,7 @@ QueryEngineModifiers.projectBindings = function (projection, results) {
     if (projection[0].kind === "*") {
         return results;
     }
-    return results.map(function (result) {
+    return results.map((result) => {
         const projected = {};
         for (const item of projection) {
             const name = item.kind === "aliased" ? item.alias.value : item.value.value;

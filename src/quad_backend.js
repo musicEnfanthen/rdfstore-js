@@ -22,24 +22,23 @@ const QuadBackend = function (configuration, callback) {
     this.treeOrder = configuration["treeOrder"];
     this.indices = configuration["index"] || QuadBackend.allIndices;
     this.componentOrders = QuadBackend.componentOrders;
-    const that = this;
 
     Utils.eachSeries(
         this.indices,
-        function (indexKey, k) {
+        (indexKey, k) => {
             new QuadIndex(
                 {
-                    order: that.treeOrder,
-                    componentOrder: that.componentOrders[indexKey],
+                    order: this.treeOrder,
+                    componentOrder: this.componentOrders[indexKey],
                 },
-                function (tree) {
-                    that.indexMap[indexKey] = tree;
+                (tree) => {
+                    this.indexMap[indexKey] = tree;
                     k();
                 },
             );
         },
-        function () {
-            callback(that);
+        () => {
+            callback(this);
         },
     );
 };
@@ -73,16 +72,15 @@ QuadBackend.prototype._indexForPattern = function (pattern) {
 };
 
 QuadBackend.prototype.index = function (quad, callback) {
-    const that = this;
     Utils.eachSeries(
         this.indices,
-        function (indexKey, k) {
-            const index = that.indexMap[indexKey];
-            index.insert(quad, function () {
+        (indexKey, k) => {
+            const index = this.indexMap[indexKey];
+            index.insert(quad, () => {
                 k();
             });
         },
-        function () {
+        () => {
             callback(true);
         },
     );
@@ -92,7 +90,7 @@ QuadBackend.prototype.range = function (pattern, callback) {
     const indexKey = this._indexForPattern(pattern);
     const index = this.indexMap[indexKey];
     if (index != null) {
-        index.range(pattern, function (quads) {
+        index.range(pattern, (quads) => {
             callback(quads);
         });
     }
@@ -101,45 +99,43 @@ QuadBackend.prototype.range = function (pattern, callback) {
 QuadBackend.prototype.search = function (quad, callback) {
     const index = this.indexMap["SPOG"];
     if (index != null) {
-        index.search(quad, function (result) {
+        index.search(quad, (result) => {
             callback(result != null);
         });
     }
 };
 
 QuadBackend.prototype.delete = function (quad, callback) {
-    const that = this;
     Utils.eachSeries(
         this.indices,
-        function (indexKey, k) {
-            const index = that.indexMap[indexKey];
-            index.delete(quad, function () {
+        (indexKey, k) => {
+            const index = this.indexMap[indexKey];
+            index.delete(quad, () => {
                 k();
             });
         },
-        function () {
+        () => {
             callback(true);
         },
     );
 };
 
 QuadBackend.prototype.clear = function (callback) {
-    const that = this;
     Utils.eachSeries(
         this.indices,
-        function (indexKey, k) {
+        (indexKey, k) => {
             new QuadIndex(
                 {
-                    order: that.treeOrder,
-                    componentOrder: that.componentOrders[indexKey],
+                    order: this.treeOrder,
+                    componentOrder: this.componentOrders[indexKey],
                 },
-                function (tree) {
-                    that.indexMap[indexKey] = tree;
+                (tree) => {
+                    this.indexMap[indexKey] = tree;
                     k();
                 },
             );
         },
-        function () {
+        () => {
             callback(true);
         },
     );
