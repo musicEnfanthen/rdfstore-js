@@ -79,7 +79,7 @@ const graphKeys = function (ctx, callback) {
     } else if (ctx.graph.token === "var") {
         const keys = [];
         for (const graph of ctx.dataset.named) {
-            if (keys.indexOf(graph.oid) === -1) {
+            if (!keys.includes(graph.oid)) {
                 keys.push(graph.oid);
             }
         }
@@ -114,7 +114,7 @@ const matchTriple = function (ctx, predicate, callback) {
             ctx.keys.forEach((key) => {
                 relation.set(key, []);
             });
-            const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
+            const graphVariable = ctx.graph?.token === "var" ? ctx.graph.value : null;
             results = results || [];
             for (const result of results) {
                 const pairs = relation.get(graphVariable == null ? ctx.keys[0] : result[graphVariable]);
@@ -355,7 +355,7 @@ PropertyPaths.execute = function (engine, dataset, pattern, env, candidates, cal
                     if (err != null) {
                         return callback(err);
                     }
-                    const graphVariable = ctx.graph != null && ctx.graph.token === "var" ? ctx.graph.value : null;
+                    const graphVariable = ctx.graph?.token === "var" ? ctx.graph.value : null;
                     const sameVariable = subject.variable != null && subject.variable === object.variable;
                     const solutions = [];
                     relation.forEach((pairs, graph) => {

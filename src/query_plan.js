@@ -24,9 +24,9 @@ QueryPlanDPSize.variablesInBGP = function (bgp) {
     const components = bgp.value || bgp;
     variables = [];
     for (const comp in components) {
-        if (components[comp] && components[comp].token === "var") {
+        if (components[comp]?.token === "var") {
             variables.push(components[comp].value);
-        } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
             // a blank node with an OID is a bound blank node of the store (EXISTS), so a constant
             variables.push("blank:" + components[comp].value);
         }
@@ -45,7 +45,7 @@ QueryPlanDPSize.variablesInBGP = function (bgp) {
 QueryPlanDPSize.connected = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
     for (const variable of rightPlan.vars) {
-        if (varsLeft.indexOf("/" + variable + "/") != -1) {
+        if (varsLeft.includes("/" + variable + "/")) {
             return true;
         }
     }
@@ -67,7 +67,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
     const detectVarsInGroup = function (bgpVars, varsOfGroup) {
         for (const variable of bgpVars) {
             const thisVar = "/" + variable + "/";
-            if (varsOfGroup.indexOf(thisVar) != -1) {
+            if (varsOfGroup.includes(thisVar)) {
                 return true;
             }
         }
@@ -139,7 +139,7 @@ QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
     const idsRight = rightPlan.i.split("_");
     for (const id of idsRight) {
         if (id == "") continue;
-        if (leftPlan.i.indexOf("_" + id + "_") != -1) {
+        if (leftPlan.i.includes("_" + id + "_")) {
             return 1; // we just need to know if this value is >0
         }
     }
@@ -161,7 +161,7 @@ QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
     // Search for the join vars trying to find shared vars between
     // the left plan and the right plan.
     for (const variable of rightPlan.vars) {
-        if (varsLeft.indexOf("/" + variable + "/") != -1) {
+        if (varsLeft.includes("/" + variable + "/")) {
             join.push(variable);
         } else {
             accumVars.push(variable);
@@ -479,9 +479,9 @@ QueryPlanDPSize.buildBindingsFromRange = function (results, bgp) {
     const components = bgp.value || bgp;
     const bindings = {};
     for (const comp in components) {
-        if (components[comp] && components[comp].token === "var") {
+        if (components[comp]?.token === "var") {
             bindings[comp] = components[comp].value;
-        } else if (components[comp] && components[comp].token === "blank" && components[comp].oid == null) {
+        } else if (components[comp]?.token === "blank" && components[comp].oid == null) {
             bindings[comp] = "blank:" + components[comp].value;
         }
     }

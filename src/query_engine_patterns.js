@@ -120,7 +120,7 @@ QueryEnginePatterns.executeSelectUnits = function (
             });
         },
         (k) => {
-            if (skipIfFirstEmpty && set1 != null && set1.length === 0) {
+            if (skipIfFirstEmpty && set1?.length === 0) {
                 set2 = [];
                 return k();
             }
@@ -163,7 +163,7 @@ const withoutInternalVariables = function (results) {
     return results.map((result) => {
         const solution = {};
         for (const name in result) {
-            if (name.indexOf("blank:") !== 0 && name.indexOf("fresh:") !== 0) {
+            if (!name.startsWith("blank:") && !name.startsWith("fresh:")) {
                 solution[name] = result[name];
             }
         }
@@ -200,7 +200,7 @@ QueryEnginePatterns.executeBGPScope = function (projection, dataset, parts, env,
     Utils.eachSeries(
         parts,
         (part, k) => {
-            if (solutions != null && solutions.length === 0) {
+            if (solutions?.length === 0) {
                 return k();
             }
             const join = function (err, results) {
@@ -371,15 +371,14 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                         const term = QueryFilters.resultTerm(ebv);
                         originalBindings[i][bind.as.value] = term;
                         thisDenormBindings[bind.as.value] = term;
-                        if (term != null && term.token === "blank") {
+                        if (term?.token === "blank") {
                             // a blank node of the store can only come from a variable of the solution: it takes
                             // that OID (a new one from BNODE() has none)
                             for (const v in originalBindings[i]) {
                                 const bound = thisDenormBindings[v];
                                 if (
                                     typeof originalBindings[i][v] === "number" &&
-                                    bound != null &&
-                                    bound.token === "blank" &&
+                                    bound?.token === "blank" &&
                                     bound.value === term.value
                                 ) {
                                     originalBindings[i][bind.as.value] = originalBindings[i][v];

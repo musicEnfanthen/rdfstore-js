@@ -29,7 +29,7 @@ const RDFLoader = function (params) {
         }
     }
 
-    if (params && params["precedences"] != null) {
+    if (params?.precedences != null) {
         this.precedences = params["precedences"];
         for (const mime in params["parsers"]) {
             if (!Utils.include(this.precedences, mime)) {
@@ -77,29 +77,25 @@ RDFLoader.prototype.load = function (uri, graph, callback) {
         if (err) {
             callback(err);
         } else {
-            const headers = (results && results["headers"]) || {};
+            const headers = results?.headers || {};
             let mime = headers["Content-Type"] || headers["content-type"];
-            const data = results && results["data"];
+            const data = results?.data;
             if (mime != null) {
                 mime = mime.split(";")[0];
                 for (const m in this.parsers) {
-                    if (m.indexOf("/") != -1) {
+                    if (m.includes("/")) {
                         const mimeParts = m.split("/");
                         if (mimeParts[1] === "*") {
-                            if (mime.indexOf(mimeParts[0]) != -1) {
+                            if (mime.includes(mimeParts[0])) {
                                 return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                             }
-                        } else {
-                            if (mime.indexOf(m) != -1) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            } else if (mime.indexOf(mimeParts[1]) != -1) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            }
-                        }
-                    } else {
-                        if (mime.indexOf(m) != -1) {
+                        } else if (mime.includes(mimeParts[1])) {
+                            // any media type containing the subtype matches: application/x-turtle,
+                            // but also application/sparql-results+json for application/json
                             return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                         }
+                    } else if (mime.includes(m)) {
+                        return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
                     }
                 }
                 callback(new Error("Unknown media type : " + mime));

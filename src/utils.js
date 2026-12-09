@@ -97,13 +97,13 @@ const parseReference = function (iri) {
 const removeDotSegments = function (input) {
     let output = "";
     while (input.length > 0) {
-        if (input.indexOf("../") === 0) {
+        if (input.startsWith("../")) {
             input = input.slice(3);
-        } else if (input.indexOf("./") === 0 || input.indexOf("/./") === 0) {
+        } else if (input.startsWith("./") || input.startsWith("/./")) {
             input = input.slice(2);
         } else if (input === "/.") {
             input = "/";
-        } else if (input.indexOf("/../") === 0 || input === "/..") {
+        } else if (input.startsWith("/../") || input === "/..") {
             input = "/" + input.slice(4);
             output = output.slice(0, Math.max(output.lastIndexOf("/"), 0));
         } else if (input === "." || input === "..") {
@@ -145,7 +145,7 @@ const resolveIri = function (base, iri) {
     } else if (r.path === "") {
         path = b.path;
         query = r.query ?? b.query;
-    } else if (r.path[0] === "/") {
+    } else if (r.path.startsWith("/")) {
         path = removeDotSegments(r.path);
     } else if (b.authority != null && b.path === "") {
         path = removeDotSegments("/" + r.path);
@@ -248,25 +248,21 @@ const lexicalFormLiteral = function (term, env) {
             typeValue = resolvedPrefix + typeSuffix;
         }
         // normalization
-        if (typeValue.indexOf("hexBinary") != -1) {
+        if (typeValue.includes("hexBinary")) {
             indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
         } else {
             indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
         }
+    } else if (lang == null && type == null) {
+        indexedValue = '"' + value + '"';
+    } else if (type == null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
+    } else if (type.includes("hexBinary")) {
+        // normalization: hexBinary values in lower case
+        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
     } else {
-        if (lang == null && type == null) {
-            indexedValue = '"' + value + '"';
-        } else if (type == null) {
-            // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-            indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-        } else {
-            // normalization
-            if (type.indexOf("hexBinary") != -1) {
-                indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-            } else {
-                indexedValue = '"' + term.value + '"^^<' + type + ">";
-            }
-        }
+        indexedValue = '"' + term.value + '"^^<' + type + ">";
     }
     return indexedValue;
 };
@@ -523,15 +519,7 @@ const toPromise = function (fn) {
 };
 
 const isWorker = function () {
-    if (typeof process === "undefined" || process.browser === true) {
-        if (typeof window === "undefined") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return (typeof process === "undefined" || process.browser === true) && typeof window === "undefined";
 };
 
 module.exports = {

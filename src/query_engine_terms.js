@@ -9,12 +9,10 @@ QueryEngineTerms.normalizeTerm = function (term, env, shouldIndex, callback) {
         const uri = Utils.lexicalFormBaseUri(term, env);
         if (uri == null) {
             callback(null);
+        } else if (shouldIndex) {
+            this.lexicon.registerUri(uri, callback);
         } else {
-            if (shouldIndex) {
-                this.lexicon.registerUri(uri, callback);
-            } else {
-                this.lexicon.resolveUri(uri, callback);
-            }
+            this.lexicon.resolveUri(uri, callback);
         }
     } else if (term.token === "literal") {
         const lexicalFormLiteral = Utils.lexicalFormLiteral(term, env);
@@ -81,11 +79,11 @@ QueryEngineTerms.isDatasetGraph = function (graph, dataset, env, callback) {
         } else if (dataset.named != null && dataset.named.length > 0 && dataset.union !== true) {
             callback(dataset.named.some((named) => named.oid === oid));
         } else if (dataset.registeredGraphs != null) {
-            callback(dataset.registeredGraphs.indexOf(oid) !== -1);
+            callback(dataset.registeredGraphs.includes(oid));
         } else {
             this.lexicon.registeredGraphs(false, (graphs) => {
                 dataset.registeredGraphs = graphs;
-                callback(graphs.indexOf(oid) !== -1);
+                callback(graphs.includes(oid));
             });
         }
     });
@@ -270,16 +268,14 @@ QueryEngineTerms.denormalizeBindings = function (bindings, env, callback) {
                 // the binding is already denormalized, this can happen for example because the value of the
                 // binding is the result a BIND(expression AS ?new_var) binding.
                 k();
+            } else if (envOut[oid] != null) {
+                bindings[variable] = envOut[oid];
+                k();
             } else {
-                if (envOut[oid] != null) {
-                    bindings[variable] = envOut[oid];
+                this.lexicon.retrieve(oid, (val) => {
+                    bindings[variable] = val;
                     k();
-                } else {
-                    this.lexicon.retrieve(oid, (val) => {
-                        bindings[variable] = val;
-                        k();
-                    });
-                }
+                });
             }
         },
         () => {

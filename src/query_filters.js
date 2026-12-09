@@ -85,7 +85,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                             let ast;
                             // inside GRAPH, the active graph of this solution (see AbstractQueryTree.setExistsGraph)
                             let graph = filter.value.graph;
-                            if (graph != null && graph.token === "var" && denormBinding[graph.value] != null) {
+                            if (graph?.token === "var" && denormBinding[graph.value] != null) {
                                 graph = denormBinding[graph.value];
                             }
                             try {
@@ -99,7 +99,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 const patternBindings = {};
                                 for (const v in denormBinding) {
                                     let bound = denormBinding[v];
-                                    if (bound != null && bound.token === "blank") {
+                                    if (bound?.token === "blank") {
                                         bound = {
                                             token: "blank",
                                             value: bound.value,
@@ -252,21 +252,12 @@ QueryFilters.run = function (filterExpr, bindings, nullifyFilters, dataset, env,
             const ebv = QueryFilters.ebv(
                 QueryFilters.runFilter(filterExpr, thisDenormBindings, queryEngine, dataset, env),
             );
-            if (QueryFilters.isEbvError(ebv)) {
-                // error
-                if (nullifyFilters) {
-                    const thisBindings = { __nullify__: true, bindings: bindings[i] };
-                    filteredBindings.push(thisBindings);
-                }
-            } else if (ebv === true) {
-                // true
+            if (ebv === true) {
                 filteredBindings.push(bindings[i]);
-            } else {
-                // false
-                if (nullifyFilters) {
-                    const thisBindings = { __nullify__: true, bindings: bindings[i] };
-                    filteredBindings.push(thisBindings);
-                }
+            } else if (nullifyFilters) {
+                // false or an error: keep the solution, marked for nullifying
+                const thisBindings = { __nullify__: true, bindings: bindings[i] };
+                filteredBindings.push(thisBindings);
             }
         }
         callback(null, filteredBindings);
@@ -417,7 +408,7 @@ QueryFilters.runAggregator = function (aggregator, bindingsGroup, queryEngine, d
                 const separator = aggregator.expression.separator ?? " ";
                 for (const solution of bindingsGroup) {
                     const ebv = aggregateValue(aggregator, solution, queryEngine, dataset, env);
-                    if (ebv != null && ebv.token === "literal") {
+                    if (ebv?.token === "literal") {
                         if (isDistinct) {
                             const key = Utils.hashTerm(ebv);
                             if (distinct[key] == null) {
@@ -526,42 +517,26 @@ QueryFilters.runExpression = function (filterExpr, bindings, queryEngine, datase
             if (filterExpr.primaryexpression == "var") {
                 // lookup the var in the bindings
                 return bindings[filterExpr.value.value];
-            } else {
+            } else if (typeof filterExpr.value != "object") {
                 // numeric, literal, etc...
-                if (typeof filterExpr.value != "object") {
-                    return filterExpr.value;
-                } else {
-                    if (filterExpr.value.type == null || typeof filterExpr.value.type != "object") {
-                        return filterExpr.value;
-                    } else {
-                        // type can be parsed as a hash using namespaces
-
-                        filterExpr.value.type = Utils.lexicalFormBaseUri(filterExpr.value.type, env);
-                        return filterExpr.value;
-                    }
-                }
+                return filterExpr.value;
+            } else if (filterExpr.value.type == null || typeof filterExpr.value.type != "object") {
+                return filterExpr.value;
+            } else {
+                // type can be parsed as a hash using namespaces
+                filterExpr.value.type = Utils.lexicalFormBaseUri(filterExpr.value.type, env);
+                return filterExpr.value;
             }
         } else {
-            throw "Unknown filter expression type";
+            throw new Error("Unknown filter expression type");
         }
     } else {
-        throw "Cannot find bound expressions in a no expression token";
+        throw new Error("Cannot find bound expressions in a no expression token");
     }
 };
 
 QueryFilters.isRDFTerm = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (
-        (val.token && val.token == "literal") ||
-        (val.token && val.token == "uri") ||
-        (val.token && val.token == "blank")
-    ) {
-        return true;
-    } else {
-        return false;
-    }
+    return val != null && (val.token == "literal" || val.token == "uri" || val.token == "blank");
 };
 
 /*
@@ -595,12 +570,9 @@ QueryFilters.RDFTermEquality = function (v1, v2, queryEngine, env) {
 };
 
 QueryFilters.isInteger = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (
-            val.type == xmlSchema + "integer" ||
+    return (
+        val?.token === "literal" &&
+        (val.type == xmlSchema + "integer" ||
             val.type == xmlSchema + "decimal" ||
             val.type == xmlSchema + "double" ||
             val.type == xmlSchema + "nonPositiveInteger" ||
@@ -614,69 +586,26 @@ QueryFilters.isInteger = function (val) {
             val.type == xmlSchema + "unsignedInt" ||
             val.type == xmlSchema + "unsignedShort" ||
             val.type == xmlSchema + "unsignedByte" ||
-            val.type == xmlSchema + "positiveInteger"
-        ) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+            val.type == xmlSchema + "positiveInteger")
+    );
 };
 
 QueryFilters.isFloat = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "float") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "float";
 };
 
 QueryFilters.isDecimal = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "decimal") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "decimal";
 };
 
 QueryFilters.isDouble = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (val.type == xmlSchema + "double") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token === "literal" && val.type == xmlSchema + "double";
 };
 
 QueryFilters.isNumeric = function (val) {
-    if (val == null) {
-        return false;
-    }
-    if (val.token === "literal") {
-        if (
-            val.type == xmlSchema + "integer" ||
+    return (
+        val?.token === "literal" &&
+        (val.type == xmlSchema + "integer" ||
             val.type == xmlSchema + "decimal" ||
             val.type == xmlSchema + "float" ||
             val.type == xmlSchema + "double" ||
@@ -691,31 +620,16 @@ QueryFilters.isNumeric = function (val) {
             val.type == xmlSchema + "unsignedInt" ||
             val.type == xmlSchema + "unsignedShort" ||
             val.type == xmlSchema + "unsignedByte" ||
-            val.type == xmlSchema + "positiveInteger"
-        ) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+            val.type == xmlSchema + "positiveInteger")
+    );
 };
 
 QueryFilters.isSimpleLiteral = function (val) {
-    if (val && val.token == "literal") {
-        if (val.type == null && val.lang == null) {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return val?.token == "literal" && val.type == null && val.lang == null;
 };
 
 QueryFilters.isXsdType = function (type, val) {
-    if (val && val.token == "literal") {
+    if (val?.token == "literal") {
         return val.type == xmlSchema + "" + type;
     } else {
         return false;
@@ -725,52 +639,44 @@ QueryFilters.isXsdType = function (type, val) {
 QueryFilters.ebv = function (term) {
     if (term == null || QueryFilters.isEbvError(term)) {
         return QueryFilters.ebvError();
-    } else {
-        if (term.token && term.token === "literal") {
-            if (
-                term.type == xmlSchema + "integer" ||
-                term.type == xmlSchema + "decimal" ||
-                term.type == xmlSchema + "double" ||
-                term.type == xmlSchema + "nonPositiveInteger" ||
-                term.type == xmlSchema + "negativeInteger" ||
-                term.type == xmlSchema + "long" ||
-                term.type == xmlSchema + "int" ||
-                term.type == xmlSchema + "short" ||
-                term.type == xmlSchema + "byte" ||
-                term.type == xmlSchema + "nonNegativeInteger" ||
-                term.type == xmlSchema + "unsignedLong" ||
-                term.type == xmlSchema + "unsignedInt" ||
-                term.type == xmlSchema + "unsignedShort" ||
-                term.type == xmlSchema + "unsignedByte" ||
-                term.type == xmlSchema + "positiveInteger"
-            ) {
-                const tmp = Number.parseFloat(term.value);
-                if (Number.isNaN(tmp)) {
-                    return false;
-                } else {
-                    return tmp != 0;
-                }
-            } else if (term.type === xmlSchema + "boolean") {
-                return term.value === "true" || term.value === true || term.value === "True";
-            } else if (term.type === xmlSchema + "string") {
-                return term.value != "";
-            } else if (QueryFilters.isEbvError(term)) {
-                return term;
-            } else if (term.type == null) {
-                if (term.value != "") {
-                    return true;
-                } else {
-                    return false;
-                }
+    } else if (term.token === "literal") {
+        if (
+            term.type == xmlSchema + "integer" ||
+            term.type == xmlSchema + "decimal" ||
+            term.type == xmlSchema + "double" ||
+            term.type == xmlSchema + "nonPositiveInteger" ||
+            term.type == xmlSchema + "negativeInteger" ||
+            term.type == xmlSchema + "long" ||
+            term.type == xmlSchema + "int" ||
+            term.type == xmlSchema + "short" ||
+            term.type == xmlSchema + "byte" ||
+            term.type == xmlSchema + "nonNegativeInteger" ||
+            term.type == xmlSchema + "unsignedLong" ||
+            term.type == xmlSchema + "unsignedInt" ||
+            term.type == xmlSchema + "unsignedShort" ||
+            term.type == xmlSchema + "unsignedByte" ||
+            term.type == xmlSchema + "positiveInteger"
+        ) {
+            const tmp = Number.parseFloat(term.value);
+            if (Number.isNaN(tmp)) {
+                return false;
             } else {
-                return QueryFilters.ebvError();
+                return tmp != 0;
             }
-        } else if (term.token === "uri" || term.token === "blank") {
-            // an IRI or blank node has no effective boolean value
-            return QueryFilters.ebvError();
+        } else if (term.type === xmlSchema + "boolean") {
+            return term.value === "true" || term.value === true || term.value === "True";
+        } else if (term.type === xmlSchema + "string") {
+            return term.value != "";
+        } else if (term.type == null) {
+            return term.value != "";
         } else {
-            return term.value === true;
+            return QueryFilters.ebvError();
         }
+    } else if (term.token === "uri" || term.token === "blank") {
+        // an IRI or blank node has no effective boolean value
+        return QueryFilters.ebvError();
+    } else {
+        return term.value === true;
     }
 };
 
@@ -802,12 +708,10 @@ QueryFilters.isEbvError = function (term) {
 QueryFilters.ebvBoolean = function (bool) {
     if (QueryFilters.isEbvError(bool)) {
         return bool;
+    } else if (bool === true) {
+        return QueryFilters.ebvTrue();
     } else {
-        if (bool === true) {
-            return QueryFilters.ebvTrue();
-        } else {
-            return QueryFilters.ebvFalse();
-        }
+        return QueryFilters.ebvFalse();
     }
 };
 
@@ -832,7 +736,7 @@ QueryFilters.runRelationalFilter = function (filterExpr, op1, op2, bindings, que
     } else if (operator === ">=") {
         return QueryFilters.runGtEqFunction(op1, op2, bindings);
     } else {
-        throw "Error applying relational filter, unknown operator";
+        throw new Error("Error applying relational filter, unknown operator");
     }
 };
 
@@ -861,7 +765,7 @@ QueryFilters.lexicalForm = function (value, type) {
     let lexical = "" + value;
     if (
         typeof value === "number" &&
-        lexical.indexOf("e") !== -1 &&
+        lexical.includes("e") &&
         type !== xmlSchema + "double" &&
         type !== xmlSchema + "float"
     ) {
@@ -874,7 +778,7 @@ QueryFilters.lexicalForm = function (value, type) {
 // A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
 const smallDecimal = function (lexical) {
     const [mantissa, exponent] = lexical.split("e");
-    const sign = mantissa[0] === "-" ? "-" : "";
+    const sign = mantissa.startsWith("-") ? "-" : "";
     const digits = mantissa.replace("-", "").replace(".", "");
     return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
 };
@@ -882,7 +786,7 @@ const smallDecimal = function (lexical) {
 // A computed literal as a value of a solution: expressions compute literals with a number or boolean
 // value, while stored literals carry their lexical form as a string.
 QueryFilters.resultTerm = function (term) {
-    if (term == null || term.value == null || typeof term.value === "string") {
+    if (term?.value == null || typeof term.value === "string") {
         return term;
     }
     const copy = Utils.clone(term);
@@ -920,7 +824,7 @@ QueryFilters.effectiveTypeValue = function (val) {
         }
     } else {
         // @todo
-        throw "value not supported in operations yet";
+        throw new Error("value not supported in operations yet");
     }
 };
 
@@ -933,7 +837,7 @@ QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, datase
 
     for (const operand of filterExpr.operands) {
         let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-        if (QueryFilters.isEbvError(ebv) == false) {
+        if (!QueryFilters.isEbvError(ebv)) {
             ebv = QueryFilters.ebv(ebv);
         }
         if (acum == null) {
@@ -948,10 +852,8 @@ QueryFilters.runOrFunction = function (filterExpr, bindings, queryEngine, datase
             }
         } else if (ebv === true) {
             acum = true;
-        } else {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            }
+        } else if (QueryFilters.isEbvError(acum)) {
+            acum = QueryFilters.ebvError();
         }
     }
 
@@ -968,7 +870,7 @@ QueryFilters.runAndFunction = function (filterExpr, bindings, queryEngine, datas
     for (const operand of filterExpr.operands) {
         let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
 
-        if (QueryFilters.isEbvError(ebv) == false) {
+        if (!QueryFilters.isEbvError(ebv)) {
             ebv = QueryFilters.ebv(ebv);
         }
 
@@ -1023,7 +925,8 @@ QueryFilters.runCompare = function (op1, op2) {
     const isValid = function (op, value) {
         return (
             value !== undefined &&
-            (value === value || (QueryFilters.isNumeric(op) && (op.value === "NaN" || typeof op.value === "number")))
+            (!Number.isNaN(value) ||
+                (QueryFilters.isNumeric(op) && (op.value === "NaN" || typeof op.value === "number")))
         );
     };
     const v1 = QueryFilters.effectiveTypeValue(op1);
@@ -1357,7 +1260,7 @@ QueryFilters.runBuiltInCall = function (builtincall, args, bindings, queryEngine
                     // RFC 4647 basic filtering: the range equals the tag or is a prefix ending before a '-'
                     const tag = lang.value.toLowerCase();
                     const range = langRange.value.toLowerCase();
-                    return QueryFilters.ebvBoolean(tag === range || tag.indexOf(range + "-") === 0);
+                    return QueryFilters.ebvBoolean(tag === range || tag.startsWith(range + "-"));
                 }
             } else {
                 return QueryFilters.ebvError();
@@ -1446,20 +1349,20 @@ QueryFilters.runRegex = function (text, pattern, flags, bindings, queryEngine, d
         flags = QueryFilters.runFilter(flags, bindings, queryEngine, dataset, env);
     }
 
-    if (pattern != null && pattern.token === "literal" && (flags == null || flags.token === "literal")) {
+    if (pattern?.token === "literal" && (flags == null || flags.token === "literal")) {
         pattern = pattern.value;
         flags = flags == null ? null : flags.value;
     } else {
         return QueryFilters.ebvError();
     }
 
-    if (text != null && text.token == "var") {
+    if (text?.token == "var") {
         if (bindings[text.value] != null) {
             text = bindings[text.value];
         } else {
             return QueryFilters.ebvError();
         }
-    } else if (text != null && text.token === "literal") {
+    } else if (text?.token === "literal") {
         if (text.type == null || QueryFilters.isXsdType("string", text)) {
             text = text.value;
         } else {

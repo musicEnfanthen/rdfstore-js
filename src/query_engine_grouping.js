@@ -32,13 +32,13 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                         if (currentOrderClause.token === "var") {
                             orderVariable = currentOrderClause.value;
 
-                            if (initialized == false) {
+                            if (!initialized) {
                                 order.push(orderVariable);
                             }
                             kk();
                         } else if (currentOrderClause.token === "aliased_expression") {
                             orderVariable = currentOrderClause.alias.value;
-                            if (initialized == false) {
+                            if (!initialized) {
                                 order.push(orderVariable);
                             }
 
@@ -72,7 +72,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                             // In this case, we create an additional variable in the binding to hold the group variable value:
                             // one per group clause, registered even if the first solution fails to evaluate
                             orderVariable = "groupCondition" + group.indexOf(currentOrderClause);
-                            if (initialized == false) {
+                            if (!initialized) {
                                 order.push(orderVariable);
                             }
                             this.copyDenormalizedBindings([currentBindings], queryEnv.outCache, (denormBindings) => {
@@ -93,7 +93,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                         }
                     },
                     () => {
-                        if (initialized == false) {
+                        if (!initialized) {
                             initialized = true;
                         }
                         if (mustAddBindings === true) {
@@ -201,11 +201,7 @@ QueryEngineGrouping.checkGroupSemantics = function (groupVars, projectionVars) {
             if (projection[projectionVar.value.value] == null) {
                 return false;
             }
-        } else if (
-            projectionVar.kind === "aliased" &&
-            projectionVar.expression &&
-            projectionVar.expression.primaryexpression === "var"
-        ) {
+        } else if (projectionVar.kind === "aliased" && projectionVar.expression?.primaryexpression === "var") {
             if (projection[projectionVar.expression.value.value] == null) {
                 return false;
             }

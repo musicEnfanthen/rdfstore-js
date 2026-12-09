@@ -120,19 +120,17 @@ Tree.prototype.__search = function (tree, key, node, f, checkExists) {
     }
 
     if (idx < node.numberActives && tree.comparator(node.keys[idx].key, key) === 0) {
-        if (checkExists != null && checkExists == true) {
+        if (checkExists) {
             f(true);
         } else {
             f(node.keys[idx].data);
         }
+    } else if (node.isLeaf === true) {
+        f(null);
     } else {
-        if (node.isLeaf === true) {
-            f(null);
-        } else {
-            tree._diskRead(node.children[idx], (childNode) => {
-                tree.__search(tree, key, childNode, f, checkExists);
-            });
-        }
+        tree._diskRead(node.children[idx], (childNode) => {
+            tree.__search(tree, key, childNode, f, checkExists);
+        });
     }
 };
 
@@ -407,13 +405,13 @@ Tree.prototype.__deleteSearchNode = function (tree, key, node, callback) {
                         tree._moveKey(parent, i, right, () => {
                             tree.__deleteSearchNode(tree, key, childNode, callback);
                         });
-                    } else if (lsibling != null && lsibling.numberActives === tree.order - 1) {
+                    } else if (lsibling?.numberActives === tree.order - 1) {
                         // The current node has (t - 1) keys but the left sibling has (t - 1) keys
                         tree._mergeSiblings(parent, i, left, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });
-                    } else if (rsibling != null && rsibling.numberActives === tree.order - 1) {
-                        // The current node has (t - 1) keys but the left sibling has (t - 1) keys
+                    } else if (rsibling?.numberActives === tree.order - 1) {
+                        // The current node has (t - 1) keys but the right sibling has (t - 1) keys
                         tree._mergeSiblings(parent, i, right, (mergedNode) => {
                             tree.__deleteSearchNode(tree, key, mergedNode, callback);
                         });

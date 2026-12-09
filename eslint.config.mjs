@@ -16,6 +16,12 @@ const rules = {
     "no-empty": "error",
     // A nested callback's err or result gets its own name (loadErr), not the outer one.
     "no-shadow": "error",
+    // An if that is the only statement of an else block becomes an else if.
+    "no-lonely-if": "error",
+    // NaN checks use Number.isNaN, not a comparison of a value with itself.
+    "no-self-compare": "error",
+    // Errors are Error objects, with a message and a stack.
+    "no-throw-literal": "error",
     // Number.isNaN and Number.isFinite don't coerce their argument (a Date or a string is never NaN);
     // the global functions do. Number.parseInt and Number.parseFloat for consistency.
     "no-restricted-globals": [

@@ -55,15 +55,15 @@ RDFModel.UrisMap.prototype.values = function () {
 };
 
 RDFModel.UrisMap.prototype.get = function (prefix) {
-    if (prefix.indexOf(" ") != -1) {
-        throw "Prefix must not contain any whitespaces";
+    if (prefix.includes(" ")) {
+        throw new Error("Prefix must not contain any whitespaces");
     }
     return this[prefix];
 };
 
 RDFModel.UrisMap.prototype.remove = function (prefix) {
-    if (prefix.indexOf(" ") != -1) {
-        throw "Prefix must not contain any whitespaces";
+    if (prefix.includes(" ")) {
+        throw new Error("Prefix must not contain any whitespaces");
     }
 
     delete this[prefix];
@@ -72,8 +72,8 @@ RDFModel.UrisMap.prototype.remove = function (prefix) {
 };
 
 RDFModel.UrisMap.prototype.set = function (prefix, iri) {
-    if (prefix.indexOf(" ") != -1) {
-        throw "Prefix must not contain any whitespaces";
+    if (prefix.includes(" ")) {
+        throw new Error("Prefix must not contain any whitespaces");
     }
 
     this[prefix] = iri;
@@ -119,7 +119,7 @@ RDFModel.UrisMap.prototype.resolve = function (curie) {
 RDFModel.UrisMap.prototype.shrink = function (iri) {
     for (const ns in this) {
         const prefix = this[ns];
-        if (iri.indexOf(prefix) === 0) {
+        if (iri.startsWith(prefix)) {
             if (prefix !== "" && ns != "defaultNs") {
                 const suffix = iri.split(prefix)[1];
                 return ns + ":" + suffix;
@@ -143,7 +143,7 @@ RDFModel.Profile.prototype.importProfile = function (profile, override) {
 };
 
 RDFModel.Profile.prototype.resolve = function (toResolve) {
-    if (toResolve.indexOf(":") != -1) {
+    if (toResolve.includes(":")) {
         return this.prefixes.resolve(toResolve);
     } else if (this.terms[toResolve] != null) {
         return this.terms.resolve(toResolve);
@@ -475,7 +475,7 @@ RDFModel.Graph.prototype.add = function (triple) {
 
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
     this.actions.push(tripleAction);
-    if (run == true) {
+    if (run) {
         for (let i = 0; i < this.triples.length; i++) {
             this.triples[i] = tripleAction(this.triples[i]);
         }
@@ -638,7 +638,7 @@ RDFModel.buildBlankNode = function (value, bindings, engine, env) {
     if (value.valuetmp != null) {
         value.value = value.valuetmp;
     }
-    if (value.value.indexOf("_:") === 0) {
+    if (value.value.startsWith("_:")) {
         value.value = value.value.split("_:")[1];
     }
     return new RDFModel.BlankNode(value.value);
@@ -651,14 +651,12 @@ RDFModel.buildLiteral = function (value, bindings, engine, env) {
 RDFModel.buildNamedNode = function (value, bindings, engine, env) {
     if (value.value != null) {
         return new RDFModel.NamedNode(value);
+    } else if (value.prefix != null) {
+        const prefix = engine.resolveNsInEnvironment(value.prefix, env);
+        value.value = prefix + value.suffix;
+        return new RDFModel.NamedNode(value);
     } else {
-        if (value.prefix != null) {
-            const prefix = engine.resolveNsInEnvironment(value.prefix, env);
-            value.value = prefix + value.suffix;
-            return new RDFModel.NamedNode(value);
-        } else {
-            return new RDFModel.NamedNode(value);
-        }
+        return new RDFModel.NamedNode(value);
     }
 };
 

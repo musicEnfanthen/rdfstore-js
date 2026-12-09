@@ -185,15 +185,13 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
             graph: node.graph,
             internal: internal,
         };
+    } else if (node.token != null) {
+        throw new NonSupportedSparqlFeatureError(
+            node.token,
+            "Non implemented SPARQL graph pattern: '" + node.token + "'",
+        );
     } else {
-        if (node.token != null) {
-            throw new NonSupportedSparqlFeatureError(
-                node.token,
-                "Non implemented SPARQL graph pattern: '" + node.token + "'",
-            );
-        } else {
-            throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
-        }
+        throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
     }
 };
 
@@ -208,7 +206,7 @@ AbstractQueryTree.translatePathExpressionsInBGP = function (bgp, env) {
     const triples = [];
     const paths = [];
     for (const triple of bgp.value) {
-        if (triple.predicate != null && triple.predicate.token === "path") {
+        if (triple.predicate?.token === "path") {
             const path = AbstractQueryTree.normalizePath(triple.predicate);
             if (isPlainPath(path)) {
                 expandPlainPath(triple.subject, path, triple.object, triple.graph, triples);
@@ -408,14 +406,14 @@ AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
-                if (triple[component] != null && triple[component].token === "var") {
+                if (triple[component]?.token === "var") {
                     acum[triple[component].value] = true;
                 }
             });
         }
     } else if (aqt.kind === "PATH") {
         [aqt.subject, aqt.object].forEach((term) => {
-            if (term != null && term.token === "var") {
+            if (term?.token === "var") {
                 acum[term.value] = true;
             }
         });
@@ -490,7 +488,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
-        throw "Unknown pattern: " + aqt.kind;
+        throw new Error("Unknown pattern: " + aqt.kind);
     }
 
     return acum;
@@ -500,7 +498,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
  * Replaces bindings in an AQT
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
-    if (aqt.graph != null && aqt.graph.token && aqt.graph.token === "var" && bindings[aqt.graph.value] != null) {
+    if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
     }
     if (aqt.filter != null) {
@@ -558,7 +556,7 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
-        throw "Unknown pattern: " + aqt.kind;
+        throw new Error("Unknown pattern: " + aqt.kind);
     }
 
     return aqt;
@@ -570,7 +568,7 @@ AbstractQueryTree.prototype._bindTripleContext = function (triples, bindings) {
         delete triple["variables"];
         for (const p in triple) {
             const comp = triple[p];
-            if (comp != null && comp.token === "var" && bindings[comp.value] != null) {
+            if (comp?.token === "var" && bindings[comp.value] != null) {
                 triple[p] = bindings[comp.value];
             }
         }
@@ -621,128 +619,6 @@ AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
                     }
                     filterExpr.value = val;
                 }
-            }
-        }
-    }
-
-    return filterExpr;
-};
-
-/**
- * Replaces terms in an AQT
- */
-AbstractQueryTree.prototype.replace = function (aqt, from, to, ns) {
-    if (aqt.graph != null && aqt.graph.token && aqt.graph.token === from.token && aqt.graph.value == from.value) {
-        aqt.graph = Utils.clone(to, true);
-    }
-    if (aqt.filter != null) {
-        const acum = [];
-        for (const filter of aqt.filter) {
-            filter.value = this._replaceFilter(filter.value, from, to, ns);
-            acum.push(filter);
-        }
-        aqt.filter = acum;
-    }
-    if (aqt.kind === "select") {
-        aqt.pattern = this.replace(aqt.pattern, from, to, ns);
-    } else if (aqt.kind === "BGP") {
-        aqt.value = this._replaceTripleContext(aqt.value, from, to, ns);
-    } else if (aqt.kind === "PATH") {
-        const endpoints = this._replaceTripleContext([{ subject: aqt.subject, object: aqt.object }], from, to, ns)[0];
-        aqt.subject = endpoints.subject;
-        aqt.object = endpoints.object;
-    } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map((part) => this.replace(part, from, to, ns));
-    } else if (aqt.kind === "UNION") {
-        aqt.value[0] = this.replace(aqt.value[0], from, to, ns);
-        aqt.value[1] = this.replace(aqt.value[1], from, to, ns);
-    } else if (aqt.kind === "GRAPH") {
-        aqt.value = this.replace(aqt.value, from, to, ns);
-    } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
-        aqt.lvalue = this.replace(aqt.lvalue, from, to, ns);
-        aqt.rvalue = this.replace(aqt.rvalue, from, to, ns);
-    } else if (aqt.kind === "FILTER") {
-        aqt.value = this._replaceFilter(aqt.value, from, to, ns);
-    } else if (aqt.kind === "EXTEND") {
-        aqt.value = this.replace(aqt.value, from, to, ns);
-    } else if (aqt.kind === "EMPTY_PATTERN") {
-        // nothing
-    } else {
-        throw "Unknown pattern: " + aqt.kind;
-    }
-
-    return aqt;
-};
-
-AbstractQueryTree.prototype._replaceTripleContext = function (triples, from, to, ns) {
-    for (const triple of triples) {
-        for (const p in triple) {
-            const comp = triple[p];
-            if (comp.token === "var" && from.token === "var" && comp.value === from.value) {
-                triple[p] = to;
-            } else if (comp.token === "blank" && from.token === "blank" && comp.value === from.value) {
-                triple[p] = to;
-            } else {
-                if (
-                    (comp.token === "literal" || comp.token === "uri") &&
-                    (from.token === "literal" || from.token === "uri") &&
-                    comp.token === from.token &&
-                    Utils.lexicalFormTerm(comp, ns)[comp.token] === Utils.lexicalFormTerm(from, ns)[comp.token]
-                ) {
-                    triple[p] = to;
-                }
-            }
-        }
-    }
-
-    return triples;
-};
-
-AbstractQueryTree.prototype._replaceFilter = function (filterExpr, from, to, ns) {
-    if (filterExpr.expressionType != null) {
-        const expressionType = filterExpr.expressionType;
-        if (expressionType == "relationalexpression") {
-            filterExpr.op1 = this._replaceFilter(filterExpr.op1, from, to, ns);
-            filterExpr.op2 = this._replaceFilter(filterExpr.op2, from, to, ns);
-        } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            for (let i = 0; i < filterExpr.operands.length; i++) {
-                filterExpr.operands[i] = this._replaceFilter(filterExpr.operands[i], from, to, ns);
-            }
-        } else if (expressionType == "additiveexpression") {
-            filterExpr.summand = this._replaceFilter(filterExpr.summand, from, to, ns);
-            for (const summand of filterExpr.summands) {
-                summand.expression = this._replaceFilter(summand.expression, from, to, ns);
-            }
-        } else if (expressionType == "builtincall") {
-            for (let i = 0; i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._replaceFilter(filterExpr.args[i], from, to, ns);
-            }
-        } else if (expressionType == "multiplicativeexpression") {
-            filterExpr.factor = this._replaceFilter(filterExpr.factor, from, to, ns);
-            for (const factor of filterExpr.factors) {
-                factor.expression = this._replaceFilter(factor.expression, from, to, ns);
-            }
-        } else if (expressionType == "unaryexpression") {
-            filterExpr.expression = this._replaceFilter(filterExpr.expression, from, to, ns);
-        } else if (expressionType == "irireforfunction") {
-            for (let i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._replaceFilter(filterExpr.args[i], from, to, ns);
-            }
-        } else if (expressionType == "atomic") {
-            let val = null;
-            if (filterExpr.primaryexpression == from.token && filterExpr.value == from.value) {
-                val = to.value;
-            } else if (filterExpr.primaryexpression == "iri" && from.token == "uri" && filterExpr.value == from.value) {
-                val = to.value;
-            }
-
-            if (val != null) {
-                if (to.token === "uri") {
-                    filterExpr.primaryexpression = "iri";
-                } else {
-                    filterExpr.primaryexpression = to.token;
-                }
-                filterExpr.value = val;
             }
         }
     }
