@@ -1,4 +1,4 @@
-const { checkQueries, createEngine, execute, termRows } = require("./helpers/engine_helper");
+const { checkQueries, createEngine, engineWith, execute, queryRows, termRows } = require("./helpers/engine_helper");
 const { rejection } = require("./helpers/promises_helper");
 
 describe("QueryFilters via the engine", () => {
@@ -245,6 +245,20 @@ describe("QueryFilters via the engine", () => {
             ["SELECT ?t { :a :t ?t FILTER(?t) }", ["t"], []],
             ["SELECT ?t { :a :t ?t FILTER(!?t) }", ["t"], []],
         ]);
+    });
+
+    describe("should give an error for the effective boolean value of an IRI, which filters the solution out", () => {
+        [
+            { name: "for the IRI", filter: "FILTER(?v)" },
+            { name: "for its negation", filter: "FILTER(!?v)" },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const engine = await engineWith(":a :p :u");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s :p ?v " + testCase.filter + " }", ["s"]);
+                expect(rows).toEqual([]);
+            });
+        });
     });
 
     it("should give the value of a valid xsd:boolean as its effective boolean value, false for an invalid one", async () => {
