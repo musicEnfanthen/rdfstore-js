@@ -111,7 +111,7 @@ QueryPlanDPSize.executeAndBGPsGroups = function (bgps) {
             }
         }
 
-        if (Utils.size(toJoin) === 0) {
+        if (Object.keys(toJoin).length === 0) {
             // we haven't found a single existing group sharing vars
             // with the BGP. We need to create a new group only for this BGP.
             newGroups["g" + groupId] = [bgp];
@@ -154,7 +154,7 @@ QueryPlanDPSize.intersectionSize = function (leftPlan, rightPlan) {
  */
 QueryPlanDPSize.createJoinTree = function (leftPlan, rightPlan) {
     const varsLeft = "/" + leftPlan.vars.join("/") + "/";
-    const accumVars = leftPlan.vars.concat([]);
+    const accumVars = [...leftPlan.vars];
 
     const join = [];
 
@@ -639,7 +639,8 @@ QueryPlanDPSize.hashJoinBindings = function (bindingsA, bindingsB, leftOuter, le
         if (key === null) {
             wildcards.push(i);
         } else {
-            (buckets[key] = buckets[key] || []).push(i);
+            buckets[key] ??= [];
+            buckets[key].push(i);
         }
     }
 

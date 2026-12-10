@@ -664,7 +664,8 @@ QueryFilters.ebv = function (term) {
                 return tmp != 0;
             }
         } else if (term.type === xmlSchema + "boolean") {
-            return term.value === "true" || term.value === true || term.value === "True";
+            // the value of a valid lexical form, false for an invalid one (SPARQL 1.1, 17.2.2)
+            return booleanValue(term.value) === true;
         } else if (term.type === xmlSchema + "string") {
             return term.value != "";
         } else if (term.type == null) {
@@ -801,19 +802,7 @@ QueryFilters.effectiveTypeValue = function (val) {
         } else if (val.type == xmlSchema + "date" || val.type == xmlSchema + "dateTime") {
             return dateValue(val.value, val.type);
         } else if (val.type == xmlSchema + "boolean") {
-            return val.value === true ||
-                val.value === "true" ||
-                val.value === "1" ||
-                val.value === 1 ||
-                val.value === true
-                ? true
-                : val.value === false ||
-                    val.value === "false" ||
-                    val.value === "0" ||
-                    val.value === 0 ||
-                    val.value === false
-                  ? false
-                  : undefined;
+            return booleanValue(val.value) ?? undefined;
         } else if (val.type == xmlSchema + "string") {
             return val.value === null || val.value === undefined ? undefined : "" + val.value;
         } else if (val.type == null) {
@@ -1152,7 +1141,7 @@ QueryFilters.runArguments = function (args, bindings, queryEngine, dataset, env)
 const customFunctionArguments = function (ops) {
     return ops.map((op) => {
         const term = Utils.resultTerm(op);
-        return term === op && term != null && typeof term === "object" ? Object.assign({}, term) : term;
+        return term === op && term != null && typeof term === "object" ? { ...term } : term;
     });
 };
 

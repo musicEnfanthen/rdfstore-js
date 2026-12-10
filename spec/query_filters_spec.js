@@ -160,9 +160,6 @@ describe("QueryFilters", () => {
         const custom = createLiteral("z", "http://example/c");
         const date = createLiteral("2020-01-01", xsd + "date");
         const dateTime = createLiteral("2020-01-01T00:00:00Z", xsd + "dateTime");
-        const relational = function (operator, a, b) {
-            return QueryFilters.runRelationalFilter({ operator: operator }, a, b, {}, null, null, null);
-        };
 
         // <, >, <= and >= on values that can't be compared are an error
         expect(QueryFilters.isEbvError(relational(">", english, one))).toBe(true);
@@ -193,6 +190,17 @@ describe("QueryFilters", () => {
             QueryFilters.isEbvError(
                 relational("=", createLiteral("yes", xsd + "boolean"), createLiteral("no", xsd + "boolean")),
             ),
+        ).toBe(true);
+    });
+
+    it("should ignore whitespace around an xsd:boolean lexical form when comparing", () => {
+        const boolean = "http://www.w3.org/2001/XMLSchema#boolean";
+
+        expect(relational("=", createLiteral(" true ", boolean), createLiteral("true", boolean)).value).toBe(true);
+        expect(relational("<", createLiteral("\t0\n", boolean), createLiteral("1", boolean)).value).toBe(true);
+        // an invalid lexical form stays an error, with or without whitespace
+        expect(
+            QueryFilters.isEbvError(relational("<", createLiteral(" maybe ", boolean), createLiteral("true", boolean))),
         ).toBe(true);
     });
 
@@ -342,4 +350,8 @@ function createLiteral(value, type) {
         type: type,
         value: value,
     };
+}
+
+function relational(operator, a, b) {
+    return QueryFilters.runRelationalFilter({ operator: operator }, a, b, {}, null, null, null);
 }

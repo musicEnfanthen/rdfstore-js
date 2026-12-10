@@ -25,7 +25,9 @@ class SparqlParserError extends Error {
  * Based on <http://www.w3.org/2001/sw/DataAccess/rq23/rq24-algebra.html>
  * W3C's note
  */
-const AbstractQueryTree = function () {};
+const AbstractQueryTree = function () {
+    // Intentionally left empty: the parsing and rewriting methods live on the prototype.
+};
 
 // The builtins QueryFilters.runBuiltInCall evaluates; the grammar parses every SPARQL 1.1 builtin.
 const IMPLEMENTED_BUILTINS = new Set([
@@ -511,10 +513,8 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     }
     if (aqt.kind === "select") {
         aqt.pattern = this.bind(aqt.pattern, bindings);
-        //acum = this.collectBasicTriples(aqt.pattern,acum);
     } else if (aqt.kind === "BGP") {
         aqt.value = this._bindTripleContext(aqt.value, bindings);
-        //acum = acum.concat(aqt.value);
     } else if (aqt.kind === "PATH") {
         if (aqt.subject.token === "var" && bindings[aqt.subject.value] != null) {
             aqt.subject = bindings[aqt.subject.value];

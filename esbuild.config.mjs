@@ -1,6 +1,6 @@
 import * as esbuild from "esbuild";
-import { fileURLToPath } from "url";
-import { dirname, resolve } from "path";
+import { fileURLToPath } from "node:url";
+import { dirname, resolve } from "node:path";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -32,8 +32,14 @@ const common = {
     plugins: [n3ParserOnly],
     platform: "browser",
     target: "es2022",
-    // Node built-ins are not available in the browser
+    // Node built-ins are not available in the browser: each one src/ requires needs its node: name here,
+    // or the build fails with "Could not resolve"; the plain names are kept for dependencies that require
+    // them without the prefix
     alias: {
+        "node:http": emptyStub,
+        "node:https": emptyStub,
+        "node:url": emptyStub,
+        "node:fs": emptyStub,
         http: emptyStub,
         https: emptyStub,
         url: emptyStub,
