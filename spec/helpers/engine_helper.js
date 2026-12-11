@@ -5,11 +5,11 @@ const QueryEngine = require("../../src/query_engine").QueryEngine;
 const QuadBackend = require("../../src/quad_backend").QuadBackend;
 const Lexicon = require("../../src/lexicon").Lexicon;
 const Utils = require("../../src/utils");
-const { EX, XSD } = require("./term_helper");
+const { NS } = require("./term_helper");
 
-// the prefixes ":" (EX) and "xsd:" that checkQueries, engineWith, queryResults and queryRows put before the data
+// the prefixes ":" (NS.ex) and "xsd:" that checkQueries, engineWith, queryResults and queryRows put before the data
 // and the queries
-const PREFIXES = "PREFIX : <" + EX + "> PREFIX xsd: <" + XSD + "> ";
+const DEFAULT_PREFIXES = "PREFIX : <" + NS.ex + "> PREFIX xsd: <" + NS.xsd + "> ";
 
 /**
  * Inserts the data into a new engine, then runs each [query, variables, expected termRows] in order;
@@ -18,9 +18,9 @@ const PREFIXES = "PREFIX : <" + EX + "> PREFIX xsd: <" + XSD + "> ";
  */
 async function checkQueries(data, cases) {
     const engine = await createEngine();
-    await execute(engine, PREFIXES + "INSERT DATA { " + data + " }");
+    await execute(engine, DEFAULT_PREFIXES + "INSERT DATA { " + data + " }");
     for (const testCase of cases) {
-        const results = await execute(engine, PREFIXES + testCase[0]).catch((err) => {
+        const results = await execute(engine, DEFAULT_PREFIXES + testCase[0]).catch((err) => {
             fail(testCase[0] + ": " + err);
         });
         if (typeof testCase[1] === "function") {
@@ -56,7 +56,7 @@ function createEngine(options) {
  * engineWith(data[, options]): options as for createEngine.
  */
 function engineWith(data, options) {
-    return withPrefixes({}).engineWith(data, options);
+    return withPrefixes().engineWith(data, options);
 }
 
 /**
@@ -90,7 +90,7 @@ function queryEnv() {
  * For term objects, expected errors and results that are no rows (ASK, CONSTRUCT); queryRows otherwise.
  */
 function queryResults(engine, query) {
-    return withPrefixes({}).queryResults(engine, query);
+    return withPrefixes().queryResults(engine, query);
 }
 
 /**
@@ -98,7 +98,7 @@ function queryResults(engine, query) {
  * or rejects with its error.
  */
 function queryRows(engine, query, vars) {
-    return withPrefixes({}).queryRows(engine, query, vars);
+    return withPrefixes().queryRows(engine, query, vars);
 }
 
 /**
@@ -135,7 +135,7 @@ function termRows(results, vars) {
                 return (
                     v +
                     "=" +
-                    String(term.value).replace(EX, "") +
+                    String(term.value).replace(NS.ex, "") +
                     (term.type ? "^^" + term.type.replace(/.*#/, "") : "")
                 );
             })
@@ -144,17 +144,25 @@ function termRows(results, vars) {
 }
 
 /**
- * engineWith, queryResults and queryRows with more prefixes ({ name: iri }), declared after ":" and "xsd:":
+ * engineWith, queryResults and queryRows with more prefixes, declared after ":" and "xsd:": each argument is a prefix
+ * name, whose IRI comes from NS, or { name: iri } for IRIs that are themselves under test; a name without IRI throws:
  *
- *     const prefixed = withPrefixes({ foaf: FOAF });
+ *     const prefixed = withPrefixes("foaf");
  *     const engine = await prefixed.engineWith("_:x foaf:name 'Alice'");
  *     const rows = await prefixed.queryRows(engine, "SELECT ?name { ?x foaf:name ?name }", ["name"]);
  */
-function withPrefixes(prefixes) {
+function withPrefixes(...prefixes) {
     const declarations =
-        PREFIXES +
-        Object.entries(prefixes)
-            .map(([name, iri]) => "PREFIX " + name + ": <" + iri + "> ")
+        DEFAULT_PREFIXES +
+        prefixes
+            .flatMap((prefix) => (typeof prefix === "string" ? [[prefix, NS[prefix]]] : Object.entries(prefix)))
+            .map(([name, iri]) => {
+                // an unknown name or a typo would otherwise declare <undefined> and let specs pass on empty results
+                if (typeof iri !== "string") {
+                    throw new TypeError('no IRI for prefix "' + name + '"');
+                }
+                return "PREFIX " + name + ": <" + iri + "> ";
+            })
             .join("");
     const prefixedResults = (engine, query) => execute(engine, declarations + query);
     return {
