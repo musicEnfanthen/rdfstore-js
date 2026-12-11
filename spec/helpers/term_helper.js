@@ -21,10 +21,10 @@ function blank(value) {
 }
 
 /**
- * An xsd:integer literal term (its value as a string, "1").
+ * The error value of an expression, as the engine computes it (ebvError).
  */
-function integer(value) {
-    return literal(value, NS.xsd + "integer");
+function errorTerm() {
+    return literal(null, "https://github.com/antoniogarrote/js-tools/types#error");
 }
 
 /**
@@ -70,4 +70,4 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, integer, iri, literal, NS, quad, unknownTerm, variable };
+module.exports = { blank, errorTerm, iri, literal, NS, quad, unknownTerm, variable };
