@@ -1,18 +1,18 @@
 const QueryEngineModifiers = require("../src/query_engine_modifiers");
 const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("./helpers/engine_helper");
-const { blank, EX, FOAF, iri, literal, XSD } = require("./helpers/term_helper");
+const { blank, EX, FOAF, integer, iri, literal, XSD } = require("./helpers/term_helper");
 
 // engineWith and queryRows for the upstream specs, which use the FOAF vocabulary
 const prefixed = withPrefixes({ foaf: FOAF });
 
 // the callback methods as promises; their callbacks take no error argument
-const applySingleOrderByPromise = (engine, order, bindings) =>
-    new Promise((resolve) => {
-        engine.applySingleOrderBy(order, bindings, null, queryEnv(), resolve);
-    });
 const applyOrderByPromise = (engine, order, bindingsList) =>
     new Promise((resolve) => {
         engine.applyOrderBy(order, bindingsList, null, queryEnv(), resolve);
+    });
+const applySingleOrderByPromise = (engine, order, bindings) =>
+    new Promise((resolve) => {
+        engine.applySingleOrderBy(order, bindings, null, queryEnv(), resolve);
     });
 const extendBindingsPromise = (engine, projection, results) =>
     new Promise((resolve) => {
@@ -32,6 +32,55 @@ describe("QueryEngineModifiers", () => {
             "extendBindings",
             "projectBindings",
         ]);
+    });
+
+    describe("#applyLimitOffset()", () => {
+        it("... should return the solutions unchanged without LIMIT and OFFSET", () => {
+            const solutions = [1, 2, 3];
+
+            const result = QueryEngineModifiers.applyLimitOffset(null, null, solutions);
+
+            expect(result).toBe(solutions);
+        });
+
+        // the solutions are [1, 2, 3, 4, 5]
+        describe("... should return the solutions between OFFSET and LIMIT", () => {
+            [
+                { name: "for an OFFSET alone", offset: 2, limit: null, expected: [3, 4, 5] },
+                { name: "for a LIMIT alone", offset: null, limit: 2, expected: [1, 2] },
+                { name: "for OFFSET and LIMIT", offset: 1, limit: 2, expected: [2, 3] },
+                { name: "for LIMIT 0", offset: 0, limit: 0, expected: [] },
+                { name: "for a LIMIT beyond the end", offset: null, limit: 10, expected: [1, 2, 3, 4, 5] },
+                { name: "for an OFFSET beyond the end", offset: 10, limit: null, expected: [] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = QueryEngineModifiers.applyLimitOffset(
+                        testCase.offset,
+                        testCase.limit,
+                        [1, 2, 3, 4, 5],
+                    );
+
+                    expect(result).toEqual(testCase.expected);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should return at most LIMIT solutions (Limit1)", async () => {
+                const engine = await prefixed.engineWith(`
+                    _:x foaf:name 'Alice' .
+                    _:x foaf:mbox <mailto:alice@example.com> .
+                    _:y foaf:name 'Alice' .
+                    _:y foaf:mbox <mailto:asmith@example.com> .
+                    _:z foaf:name 'Alice' .
+                    _:z foaf:mbox <mailto:alice.smith@example.com> .
+                `);
+                const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
+
+                const rows = await prefixed.queryRows(engine, query, ["name"]);
+                expect(rows).toEqual(["name=Alice", "name=Alice"]);
+            });
+        });
     });
 
     describe("#applyModifier()", () => {
@@ -61,7 +110,7 @@ describe("QueryEngineModifiers", () => {
                 },
                 {
                     name: "for literals with different datatypes",
-                    solutions: [{ x: literal("1", XSD + "integer") }, { x: literal("1", XSD + "string") }],
+                    solutions: [{ x: integer("1") }, { x: literal("1", XSD + "string") }],
                     count: 2,
                 },
                 {
@@ -115,67 +164,6 @@ describe("QueryEngineModifiers", () => {
         });
     });
 
-    describe("#applyLimitOffset()", () => {
-        it("... should return the solutions unchanged without LIMIT and OFFSET", () => {
-            const solutions = [1, 2, 3];
-
-            const result = QueryEngineModifiers.applyLimitOffset(null, null, solutions);
-
-            expect(result).toBe(solutions);
-        });
-
-        // the solutions are [1, 2, 3, 4, 5]
-        describe("... should return the solutions between OFFSET and LIMIT", () => {
-            [
-                { name: "for an OFFSET alone", offset: 2, limit: null, expected: [3, 4, 5] },
-                { name: "for a LIMIT alone", offset: null, limit: 2, expected: [1, 2] },
-                { name: "for OFFSET and LIMIT", offset: 1, limit: 2, expected: [2, 3] },
-                { name: "for LIMIT 0", offset: 0, limit: 0, expected: [] },
-                { name: "for a LIMIT beyond the end", offset: null, limit: 10, expected: [1, 2, 3, 4, 5] },
-                { name: "for an OFFSET beyond the end", offset: 10, limit: null, expected: [] },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = QueryEngineModifiers.applyLimitOffset(
-                        testCase.offset,
-                        testCase.limit,
-                        [1, 2, 3, 4, 5],
-                    );
-
-                    expect(result).toEqual(testCase.expected);
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            it("... should return at most LIMIT solutions (Limit1)", async () => {
-                const engine = await prefixed.engineWith(`
-                    _:x foaf:name 'Alice' .
-                    _:x foaf:mbox <mailto:alice@example.com> .
-                    _:y foaf:name 'Alice' .
-                    _:y foaf:mbox <mailto:asmith@example.com> .
-                    _:z foaf:name 'Alice' .
-                    _:z foaf:mbox <mailto:alice.smith@example.com> .
-                `);
-                const query = "SELECT ?name WHERE { ?x foaf:name ?name } LIMIT 2";
-
-                const rows = await prefixed.queryRows(engine, query, ["name"]);
-                expect(rows).toEqual(["name=Alice", "name=Alice"]);
-            });
-        });
-    });
-
-    describe("#applySingleOrderBy()", () => {
-        it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
-            const engine = await createEngine();
-            const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
-            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
-
-            const result = await applySingleOrderByPromise(engine, order, bindings);
-            expect(result.binding).toBe(bindings);
-            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
-        });
-    });
-
     describe("#applyOrderBy()", () => {
         describe("... should return the solutions unchanged without ORDER BY", () => {
             [
@@ -196,9 +184,9 @@ describe("QueryEngineModifiers", () => {
             const engine = await createEngine();
             const order = selectUnit("SELECT * {} ORDER BY ?x DESC(?y)").order;
             const solutions = [
-                { x: literal("b"), y: literal("1", XSD + "integer") },
-                { x: literal("a"), y: literal("2", XSD + "integer") },
-                { x: literal("a"), y: literal("10", XSD + "integer") },
+                { x: literal("b"), y: integer("1") },
+                { x: literal("a"), y: integer("2") },
+                { x: literal("a"), y: integer("10") },
             ];
 
             const result = await applyOrderByPromise(engine, order, solutions);
@@ -293,6 +281,18 @@ describe("QueryEngineModifiers", () => {
         });
     });
 
+    describe("#applySingleOrderBy()", () => {
+        it("... should evaluate each ORDER BY expression on the solution, undefined for an unbound variable", async () => {
+            const engine = await createEngine();
+            const order = selectUnit("SELECT * {} ORDER BY ?x STR(?y) ?unbound").order;
+            const bindings = { x: iri(EX + "a"), y: iri(EX + "b") };
+
+            const result = await applySingleOrderByPromise(engine, order, bindings);
+            expect(result.binding).toBe(bindings);
+            expect(result.value).toEqual([iri(EX + "a"), literal(EX + "b"), undefined]);
+        });
+    });
+
     describe("#compareFilteredBindings()", () => {
         // compares the values of one ORDER BY key, as applySingleOrderBy gives them
         const compare = (engine, termA, termB, direction) =>
@@ -311,7 +311,7 @@ describe("QueryEngineModifiers", () => {
             {
                 name: "for a simple literal before a typed literal",
                 a: literal("z"),
-                b: literal("1", XSD + "integer"),
+                b: integer("1"),
             },
             {
                 name: "for an xsd:string like a simple literal, by value",
@@ -325,8 +325,8 @@ describe("QueryEngineModifiers", () => {
             },
             {
                 name: "for numbers by value, not by lexical form",
-                a: literal("2", XSD + "integer"),
-                b: literal("10", XSD + "integer"),
+                a: integer("2"),
+                b: integer("10"),
             },
         ];
 
@@ -374,8 +374,8 @@ describe("QueryEngineModifiers", () => {
 
         // the first keys are equal, the second key is DESC
         describe("... should compare the next key when the first ones are equal", () => {
-            const smaller = { value: [literal("a"), literal("1", XSD + "integer")] };
-            const greater = { value: [literal("a"), literal("2", XSD + "integer")] };
+            const smaller = { value: [literal("a"), integer("1")] };
+            const greater = { value: [literal("a"), integer("2")] };
             [
                 { name: "for a smaller second key first", first: smaller, second: greater, expected: 1 },
                 { name: "for a greater second key first", first: greater, second: smaller, expected: -1 },

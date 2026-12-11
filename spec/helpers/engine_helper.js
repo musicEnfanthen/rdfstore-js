@@ -60,6 +60,14 @@ function engineWith(data, options) {
 }
 
 /**
+ * The first unit of the parsed query as the engine executes it, after parseExecutableUnit (as executeQuery passes a
+ * SELECT to executeSelect, or _executeUpdateUnits an operation to _executeUpdateUnit).
+ */
+function executableUnit(query) {
+    return new AbstractQueryTree().parseExecutableUnit(selectUnit(query));
+}
+
+/**
  * As engine.execute, as a promise: the query runs unchanged (no prefixes, see queryResults); resolves with its result,
  * or rejects with its error.
  */
@@ -97,7 +105,15 @@ function queryRows(engine, query, vars) {
  * The first unit of the parsed query (for a SELECT: its projection, GROUP BY, HAVING, ORDER BY, …).
  */
 function selectUnit(query) {
-    return new AbstractQueryTree().parseQueryString(query).units[0];
+    return syntaxTree(query).units[0];
+}
+
+/**
+ * The parsed query as executeQuery and executeUpdate take it: its units and prologue, and for an update the prologue
+ * of each operation (prologues).
+ */
+function syntaxTree(query) {
+    return new AbstractQueryTree().parseQueryString(query);
 }
 
 /**
@@ -156,11 +172,13 @@ module.exports = {
     checkQueries,
     createEngine,
     engineWith,
+    executableUnit,
     execute,
     queryEnv,
     queryResults,
     queryRows,
     selectUnit,
+    syntaxTree,
     termRows,
     withPrefixes,
 };

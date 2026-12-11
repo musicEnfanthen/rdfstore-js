@@ -1,61 +1,28 @@
-const { AbstractQueryTree } = require("../src/abstract_query_tree");
 const QueryEngineQuery = require("../src/query_engine_query");
 const RDFModel = require("../src/rdf_model");
 const {
     createEngine,
     engineWith,
+    executableUnit,
     queryEnv,
     queryResults,
     queryRows,
-    selectUnit,
+    syntaxTree,
     termRows,
     withPrefixes,
 } = require("./helpers/engine_helper");
-const { rejection } = require("./helpers/promises_helper");
+const { rejection, settle } = require("./helpers/promises_helper");
 const { EX, iri } = require("./helpers/term_helper");
 
 // CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
 // a template (#508)
 const prefixed = withPrefixes({ ex: EX });
 
-// the callback methods as promises
-const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
-    new Promise((resolve, reject) => {
-        const syntaxTree = engine.abstractQueryTree.parseQueryString(query);
-        engine.executeQuery(
-            syntaxTree,
-            (err, result) => (err == null ? resolve(result) : reject(err)),
-            defaultDataset,
-            namedDataset,
-        );
-    });
-const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
-    new Promise((resolve, reject) => {
-        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, (err, result) =>
-            err == null ? resolve(result) : reject(err),
-        );
-    });
-const denormalizeBindingsListPromise = (engine, bindingsList) =>
-    new Promise((resolve) => {
-        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
-    });
-
-// the unit of the query as executeQuery passes it to executeSelect
-const executableUnit = (query) => new AbstractQueryTree().parseExecutableUnit(selectUnit(query));
-
 // the termRows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
 const resultRows = async (engine, result, variables) => {
     const bindingsList =
         result.denorm === true ? result.bindings : await denormalizeBindingsListPromise(engine, result);
     return termRows(bindingsList, variables);
-};
-
-// the form of an executeQuery result: "solutions" (an array), "boolean", "graph" (an RDFModel.Graph) or "other"
-const resultForm = (result) => {
-    if (Array.isArray(result)) return "solutions";
-    if (typeof result === "boolean") return "boolean";
-    if (result instanceof RDFModel.Graph) return "graph";
-    return "other";
 };
 
 // one "subject predicate object" string per triple of a CONSTRUCT graph, in N-Triples without "http://example/"
@@ -66,6 +33,20 @@ const tripleRows = (graph) =>
             [triple.subject, triple.predicate, triple.object].map((term) => term.toNT().replace(EX, "")).join(" "),
         );
 
+// the callback methods as promises
+const executeQueryPromise = (engine, query, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeQuery(syntaxTree(query), settle(resolve, reject), defaultDataset, namedDataset);
+    });
+const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
+    });
+const denormalizeBindingsListPromise = (engine, bindingsList) =>
+    new Promise((resolve) => {
+        engine.denormalizeBindingsList(bindingsList, queryEnv(), resolve);
+    });
+
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
         const names = Object.keys(QueryEngineQuery).sort();
@@ -74,11 +55,15 @@ describe("QueryEngineQuery", () => {
     });
 
     describe("#executeQuery()", () => {
-        // one query per query form; form: the form of its result
+        // one query per query form; form: its result as a matcher
         const queryForms = [
-            { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }", form: "solutions" },
-            { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }", form: "boolean" },
-            { name: "for a CONSTRUCT", query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }", form: "graph" },
+            { name: "for a SELECT", query: "SELECT ?o { ?s <http://example/p> ?o }", form: jasmine.any(Array) },
+            { name: "for an ASK", query: "ASK { ?s <http://example/p> ?o }", form: jasmine.any(Boolean) },
+            {
+                name: "for a CONSTRUCT",
+                query: "CONSTRUCT WHERE { ?s <http://example/p> ?o }",
+                form: jasmine.any(RDFModel.Graph),
+            },
         ];
 
         describe("... should give each query form its result", () => {
@@ -87,8 +72,7 @@ describe("QueryEngineQuery", () => {
                     const engine = await engineWith(':a :p "d"');
 
                     const result = await executeQueryPromise(engine, testCase.query);
-                    const form = resultForm(result);
-                    expect(form).toBe(testCase.form);
+                    expect(result).toEqual(testCase.form);
                 });
             });
         });
