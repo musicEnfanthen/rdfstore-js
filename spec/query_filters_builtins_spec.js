@@ -59,7 +59,7 @@ describe("QueryFiltersBuiltins", () => {
                 },
                 // SPARQL makes it an error (#516)
                 {
-                    name: "for STR of a blank node, false",
+                    name: "for STR of a blank node, the boolean literal false",
                     call: builtInCall("STR(?x)"),
                     bindings: { x: blank("_:b") },
                     expected: literal(false, NS.xsd + "boolean"),
@@ -151,7 +151,7 @@ describe("QueryFiltersBuiltins", () => {
                 },
                 // RDFTermEquality gives an error for them: they might be the same value
                 {
-                    name: "for sameTerm of different literals of an unknown type, false",
+                    name: "for sameTerm of different literals of an unknown type, the boolean literal false",
                     call: builtInCall("sameTerm(?x, ?y)"),
                     bindings: { x: literal("a", NS.ex + "t"), y: literal("b", NS.ex + "t") },
                     expected: literal(false, NS.xsd + "boolean"),
@@ -384,6 +384,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, testCase.variables);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
@@ -406,6 +407,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await createEngine();
 
                         const results = await queryResults(engine, testCase.query);
+
                         expect(results.length).toBe(1);
                         expect(results[0].v).toEqual(testCase.expected);
                     });
@@ -416,6 +418,7 @@ describe("QueryFiltersBuiltins", () => {
                 const engine = await engineWith(':a :p "x"');
 
                 const results = await queryResults(engine, "SELECT ?o (STR(?o) AS ?v) { :a :p ?o }");
+
                 expect(results.length).toBe(1);
                 expect(results[0].v).toEqual(results[0].o);
             });
@@ -447,6 +450,7 @@ describe("QueryFiltersBuiltins", () => {
 
                         const results = await queryResults(engine, testCase.query);
                         const labels = blankLabels(results, testCase.variables);
+
                         expect(labels).not.toContain(null);
                         expect(labels.length).toBe(testCase.count);
                         expect(new Set(labels).size).toBe(testCase.count);
@@ -462,6 +466,7 @@ describe("QueryFiltersBuiltins", () => {
                     'SELECT ?x ?y { ?s :p ?o BIND(BNODE("k") AS ?x) BIND(BNODE("k") AS ?y) }',
                 );
                 const labels = blankLabels(results, ["x", "y"]);
+
                 expect(labels.length).toBe(4);
                 expect(labels[1]).toBe(labels[0]);
                 expect(labels[3]).toBe(labels[2]);
@@ -481,6 +486,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(twoSolutions);
 
                         const rows = await queryRows(engine, testCase.query, ["x"]);
+
                         expect(rows).toEqual(["x=-"]);
                     });
                 });
@@ -494,6 +500,7 @@ describe("QueryFiltersBuiltins", () => {
                     "SELECT ?s { ?s :p ?o FILTER EXISTS { ?s ?q ?v FILTER(isBlank(BNODE())) } } ORDER BY ?s",
                     ["s"],
                 );
+
                 expect(rows).toEqual(["s=a", "s=b"]);
             });
 
@@ -501,6 +508,7 @@ describe("QueryFiltersBuiltins", () => {
                 const engine = await engineWith(twoSolutions);
 
                 const rows = await queryRows(engine, "SELECT ?s { ?s :p ?o BIND(BNODE() AS ?x) ?x ?q ?v }", ["s"]);
+
                 expect(rows).toEqual([]);
             });
 
@@ -513,6 +521,7 @@ describe("QueryFiltersBuiltins", () => {
                     "SELECT (COUNT(DISTINCT ?x) AS ?n) { ?x :q ?o FILTER(isBlank(?x)) }",
                     ["n"],
                 );
+
                 expect(rows).toEqual(["n=2^^integer"]);
             });
 
@@ -521,6 +530,7 @@ describe("QueryFiltersBuiltins", () => {
                 await queryResults(engine, "INSERT { ?x :u ?o . ?x :w ?s } WHERE { ?s :p ?o BIND(BNODE() AS ?x) }");
 
                 const rows = await queryRows(engine, "SELECT ?s ?o { ?x :u ?o ; :w ?s } ORDER BY ?s", ["s", "o"]);
+
                 expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
             });
 
@@ -533,6 +543,7 @@ describe("QueryFiltersBuiltins", () => {
                 );
                 const subjects = graph.toArray().map((triple) => triple.subject);
                 const kinds = subjects.map((subject) => subject.interfaceName);
+
                 expect(kinds).toEqual(["BlankNode", "BlankNode", "BlankNode", "BlankNode"]);
                 expect(new Set(subjects.map(String)).size).toBe(2);
             });
@@ -546,45 +557,33 @@ describe("QueryFiltersBuiltins", () => {
             return QueryFilters.runRegex(call.text, call.pattern, call.flags, bindings, null, null, queryEnv());
         };
 
-        describe("... should match the text against the pattern", () => {
+        describe("... should give the boolean literal true", () => {
             [
-                {
-                    name: "for a match",
-                    call: 'REGEX(?x, "^12")',
-                    bindings: { x: literal("123") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
-                {
-                    name: "for no match",
-                    call: 'REGEX(?x, "^2")',
-                    bindings: { x: literal("123") },
-                    expected: literal(false, NS.xsd + "boolean"),
-                },
+                { name: "for a match", call: 'REGEX(?x, "^12")', bindings: { x: literal("123") } },
                 {
                     name: "for an xsd:string",
                     call: 'REGEX(?x, "^12")',
                     bindings: { x: literal("123", NS.xsd + "string") },
-                    expected: literal(true, NS.xsd + "boolean"),
                 },
-                {
-                    name: "for flags in upper case",
-                    call: 'REGEX(?x, "A", "I")',
-                    bindings: { x: literal("a") },
-                    expected: literal(true, NS.xsd + "boolean"),
-                },
+                { name: "for flags in upper case", call: 'REGEX(?x, "A", "I")', bindings: { x: literal("a") } },
                 {
                     name: "for flags from a variable",
                     call: 'REGEX(?x, "A", ?f)',
                     bindings: { x: literal("a"), f: literal("i") },
-                    expected: literal(true, NS.xsd + "boolean"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = regex(testCase.call, testCase.bindings);
 
-                    expect(result).toEqual(testCase.expected);
+                    expect(result).toEqual(literal(true, NS.xsd + "boolean"));
                 });
             });
+        });
+
+        it("... should give the boolean literal false for no match", () => {
+            const result = regex('REGEX(?x, "^2")', { x: literal("123") });
+
+            expect(result).toEqual(literal(false, NS.xsd + "boolean"));
         });
 
         describe("... should give an error", () => {
@@ -654,6 +653,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(data);
 
                         const rows = await queryRows(engine, testCase.query, ["s"]);
+
                         expect(rows).toEqual(["s=a1", "s=a11"]);
                     });
                 });
@@ -751,6 +751,7 @@ describe("QueryFiltersBuiltins", () => {
                         const engine = await engineWith(":a :v 2");
 
                         const rows = await queryRows(engine, testCase.query, ["x"]);
+
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
