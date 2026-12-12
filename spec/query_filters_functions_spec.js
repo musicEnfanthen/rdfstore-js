@@ -713,6 +713,36 @@ describe("QueryFiltersFunctions", () => {
                 });
             });
 
+            // call: the cast; row: the value of ?v
+            describe("... should cast years before 1 and after 9999", () => {
+                [
+                    {
+                        name: "for a date before year 1",
+                        call: 'xsd:date("-0044-03-15")',
+                        row: "v=-0044-03-15^^date",
+                    },
+                    {
+                        name: "for a dateTime after year 9999",
+                        call: 'xsd:dateTime("12345-01-01T00:00:00Z")',
+                        row: "v=12345-01-01T00:00:00Z^^dateTime",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+
+                        const rows = await queryRows(engine, bindQuery(testCase.call), ["v"]);
+                        expect(rows).toEqual([testCase.row]);
+                    });
+                });
+            });
+
+            it("... should give an error for a year of more than four digits with a leading zero", async () => {
+                const engine = await createEngine();
+
+                const rows = await queryRows(engine, bindQuery('xsd:date("012345-01-01")'), ["v"]);
+                expect(rows).toEqual(["v=-"]);
+            });
+
             // call: the cast; expected: the value of ?v
             describe("... should cast with the XSD constructor functions", () => {
                 [
