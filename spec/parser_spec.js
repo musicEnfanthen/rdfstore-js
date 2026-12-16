@@ -64,6 +64,24 @@ describe("SparqlParser", () => {
             }
         });
 
+        // tag: the language tag in the query; lang: the language of the parsed literal
+        describe("should keep every subtag of a language tag, in lower case", () => {
+            [
+                { name: "for a script and a region", tag: "sr-Latn-RS", lang: "sr-latn-rs" },
+                { name: "for a region and a variant of digits", tag: "de-CH-1901", lang: "de-ch-1901" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = 'SELECT ?s { ?s ?p "y"@' + testCase.tag + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object.value).toBe("y");
+                    expect(object.lang).toBe(testCase.lang);
+                });
+            });
+        });
+
         it("should match keywords in any case", () => {
             const queries = [
                 'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',
