@@ -84,4 +84,30 @@ function mixinSetup(target, owner, coreFile, excluded) {
     return { ...mixinChecks(target, owner, coreFile, modules), modules: modules };
 }
 
-module.exports = { mixinChecks, mixinSetup };
+/**
+ * The names a module defines: its exports as `exported`, and under the name of each class the names it holds itself
+ * (`statics`) and those of its prototype (`methods`). Any exported function with such names counts as a class; one
+ * without them is listed only in `exported`. Each list is alphabetical, with the internal names (`_name`) last.
+ */
+function moduleNames(exports) {
+    const names = { exported: sortedNames(exports) };
+    for (const name of names.exported) {
+        if (typeof exports[name] !== "function") continue;
+
+        const statics = sortedNames(exports[name]);
+        const methods = sortedNames(exports[name].prototype ?? {});
+        if (statics.length > 0 || methods.length > 0) names[name] = { statics: statics, methods: methods };
+    }
+    return names;
+}
+
+/**
+ * The names an object holds itself, in alphabetical order, the internal ones (`_name`) last.
+ */
+function sortedNames(object) {
+    const names = Object.keys(object).sort((a, b) => a.localeCompare(b));
+    const isInternal = (name) => name.startsWith("_");
+    return [...names.filter((name) => !isInternal(name)), ...names.filter(isInternal)];
+}
+
+module.exports = { mixinChecks, mixinSetup, moduleNames };

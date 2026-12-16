@@ -17,6 +17,7 @@ const {
     registeredGraphs,
     resolveUri,
 } = require("./helpers/lexicon_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
 const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 
@@ -157,26 +158,25 @@ describe("QueryEngineUpdate", () => {
     };
 
     it("... should provide its functions", () => {
-        // the methods first, then the internal ones ("_"), each in alphabetical order
-        const names = Object.keys(QueryEngineUpdate).sort(
-            (a, b) => Number(a.startsWith("_")) - Number(b.startsWith("_")) || a.localeCompare(b),
-        );
+        const names = moduleNames(QueryEngineUpdate);
 
-        expect(names).toEqual([
-            "batchLoad",
-            "executeUpdate",
-            "instantiateTemplate",
-            "_batchLoadQuads",
-            "_blankOids",
-            "_executeClearGraph",
-            "_executeModifyQuery",
-            "_executeNestedUpdate",
-            "_executeQuadDelete",
-            "_executeQuadInsert",
-            "_executeUpdateUnit",
-            "_executeUpdateUnits",
-            "_releaseBlanks",
-        ]);
+        expect(names).toEqual({
+            exported: [
+                "batchLoad",
+                "executeUpdate",
+                "instantiateTemplate",
+                "_batchLoadQuads",
+                "_blankOids",
+                "_executeClearGraph",
+                "_executeModifyQuery",
+                "_executeNestedUpdate",
+                "_executeQuadDelete",
+                "_executeQuadInsert",
+                "_executeUpdateUnit",
+                "_executeUpdateUnits",
+                "_releaseBlanks",
+            ],
+        });
     });
 
     describe("#batchLoad()", () => {
