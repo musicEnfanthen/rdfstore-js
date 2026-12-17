@@ -567,12 +567,23 @@ describe("AbstractQueryTree", () => {
         });
 
         describe("via a query", () => {
-            it("... should reject a {n,m} modifier as unsupported, also with a FILTER", async () => {
-                const engine = await createEngine();
+            describe("... should reject a property path as unsupported (UnsupportedPropertyPaths)", () => {
+                [
+                    { name: "for a negated IRI", pattern: "?s !:p ?o" },
+                    { name: "for a negated property set", pattern: "?s !(:p|^:q) ?o" },
+                    { name: "for a {n} modifier", pattern: "?s :p{2} ?o" },
+                    { name: "for a {n,m} modifier", pattern: "?s :p{1,2} ?o" },
+                    { name: "for a {n,m} modifier of a sequence", pattern: "?s (:p/:p){1,2} ?o" },
+                    { name: "for a {n} modifier before a FILTER", pattern: "?s :p{2} ?o FILTER(true)" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
 
-                const err = await rejection(queryResults(engine, "SELECT * { ?s :p{2} ?o FILTER(true) }"));
+                        const err = await rejection(queryResults(engine, "SELECT * { " + testCase.pattern + " }"));
 
-                expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                    });
+                });
             });
         });
     });
@@ -1074,6 +1085,50 @@ describe("AbstractQueryTree", () => {
                 },
             ]);
             expect(first.object).not.toEqual(second.object);
+        });
+
+        // paths of IRIs, / and ^ only: they become triple patterns and never reach PropertyPaths
+        describe("via a query", () => {
+            const chain = ":x1 :p :x2 . :x2 :p :x3 . :x3 :p :x4";
+
+            // rows: the expected results, sorted
+            describe("... should follow a path of sequences and inverses", () => {
+                [
+                    {
+                        name: "for an inverse path",
+                        query: "SELECT ?a { :x2 ^:p ?a }",
+                        variables: ["a"],
+                        rows: ["a=x1"],
+                    },
+                    {
+                        name: "for a sequence with brackets",
+                        query: "SELECT ?a ?b { ?a :p/(:p) ?b }",
+                        variables: ["a", "b"],
+                        rows: ["a=x1 b=x3", "a=x2 b=x4"],
+                    },
+                    {
+                        name: "for a sequence with an inverse path",
+                        query: "SELECT ?a ?b { ?a :p/^:p ?b }",
+                        variables: ["a", "b"],
+                        rows: ["a=x1 b=x1", "a=x2 b=x2", "a=x3 b=x3"],
+                    },
+                    {
+                        name: "for a sequence in an OPTIONAL",
+                        query: "SELECT ?a ?b { ?a :p ?m OPTIONAL { ?a :p/:p ?b } }",
+                        variables: ["a", "b"],
+                        rows: ["a=x1 b=x3", "a=x2 b=x4", "a=x3 b=-"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(chain);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        const sorted = [...rows].sort();
+
+                        expect(sorted).toEqual(testCase.rows);
+                    });
+                });
+            });
         });
     });
 
