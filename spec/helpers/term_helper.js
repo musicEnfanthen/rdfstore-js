@@ -62,6 +62,14 @@ function parsedBlank(label) {
 }
 
 /**
+ * An IRI, as the parsers (SPARQL, Turtle, N3) give one written in full, with the prefix and suffix of a prefixed name
+ * as null.
+ */
+function parsedIri(value) {
+    return { token: "uri", value: value, prefix: null, suffix: null };
+}
+
+/**
  * A literal, as the document parsers (Turtle, N3, JSON-LD) give it, in its lexical form with the quotes and the
  * language tag or datatype ('"a"@en').
  */
@@ -90,4 +98,24 @@ function variable(name) {
     return { token: "var", value: name };
 }
 
-module.exports = { blank, errorTerm, iri, literal, NS, parsedBlank, parsedLiteral, quad, unknownTerm, variable };
+/**
+ * A variable in an expression, as the parser gives it.
+ */
+function variableExpression(name) {
+    return { token: "expression", expressionType: "atomic", primaryexpression: "var", value: variable(name) };
+}
+
+module.exports = {
+    blank,
+    errorTerm,
+    iri,
+    literal,
+    NS,
+    parsedBlank,
+    parsedIri,
+    parsedLiteral,
+    quad,
+    unknownTerm,
+    variable,
+    variableExpression,
+};

@@ -1,7 +1,15 @@
 const SparqlParser = require("../src/parser");
 
 const { moduleNames } = require("./helpers/module_helper");
-const { iri, NS, quad, variable } = require("./helpers/term_helper");
+const { blank, NS, parsedIri, quad, variable, variableExpression } = require("./helpers/term_helper");
+
+// an integer in an expression, as the parser gives it
+const integerExpression = (value) => ({
+    token: "expression",
+    expressionType: "atomic",
+    primaryexpression: "numericliteral",
+    value: { token: "literal", value: value, lang: null, type: NS.xsd + "integer" },
+});
 
 describe("SparqlParser", () => {
     it("... should provide its functions", () => {
@@ -11,62 +19,231 @@ describe("SparqlParser", () => {
     });
 
     describe("#parse()", () => {
-        it("should parse URIs with unescaped blank spaces", () => {
+        // more lenient than SPARQL, whose IRIREF has no spaces
+        it("... should parse URIs with unescaped blank spaces", () => {
             const query = "SELECT * { ?s :p <http://prauw.cs.vu.nl/foaf/Jan Top.rdf> }";
 
             const result = SparqlParser.parse(query).units[0];
             const object = result.pattern.patterns[0].triplesContext[0].object;
 
-            expect(object.value).toBe("http://prauw.cs.vu.nl/foaf/Jan Top.rdf");
+            expect(object).toEqual(parsedIri("http://prauw.cs.vu.nl/foaf/Jan Top.rdf"));
         });
 
-        it("should parse a custom function", () => {
+        it("... should parse a custom function", () => {
             const query = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(custom:hey(3,?date)) }";
+
             const result = SparqlParser.parse(query).units[0];
-            expect(result.pattern.filters[0].value.token).toBe("expression");
-            expect(result.pattern.filters[0].value.expressionType).toBe("custom");
-            expect(result.pattern.filters[0].value.name).toBe("hey");
-            expect(result.pattern.filters[0].value.args.length).toBe(2);
+
+            expect(result.pattern.filters).toEqual([
+                {
+                    token: "filter",
+                    value: {
+                        token: "expression",
+                        expressionType: "custom",
+                        name: "hey",
+                        args: [integerExpression("3"), variableExpression("date")],
+                    },
+                },
+            ]);
         });
 
-        it("should parse the isUri, isURI and ISURI functions", () => {
-            expect(() => {
-                const query1 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isURI(?x)) }";
-                const query2 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(isuri(?x)) }";
-                const query3 = "SELECT ?givenName WHERE { ?x foaf:givenName  ?givenName . filter(ISURI(?x)) }";
-                const queries = [query1, query2, query3];
-                for (let i = 0; i < queries.length; i++) {
-                    SparqlParser.parse(queries[i]);
-                }
-            }).not.toThrow();
-        });
-
-        it("should parse HAVING clauses", () => {
+        it("... should parse several HAVING conditions before ORDER BY and LIMIT", () => {
             const query =
                 "SELECT ?s (COUNT(?o) AS ?count) { ?s ?p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1) (?count < 10) ORDER BY ?count LIMIT 5";
-            let result = SparqlParser.parse(query).units[0];
-            expect(result.having.length).toBe(2);
-            expect(result.having[0].operator).toBe(">");
-            expect(result.having[0].op1.expressionType).toBe("aggregate");
-            expect(result.order.length).toBe(1);
-            expect(result.limit).toBe(5);
 
-            result = SparqlParser.parse("SELECT (COUNT(*) AS ?c) { ?s ?p ?o } having (COUNT(*) > 1)").units[0];
-            expect(result.having.length).toBe(1);
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.having).toEqual([
+                {
+                    token: "expression",
+                    expressionType: "relationalexpression",
+                    operator: ">",
+                    op1: {
+                        token: "expression",
+                        expressionType: "aggregate",
+                        aggregateType: "count",
+                        distinct: null,
+                        expression: variableExpression("o"),
+                    },
+                    op2: integerExpression("1"),
+                },
+                {
+                    token: "expression",
+                    expressionType: "relationalexpression",
+                    operator: "<",
+                    op1: variableExpression("count"),
+                    op2: integerExpression("10"),
+                },
+            ]);
+            expect(result.order).toEqual([{ direction: "ASC", expression: variableExpression("count") }]);
+            expect(result.limit).toBe(5);
         });
 
-        it("should parse double literals", () => {
-            const doubles = ["1e0", "1.5E2", ".5e-3", "2E+1"];
-            for (let i = 0; i < doubles.length; i++) {
-                const result = SparqlParser.parse("SELECT ?s { ?s ?p " + doubles[i] + " }").units[0];
-                const object = result.pattern.patterns[0].triplesContext[0].object;
-                expect(object.type).toBe("http://www.w3.org/2001/XMLSchema#double");
-                expect(object.value).toBe(doubles[i]);
-            }
+        it("... should parse HAVING without GROUP BY", () => {
+            const query = "SELECT (COUNT(*) AS ?c) { ?s ?p ?o } having (COUNT(*) > 1)";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.group).toBe(undefined);
+            expect(result.having).toEqual([
+                {
+                    token: "expression",
+                    expressionType: "relationalexpression",
+                    operator: ">",
+                    op1: {
+                        token: "expression",
+                        expressionType: "aggregate",
+                        aggregateType: "count",
+                        distinct: null,
+                        expression: "*",
+                    },
+                    op2: integerExpression("1"),
+                },
+            ]);
+        });
+
+        // number: the literal in the query, kept as its value
+        describe("... should parse a numeric literal", () => {
+            [
+                { name: "for a positive integer", number: "+1", type: NS.xsd + "integer" },
+                { name: "for a negative integer", number: "-1", type: NS.xsd + "integer" },
+                { name: "for a decimal", number: "1.5", type: NS.xsd + "decimal" },
+                { name: "for a decimal without a digit before the point", number: ".5", type: NS.xsd + "decimal" },
+                { name: "for a positive decimal", number: "+1.5", type: NS.xsd + "decimal" },
+                { name: "for a negative decimal", number: "-1.5", type: NS.xsd + "decimal" },
+                { name: "for a double with an exponent after an integer", number: "1e0", type: NS.xsd + "double" },
+                { name: "for a double with an exponent after a decimal", number: "1.5E2", type: NS.xsd + "double" },
+                {
+                    name: "for a double with a negative exponent and no digit before the point",
+                    number: ".5e-3",
+                    type: NS.xsd + "double",
+                },
+                { name: "for a double with a plus sign in the exponent", number: "2E+1", type: NS.xsd + "double" },
+                { name: "for a positive double", number: "+1e0", type: NS.xsd + "double" },
+                { name: "for a negative double", number: "-1e0", type: NS.xsd + "double" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.number + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({
+                        token: "literal",
+                        value: testCase.number,
+                        lang: null,
+                        type: testCase.type,
+                    });
+                });
+            });
+        });
+
+        // string: the literal in the query
+        describe("... should keep the line break of a long string", () => {
+            [
+                { name: "for double quotes", string: '"""a\nb"""' },
+                { name: "for single quotes", string: "'''a\nb'''" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: "a\nb", lang: null, type: null });
+                });
+            });
+        });
+
+        it("... should parse a variable with $ as one with ?", () => {
+            const result = SparqlParser.parse("SELECT ?s { ?s ?p $o }").units[0];
+            const object = result.pattern.patterns[0].triplesContext[0].object;
+
+            expect(object).toEqual(variable("o"));
+        });
+
+        // prefix: that of the term in the syntax tree
+        describe("... should parse a prefixed name without a local part", () => {
+            [
+                { name: "for a prefix", term: "ex:", prefix: "ex" },
+                { name: "for the empty prefix", term: ":", prefix: null },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.term + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "uri", prefix: testCase.prefix, suffix: "", value: null });
+                });
+            });
+        });
+
+        // condition: the condition in the query; node: the same in the syntax tree
+        describe("... should parse a GROUP BY condition", () => {
+            [
+                { name: "for a variable", condition: "?o", node: variable("o") },
+                {
+                    name: "for a builtin",
+                    condition: "STR(?o)",
+                    node: {
+                        token: "expression",
+                        expressionType: "builtincall",
+                        builtincall: "str",
+                        args: [variableExpression("o")],
+                    },
+                },
+                {
+                    name: "for a function call",
+                    condition: "<http://example/f>(?o)",
+                    node: {
+                        token: "expression",
+                        expressionType: "irireforfunction",
+                        iriref: parsedIri(NS.ex + "f"),
+                        args: [variableExpression("o")],
+                    },
+                },
+                { name: "for an expression in brackets", condition: "(?o)", node: variableExpression("o") },
+                {
+                    name: "for an expression with a variable",
+                    condition: "(?o AS ?x)",
+                    node: {
+                        token: "aliased_expression",
+                        expression: variableExpression("o"),
+                        alias: variable("x"),
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT (COUNT(*) AS ?c) { ?s ?p ?o } GROUP BY " + testCase.condition;
+
+                    const result = SparqlParser.parse(query).units[0];
+
+                    expect(result.group).toEqual([testCase.node]);
+                });
+            });
+        });
+
+        it("... should parse a function call as a FILTER without brackets", () => {
+            const query = "SELECT * { ?s ?p ?o FILTER <http://example/f>(?o) }";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.pattern.filters).toEqual([
+                {
+                    token: "filter",
+                    value: {
+                        token: "expression",
+                        expressionType: "irireforfunction",
+                        iriref: parsedIri(NS.ex + "f"),
+                        args: [variableExpression("o")],
+                    },
+                },
+            ]);
         });
 
         // tag: the language tag in the query; lang: the language of the parsed literal
-        describe("should keep every subtag of a language tag, in lower case", () => {
+        describe("... should keep every subtag of a language tag, in lower case", () => {
             [
                 { name: "for a script and a region", tag: "sr-Latn-RS", lang: "sr-latn-rs" },
                 { name: "for a region and a variant of digits", tag: "de-CH-1901", lang: "de-ch-1901" },
@@ -77,14 +254,13 @@ describe("SparqlParser", () => {
                     const result = SparqlParser.parse(query).units[0];
                     const object = result.pattern.patterns[0].triplesContext[0].object;
 
-                    expect(object.value).toBe("y");
-                    expect(object.lang).toBe(testCase.lang);
+                    expect(object).toEqual({ token: "literal", value: "y", lang: testCase.lang, type: null });
                 });
             });
         });
 
         // path: the property path with whitespace; compact: the same path without it
-        describe("should ignore whitespace in a property path", () => {
+        describe("... should ignore whitespace in a property path", () => {
             [
                 { name: "for a sequence", path: ":p / :q", compact: ":p/:q" },
                 { name: "for an alternative", path: ":p | :q", compact: ":p|:q" },
@@ -103,7 +279,7 @@ describe("SparqlParser", () => {
             });
         });
 
-        it("should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
+        it("... should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
             const query = "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }";
 
             const result = SparqlParser.parse(query).units[0];
@@ -113,100 +289,427 @@ describe("SparqlParser", () => {
             expect(result.pattern.filters.length).toBe(1);
         });
 
-        it("should match keywords in any case", () => {
-            const queries = [
-                'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',
-                "prefix ex: <http://example/> Insert Data { ex:s ex:p ex:o }",
-                "Ask { ?s ?p ?o Minus { ?s a ?c } }",
-                "Construct { ?s ?p ?o } From Named <http://example/g> Where { Graph ?g { ?s ?p ?o } Bind(IsIri(?s) As ?i) }",
-            ];
-            for (let i = 0; i < queries.length; i++) {
-                expect(() => {
-                    SparqlParser.parse(queries[i]);
-                }).not.toThrow();
-            }
-            // 'a' is the only case-sensitive keyword
-            expect(() => {
-                SparqlParser.parse("SELECT * { ?s A ?o }");
-            }).toThrow();
+        // upper: the same query with its keywords in upper case
+        describe("... should match keywords in any case", () => {
+            [
+                {
+                    name: "for a SELECT query",
+                    query: 'Select Distinct ?s Where { ?s ?p ?o Optional { ?s ?q ?x } Filter(Regex(Str(?o), "a") && Bound(?s)) } Group By ?s Having (Count(?o) > 0) Order By Desc(?s) Limit 1 Offset 0',
+                    upper: 'SELECT DISTINCT ?s WHERE { ?s ?p ?o OPTIONAL { ?s ?q ?x } FILTER(REGEX(STR(?o), "a") && BOUND(?s)) } GROUP BY ?s HAVING (COUNT(?o) > 0) ORDER BY DESC(?s) LIMIT 1 OFFSET 0',
+                },
+                {
+                    name: "for an INSERT DATA with a prefix",
+                    query: "prefix ex: <http://example/> Insert Data { ex:s ex:p ex:o }",
+                    upper: "PREFIX ex: <http://example/> INSERT DATA { ex:s ex:p ex:o }",
+                },
+                {
+                    name: "for an ASK query",
+                    query: "Ask { ?s ?p ?o Minus { ?s a ?c } }",
+                    upper: "ASK { ?s ?p ?o MINUS { ?s a ?c } }",
+                },
+                {
+                    name: "for a CONSTRUCT query",
+                    query: "Construct { ?s ?p ?o } From Named <http://example/g> Where { Graph ?g { ?s ?p ?o } Bind(IsIri(?s) As ?i) }",
+                    upper: "CONSTRUCT { ?s ?p ?o } FROM NAMED <http://example/g> WHERE { GRAPH ?g { ?s ?p ?o } BIND(ISIRI(?s) AS ?i) }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const expected = SparqlParser.parse(testCase.upper);
+
+                    expect(result).toEqual(expected);
+                });
+            });
         });
 
-        describe("SPARQL 1.1 builtins", () => {
+        it("... should match the keyword a only in lower case", () => {
+            const call = () => SparqlParser.parse("SELECT * { ?s A ?o }");
+
+            expect(call).toThrowError(SparqlParser.SyntaxError);
+        });
+
+        describe("builtins", () => {
+            // the variables ?a to ?d as arguments
+            const A = variableExpression("a");
+            const B = variableExpression("b");
+            const C = variableExpression("c");
+            const D = variableExpression("d");
+
             // the parser itself: parseQueryString rejects builtins the store does not implement
-            const firstCall = function (node) {
-                if (node == null || typeof node !== "object") return null;
-                if (node.expressionType === "builtincall" || node.expressionType === "aggregate") return node;
-                for (const key in node) {
-                    const found = firstCall(node[key]);
-                    if (found != null) return found;
-                }
-                return null;
-            };
-            const parseFilter = function (expression) {
-                return firstCall(SparqlParser.parse("SELECT * { ?s ?p ?o FILTER(" + expression + ") }"));
-            };
-            const expectBuiltins = function (names, args) {
-                names.forEach((name) => {
-                    const call = parseFilter(name + "(" + args.join(", ") + ")");
+            // call: the call in the query; builtin and args: its name and arguments in the syntax tree
+            describe("... should parse a builtin", () => {
+                [
+                    { name: "for RAND", call: "RAND()", builtin: "rand", args: [] },
+                    { name: "for NOW", call: "NOW()", builtin: "now", args: [] },
+                    { name: "for UUID", call: "UUID()", builtin: "uuid", args: [] },
+                    { name: "for STRUUID", call: "STRUUID()", builtin: "struuid", args: [] },
+                    { name: "for STRLEN", call: "STRLEN(?a)", builtin: "strlen", args: [A] },
+                    { name: "for UCASE", call: "UCASE(?a)", builtin: "ucase", args: [A] },
+                    { name: "for LCASE", call: "LCASE(?a)", builtin: "lcase", args: [A] },
+                    { name: "for ENCODE_FOR_URI", call: "ENCODE_FOR_URI(?a)", builtin: "encode_for_uri", args: [A] },
+                    { name: "for ABS", call: "ABS(?a)", builtin: "abs", args: [A] },
+                    { name: "for CEIL", call: "CEIL(?a)", builtin: "ceil", args: [A] },
+                    { name: "for FLOOR", call: "FLOOR(?a)", builtin: "floor", args: [A] },
+                    { name: "for ROUND", call: "ROUND(?a)", builtin: "round", args: [A] },
+                    { name: "for isNUMERIC", call: "isNUMERIC(?a)", builtin: "isnumeric", args: [A] },
+                    { name: "for YEAR", call: "YEAR(?a)", builtin: "year", args: [A] },
+                    { name: "for MONTH", call: "MONTH(?a)", builtin: "month", args: [A] },
+                    { name: "for DAY", call: "DAY(?a)", builtin: "day", args: [A] },
+                    { name: "for HOURS", call: "HOURS(?a)", builtin: "hours", args: [A] },
+                    { name: "for MINUTES", call: "MINUTES(?a)", builtin: "minutes", args: [A] },
+                    { name: "for SECONDS", call: "SECONDS(?a)", builtin: "seconds", args: [A] },
+                    { name: "for TIMEZONE", call: "TIMEZONE(?a)", builtin: "timezone", args: [A] },
+                    { name: "for TZ", call: "TZ(?a)", builtin: "tz", args: [A] },
+                    { name: "for MD5", call: "MD5(?a)", builtin: "md5", args: [A] },
+                    { name: "for SHA1", call: "SHA1(?a)", builtin: "sha1", args: [A] },
+                    { name: "for SHA256", call: "SHA256(?a)", builtin: "sha256", args: [A] },
+                    { name: "for SHA384", call: "SHA384(?a)", builtin: "sha384", args: [A] },
+                    { name: "for SHA512", call: "SHA512(?a)", builtin: "sha512", args: [A] },
+                    { name: "for STRSTARTS", call: "STRSTARTS(?a, ?b)", builtin: "strstarts", args: [A, B] },
+                    { name: "for STRENDS", call: "STRENDS(?a, ?b)", builtin: "strends", args: [A, B] },
+                    { name: "for CONTAINS", call: "CONTAINS(?a, ?b)", builtin: "contains", args: [A, B] },
+                    { name: "for STRBEFORE", call: "STRBEFORE(?a, ?b)", builtin: "strbefore", args: [A, B] },
+                    { name: "for STRAFTER", call: "STRAFTER(?a, ?b)", builtin: "strafter", args: [A, B] },
+                    { name: "for STRLANG", call: "STRLANG(?a, ?b)", builtin: "strlang", args: [A, B] },
+                    { name: "for STRDT", call: "STRDT(?a, ?b)", builtin: "strdt", args: [A, B] },
+                    { name: "for CONCAT without arguments", call: "CONCAT()", builtin: "concat", args: [] },
+                    { name: "for CONCAT with one argument", call: "CONCAT(?a)", builtin: "concat", args: [A] },
+                    {
+                        name: "for CONCAT with three arguments",
+                        call: "CONCAT(?a, ?b, ?c)",
+                        builtin: "concat",
+                        args: [A, B, C],
+                    },
+                    { name: "for SUBSTR without a length", call: "SUBSTR(?a, ?b)", builtin: "substr", args: [A, B] },
+                    {
+                        name: "for SUBSTR with a length",
+                        call: "SUBSTR(?a, ?b, ?c)",
+                        builtin: "substr",
+                        args: [A, B, C],
+                    },
+                    {
+                        name: "for REPLACE without flags",
+                        call: "REPLACE(?a, ?b, ?c)",
+                        builtin: "replace",
+                        args: [A, B, C],
+                    },
+                    {
+                        name: "for REPLACE with flags",
+                        call: "REPLACE(?a, ?b, ?c, ?d)",
+                        builtin: "replace",
+                        args: [A, B, C, D],
+                    },
+                    { name: "for isURI", call: "isURI(?a)", builtin: "isuri", args: [A] },
+                    { name: "for isuri in lower case", call: "isuri(?a)", builtin: "isuri", args: [A] },
+                    { name: "for ISURI in upper case", call: "ISURI(?a)", builtin: "isuri", args: [A] },
+                    { name: "for strlen in lower case", call: "strlen(?a)", builtin: "strlen", args: [A] },
+                    { name: "for isnumeric in lower case", call: "isnumeric(?a)", builtin: "isnumeric", args: [A] },
+                    {
+                        name: "for StrStarts in mixed case",
+                        call: "StrStarts(?a, ?b)",
+                        builtin: "strstarts",
+                        args: [A, B],
+                    },
+                    {
+                        name: "for Encode_For_Uri in mixed case",
+                        call: "Encode_For_Uri(?a)",
+                        builtin: "encode_for_uri",
+                        args: [A],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const query = "SELECT (" + testCase.call + " AS ?v) {}";
 
-                    expect(call && call.builtincall).toBe(name.toLowerCase());
-                    expect(call && call.args.length).toBe(args.length);
+                        const result = SparqlParser.parse(query).units[0].projection[0].expression;
+
+                        expect(result).toEqual({
+                            token: "expression",
+                            expressionType: "builtincall",
+                            builtincall: testCase.builtin,
+                            args: testCase.args,
+                        });
+                    });
                 });
-            };
-
-            it("should parse RAND, NOW, UUID and STRUUID without arguments", () => {
-                expectBuiltins(["RAND", "NOW", "UUID", "STRUUID"], []);
             });
 
-            it("should parse the builtins with one argument", () => {
-                expectBuiltins(
-                    ["STRLEN", "UCASE", "LCASE", "ENCODE_FOR_URI", "ABS", "CEIL", "FLOOR", "ROUND", "isNUMERIC"],
-                    ["?o"],
-                );
-                expectBuiltins(["YEAR", "MONTH", "DAY", "HOURS", "MINUTES", "SECONDS", "TIMEZONE", "TZ"], ["?o"]);
-                expectBuiltins(["MD5", "SHA1", "SHA256", "SHA384", "SHA512"], ["?o"]);
+            // distinct: the modifier in the syntax tree
+            describe("... should parse SAMPLE", () => {
+                [
+                    { name: "for a call without DISTINCT", call: "SAMPLE(?a)", distinct: null },
+                    { name: "for a call with DISTINCT", call: "SAMPLE(DISTINCT ?a)", distinct: "DISTINCT" },
+                    { name: "for a call in lower case", call: "sample(distinct ?a)", distinct: "DISTINCT" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const query = "SELECT (" + testCase.call + " AS ?v) {}";
+
+                        const result = SparqlParser.parse(query).units[0].projection[0].expression;
+
+                        expect(result).toEqual({
+                            token: "expression",
+                            expressionType: "aggregate",
+                            aggregateType: "sample",
+                            distinct: testCase.distinct,
+                            expression: A,
+                        });
+                    });
+                });
             });
 
-            it("should parse the builtins with two arguments", () => {
-                expectBuiltins(["STRSTARTS", "STRENDS", "CONTAINS", "STRBEFORE", "STRAFTER"], ["?o", '"x"']);
-                expectBuiltins(["STRLANG", "STRDT"], ["?o", "?t"]);
+            it("... should parse a prefixed name that starts like a builtin as a function call", () => {
+                const query = "PREFIX strlen: <http://example/> SELECT (strlen:f(?a) AS ?v) {}";
+
+                const result = SparqlParser.parse(query).units[0].projection[0].expression;
+
+                expect(result).toEqual({
+                    token: "expression",
+                    expressionType: "irireforfunction",
+                    iriref: { token: "uri", prefix: "strlen", suffix: "f", value: null },
+                    args: [A],
+                });
+            });
+        });
+
+        describe("triples", () => {
+            const S = parsedIri(NS.ex + "s");
+            const P = parsedIri(NS.ex + "p");
+            const O = parsedIri(NS.ex + "o");
+            const Q = parsedIri(NS.ex + "q");
+            const X = parsedIri(NS.ex + "x");
+            const FIRST = parsedIri(NS.rdf + "first");
+            const REST = parsedIri(NS.rdf + "rest");
+            const NIL = parsedIri(NS.rdf + "nil");
+
+            // a triple of a pattern or template, which has no graph key
+            const triple = (subject, predicate, object) => ({ subject: subject, predicate: predicate, object: object });
+
+            // data: the triples in the query; triples: the same in the syntax tree, in order. The labels of blank nodes
+            // are numbered from _:1 in each query. Each place has a grammar rule of its own.
+            describe("... should parse a list of triples", () => {
+                [
+                    {
+                        name: "for a single triple",
+                        data: "<http://example/s> <http://example/p> <http://example/o>",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for a single triple with a final dot",
+                        data: "<http://example/s> <http://example/p> <http://example/o> .",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for several triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for several triples with a final dot",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o> .`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for a predicate list",
+                        data: `<http://example/s> <http://example/p> <http://example/o> ; <http://example/q> <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, Q, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for an object list",
+                        data: `<http://example/s> <http://example/p> <http://example/o> , <http://example/x> .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [triple(S, P, O), triple(S, P, X), triple(X, P, O)],
+                    },
+                    {
+                        name: "for a blank node property list as object, between two triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> [ <http://example/p> <http://example/x> ] .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [
+                            triple(S, P, O),
+                            triple(blank("_:1"), P, X),
+                            triple(S, Q, blank("_:1")),
+                            triple(X, P, O),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list as subject",
+                        data: "[ <http://example/p> <http://example/o> ] <http://example/q> <http://example/x>",
+                        triples: [triple(blank("_:1"), P, O), triple(blank("_:1"), Q, X)],
+                    },
+                    {
+                        name: "for a collection as object, between two triples",
+                        data: `<http://example/s> <http://example/p> <http://example/o> .
+                            <http://example/s> <http://example/q> (<http://example/o> <http://example/x>) .
+                            <http://example/x> <http://example/p> <http://example/o>`,
+                        triples: [
+                            triple(S, P, O),
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, blank("_:2")),
+                            triple(blank("_:2"), FIRST, X),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(S, Q, blank("_:1")),
+                            triple(X, P, O),
+                        ],
+                    },
+                    {
+                        name: "for a collection as subject",
+                        data: "(<http://example/o>) <http://example/q> <http://example/x>",
+                        triples: [
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:1"), Q, X),
+                        ],
+                    },
+                ].forEach((testCase) => {
+                    describe(testCase.name, () => {
+                        it("in WHERE", () => {
+                            const result = SparqlParser.parse("SELECT * { " + testCase.data + " }").units[0];
+
+                            expect(result.pattern.patterns).toEqual([
+                                { token: "basicgraphpattern", triplesContext: testCase.triples },
+                            ]);
+                        });
+
+                        it("in INSERT DATA", () => {
+                            const expected = testCase.triples.map((data) => ({ ...data, graph: null }));
+
+                            const result = SparqlParser.parse("INSERT DATA { " + testCase.data + " }").units[0];
+
+                            expect(result.quads).toEqual(expected);
+                        });
+
+                        it("in a CONSTRUCT template", () => {
+                            const result = SparqlParser.parse("CONSTRUCT { " + testCase.data + " } WHERE {}").units[0];
+
+                            expect(result.template).toEqual({
+                                token: "triplestemplate",
+                                triplesContext: testCase.triples,
+                            });
+                        });
+                    });
+                });
             });
 
-            it("should parse CONCAT with any number of arguments", () => {
-                expectBuiltins(["CONCAT"], []);
-                expectBuiltins(["CONCAT"], ["?o"]);
-                expectBuiltins(["CONCAT"], ["?o", '"-"', "?s"]);
+            // quads: the quads in the syntax tree, in order
+            describe("... should give the triples of INSERT DATA their graph", () => {
+                [
+                    {
+                        name: "for triples before, in and after a GRAPH block",
+                        query: `INSERT DATA {
+                            <http://example/s> <http://example/p> <http://example/o> .
+                            GRAPH <http://example/g> {
+                                <http://example/s> <http://example/q> <http://example/x> .
+                                <http://example/x> <http://example/p> <http://example/o>
+                            }
+                            <http://example/x> <http://example/q> <http://example/s> .
+                            <http://example/o> <http://example/p> <http://example/s>
+                        }`,
+                        quads: [
+                            quad(S, P, O),
+                            quad(S, Q, X, parsedIri(NS.ex + "g")),
+                            quad(X, P, O, parsedIri(NS.ex + "g")),
+                            quad(X, Q, S),
+                            quad(O, P, S),
+                        ],
+                    },
+                    {
+                        name: "for two GRAPH blocks with a dot between them",
+                        query: `INSERT DATA {
+                            GRAPH <http://example/g> { <http://example/s> <http://example/p> <http://example/o> } .
+                            GRAPH <http://example/h> { <http://example/s> <http://example/p> <http://example/o> }
+                        }`,
+                        quads: [quad(S, P, O, parsedIri(NS.ex + "g")), quad(S, P, O, parsedIri(NS.ex + "h"))],
+                    },
+                    {
+                        name: "for an empty GRAPH block",
+                        query: `INSERT DATA {
+                            <http://example/s> <http://example/p> <http://example/o> .
+                            GRAPH <http://example/g> {}
+                            <http://example/s> <http://example/q> <http://example/x>
+                        }`,
+                        quads: [quad(S, P, O), quad(S, Q, X)],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const result = SparqlParser.parse(testCase.query).units[0];
+
+                        expect(result.quads).toEqual(testCase.quads);
+                    });
+                });
             });
 
-            it("should parse SUBSTR and REPLACE with and without their optional argument", () => {
-                expectBuiltins(["SUBSTR"], ["?o", "1"]);
-                expectBuiltins(["SUBSTR"], ["?o", "1", "2"]);
-                expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"']);
-                expectBuiltins(["REPLACE"], ["?o", '"a"', '"b"', '"i"']);
+            it("... should take the pattern of CONSTRUCT WHERE as its template", () => {
+                const query = "CONSTRUCT WHERE { ?s <http://example/p> ?o . ?o <http://example/q> ?x }";
+                const triples = [triple(variable("s"), P, variable("o")), triple(variable("o"), Q, variable("x"))];
+
+                const result = SparqlParser.parse(query).units[0];
+
+                expect(result.template).toEqual({ token: "triplestemplate", triplesContext: triples });
+                expect(result.pattern).toEqual({ token: "basicgraphpattern", triplesContext: triples });
             });
 
-            it("should match builtin names in any case", () => {
-                expectBuiltins(["strlen", "isnumeric", "Encode_For_Uri"], ["?o"]);
-                expectBuiltins(["StrStarts"], ["?o", '"x"']);
+            it("... should join the triple patterns around a FILTER into one basic graph pattern", () => {
+                const query = "SELECT * { ?s <http://example/p> ?o FILTER(?o) ?o <http://example/q> ?x }";
+
+                const result = SparqlParser.parse(query).units[0];
+
+                expect(result.pattern).toEqual({
+                    token: "groupgraphpattern",
+                    patterns: [
+                        {
+                            token: "basicgraphpattern",
+                            triplesContext: [
+                                triple(variable("s"), P, variable("o")),
+                                triple(variable("o"), Q, variable("x")),
+                            ],
+                        },
+                    ],
+                    filters: [{ token: "filter", value: variableExpression("o") }],
+                });
             });
 
-            it("should parse SAMPLE with and without DISTINCT", () => {
-                const sample = firstCall(SparqlParser.parse("SELECT (SAMPLE(?o) AS ?v) { ?s ?p ?o }"));
-                const distinct = firstCall(SparqlParser.parse("SELECT (sample(DISTINCT ?o) AS ?v) { ?s ?p ?o }"));
+            // between: the pattern between the triple patterns; node: the same in the syntax tree
+            describe("... should split the basic graph pattern", () => {
+                [
+                    {
+                        name: "at an OPTIONAL",
+                        between: "OPTIONAL { ?s <http://example/q> ?y }",
+                        node: {
+                            token: "optionalgraphpattern",
+                            value: {
+                                token: "groupgraphpattern",
+                                patterns: [
+                                    {
+                                        token: "basicgraphpattern",
+                                        triplesContext: [triple(variable("s"), Q, variable("y"))],
+                                    },
+                                ],
+                                filters: [],
+                            },
+                        },
+                    },
+                    {
+                        name: "at a BIND",
+                        between: "BIND(?o AS ?y)",
+                        node: { token: "bind", expression: variableExpression("o"), as: variable("y") },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const query =
+                            "SELECT * { ?s <http://example/p> ?o " + testCase.between + " ?o <http://example/q> ?x }";
 
-                expect(sample && sample.aggregateType).toBe("sample");
-                expect(sample && sample.distinct).toBe(null);
-                expect(distinct && distinct.aggregateType).toBe("sample");
-                expect(distinct && distinct.distinct).toBe("DISTINCT");
-            });
+                        const result = SparqlParser.parse(query).units[0];
 
-            it("should parse a prefixed name that starts like a builtin as a function call", () => {
-                const tree = SparqlParser.parse(
-                    "PREFIX strlen: <http://example/> SELECT * { ?s ?p ?o FILTER(strlen:f(?o)) }",
-                );
-
-                expect(firstCall(tree)).toBe(null);
-                expect(tree.units[0].pattern.filters[0].value.expressionType).toBe("irireforfunction");
+                        expect(result.pattern.patterns).toEqual([
+                            { token: "basicgraphpattern", triplesContext: [triple(variable("s"), P, variable("o"))] },
+                            testCase.node,
+                            { token: "basicgraphpattern", triplesContext: [triple(variable("o"), Q, variable("x"))] },
+                        ]);
+                    });
+                });
             });
         });
 
@@ -230,18 +733,13 @@ describe("SparqlParser", () => {
             });
         });
 
+        // more lenient than SPARQL, whose QuadPattern has no nested groups
         it("... should take the triple patterns of a nested group in DELETE WHERE", () => {
             const query = "DELETE WHERE { { <http://example/s> <http://example/p> ?o } }";
 
             const result = SparqlParser.parse(query).units[0];
 
-            expect(result.delete).toEqual([
-                quad(
-                    jasmine.objectContaining(iri(NS.ex + "s")),
-                    jasmine.objectContaining(iri(NS.ex + "p")),
-                    variable("o"),
-                ),
-            ]);
+            expect(result.delete).toEqual([quad(parsedIri(NS.ex + "s"), parsedIri(NS.ex + "p"), variable("o"))]);
         });
 
         // kinds: the kind of each operation
@@ -286,72 +784,75 @@ describe("SparqlParser", () => {
                 }
             };
 
-            [
-                {
-                    name: "should report an unknown keyword after the prologue on its own line",
-                    query: "PREFIX ex: <http://example/>\nSELEC ?s WHERE { ?s ?p ?o }",
-                    start: { line: 2, column: 1 },
-                },
-                {
-                    name: "should report a missing closing brace at the end of the input",
-                    query: "SELECT ?s WHERE { ?s ?p ?o",
-                    start: { line: 1, column: 27 },
-                },
-                {
-                    name: "should report a missing operand at the closing parenthesis",
-                    query: "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o > ) }",
-                    start: { line: 1, column: 42 },
-                },
-                {
-                    name: "should report a missing object at the closing brace on a later line",
-                    query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
-                    start: { line: 4, column: 1 },
-                },
-                {
-                    name: "should report a missing object after a comment and an empty line",
-                    query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
-                    start: { offset: 35, line: 3, column: 25 },
-                },
-                {
-                    // LENGTH is no SPARQL builtin
-                    name: "should report an unknown function at its name",
-                    query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",
-                    start: { line: 1, column: 9 },
-                },
-                {
-                    name: "should report a builtin with too many arguments at the extra comma",
-                    query: "SELECT * WHERE { ?s ?p ?o FILTER(STRLEN(?o, 1)) }",
-                    start: { line: 1, column: 43 },
-                },
-                {
-                    name: "should report a builtin without arguments called with one at its parenthesis",
-                    query: "SELECT * WHERE { ?s ?p ?o FILTER(RAND(?o)) }",
-                    start: { line: 1, column: 38 },
-                },
-                {
-                    name: "should report an incomplete update at the end of the input",
-                    query: "INSERT DATA { <http://example/s> <http://example/p> ",
-                    start: { line: 1, column: 53 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const error = syntaxError(testCase.query);
+            // start: the position the error reports
+            describe("... should report the position of a syntax error", () => {
+                [
+                    {
+                        name: "for an unknown keyword after the prologue, on its own line",
+                        query: "PREFIX ex: <http://example/>\nSELEC ?s WHERE { ?s ?p ?o }",
+                        start: { line: 2, column: 1 },
+                    },
+                    {
+                        name: "for a missing closing brace, at the end of the input",
+                        query: "SELECT ?s WHERE { ?s ?p ?o",
+                        start: { line: 1, column: 27 },
+                    },
+                    {
+                        name: "for a missing operand, at the closing parenthesis",
+                        query: "SELECT ?s WHERE { ?s ?p ?o . FILTER(?o > ) }",
+                        start: { line: 1, column: 42 },
+                    },
+                    {
+                        name: "for a missing object, at the closing brace on a later line",
+                        query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
+                        start: { line: 4, column: 1 },
+                    },
+                    {
+                        name: "for a missing object after a comment and an empty line",
+                        query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
+                        start: { offset: 35, line: 3, column: 25 },
+                    },
+                    {
+                        // LENGTH is no SPARQL builtin
+                        name: "for an unknown function, at its name",
+                        query: "SELECT (LENGTH(?o) AS ?v) WHERE { ?s ?p ?o }",
+                        start: { line: 1, column: 9 },
+                    },
+                    {
+                        name: "for a builtin with too many arguments, at the extra comma",
+                        query: "SELECT * WHERE { ?s ?p ?o FILTER(STRLEN(?o, 1)) }",
+                        start: { line: 1, column: 43 },
+                    },
+                    {
+                        name: "for a builtin without arguments called with one, at its parenthesis",
+                        query: "SELECT * WHERE { ?s ?p ?o FILTER(RAND(?o)) }",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for an incomplete update, at the end of the input",
+                        query: "INSERT DATA { <http://example/s> <http://example/p> ",
+                        start: { line: 1, column: 53 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
 
-                    expect(error && error.name).toBe("SyntaxError");
-                    expect(error && error.location && error.location.start).toEqual(
-                        jasmine.objectContaining(testCase.start),
-                    );
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
                 });
             });
 
-            it("should name the expected tokens, not the enclosing rule", () => {
+            it("... should name the expected tokens, not the enclosing rule", () => {
                 const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
 
                 expect(error && error.message).toContain('"}"');
                 expect(error && error.message).not.toContain("QueryUnit");
             });
 
-            it("should name the expected terms for a missing object", () => {
+            it("... should name the expected terms for a missing object", () => {
                 const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
 
                 expect(error && error.message).toContain("[93] Var");

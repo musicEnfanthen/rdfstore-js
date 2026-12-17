@@ -15,10 +15,12 @@ describe("TermHelper", () => {
             "iri",
             "literal",
             "parsedBlank",
+            "parsedIri",
             "parsedLiteral",
             "quad",
             "unknownTerm",
             "variable",
+            "variableExpression",
         ]);
     });
 
@@ -145,6 +147,14 @@ describe("TermHelper", () => {
         });
     });
 
+    describe("#parsedIri()", () => {
+        it("... should give an IRI as the parsers give it", () => {
+            const term = TermHelper.parsedIri(NS.ex + "a");
+
+            expect(term).toEqual({ token: "uri", value: "http://example/a", prefix: null, suffix: null });
+        });
+    });
+
     describe("#parsedLiteral()", () => {
         it("... should give a literal as the document parsers give it", () => {
             const term = TermHelper.parsedLiteral('"a"@en');
@@ -185,6 +195,19 @@ describe("TermHelper", () => {
             const term = TermHelper.variable("x");
 
             expect(term).toEqual({ token: "var", value: "x" });
+        });
+    });
+
+    describe("#variableExpression()", () => {
+        it("... should give a variable in an expression as the parser gives it", () => {
+            const term = TermHelper.variableExpression("x");
+
+            expect(term).toEqual({
+                token: "expression",
+                expressionType: "atomic",
+                primaryexpression: "var",
+                value: { token: "var", value: "x" },
+            });
         });
     });
 });
