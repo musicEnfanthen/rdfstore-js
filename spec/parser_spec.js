@@ -244,6 +244,37 @@ describe("SparqlParser", () => {
             ]);
         });
 
+        // kinds: the kind of each operation
+        describe("... should parse an update that ends in whitespace", () => {
+            [
+                {
+                    name: "for INSERT DATA",
+                    query: "INSERT DATA { <http://example/s> <http://example/p> <http://example/o> }\n",
+                    kinds: ["insertdata"],
+                },
+                {
+                    name: "for a semicolon and a comment after CREATE",
+                    query: "CREATE SILENT GRAPH <http://example/g> ;\n# comment\n",
+                    kinds: ["create"],
+                },
+                { name: "for DELETE WHERE", query: "DELETE WHERE { ?s ?p ?o }\n", kinds: ["modify"] },
+                { name: "for CLEAR", query: "CLEAR DEFAULT\n", kinds: ["clear"] },
+                { name: "for a tab after DROP", query: "DROP SILENT GRAPH <http://example/g>\t\n", kinds: ["drop"] },
+                {
+                    name: "for two operations",
+                    query: "CREATE GRAPH <http://example/g> ;\nCLEAR SILENT GRAPH <http://example/g>\n\n",
+                    kinds: ["create", "clear"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const kinds = result.units.map((unit) => unit.kind);
+
+                    expect(kinds).toEqual(testCase.kinds);
+                });
+            });
+        });
+
         describe("syntax errors", () => {
             // the error SparqlParser.parse throws, or null
             const syntaxError = function (query) {
@@ -275,6 +306,11 @@ describe("SparqlParser", () => {
                     name: "should report a missing object at the closing brace on a later line",
                     query: "SELECT ?s\nWHERE {\n  ?s ?p\n}",
                     start: { line: 4, column: 1 },
+                },
+                {
+                    name: "should report a missing object after a comment and an empty line",
+                    query: "# comment\n\nSELECT ?s WHERE { ?s ?p }",
+                    start: { offset: 35, line: 3, column: 25 },
                 },
                 {
                     // LENGTH is no SPARQL builtin
