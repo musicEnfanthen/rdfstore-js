@@ -677,6 +677,15 @@ describe("Store", () => {
 
             expect(results).toEqual([{ s: iri(NS.ex + "s") }]);
         });
+
+        it("should leave the caller's options unchanged", async () => {
+            const store = await Store.promises.create();
+            const options = { graph: NS.ex + "g", baseURI: NS.ex };
+
+            await store.promises.load("text/turtle", '<d> <p> "4" .', options);
+
+            expect(options).toEqual({ graph: NS.ex + "g", baseURI: NS.ex });
+        });
     });
 
     describe("network transport", () => {
@@ -1021,6 +1030,61 @@ describe("Store", () => {
 
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             expect(calls).toBe(0);
+        });
+    });
+
+    describe("promises", () => {
+        it("should resolve to a store with promise methods", async () => {
+            const store = await Store.promises.create();
+
+            expect(store).toEqual(jasmine.any(Store.Store));
+            expect(store.promises.execute).toEqual(jasmine.any(Function));
+        });
+
+        it("should pass options to the store", async () => {
+            const store = await Store.promises.create({ unionDefaultGraph: true });
+            await store.promises.execute(
+                "INSERT DATA { GRAPH <http://example/g> { <http://example/a> <http://example/p> 1 } }",
+            );
+
+            const result = await store.promises.execute("ASK { <http://example/a> ?p ?o }");
+
+            expect(result).toBe(true);
+        });
+
+        it("should leave the caller's options unchanged", async () => {
+            const options = { treeOrder: 4 };
+
+            await Store.promises.create(options);
+
+            expect(options).toEqual({ treeOrder: 4 });
+        });
+
+        it("should be built once per store", async () => {
+            const store = await Store.promises.create();
+            const other = await Store.promises.create();
+
+            const first = store.promises;
+            const second = store.promises;
+
+            expect(second).toBe(first);
+            expect(other.promises).not.toBe(first);
+        });
+
+        it("should leave the callback methods working", (done) => {
+            Store.create((err, store) => {
+                expect(err).toBe(null);
+                expect(store.promises.execute).toEqual(jasmine.any(Function));
+                store.load("text/turtle", "<http://example/a> <http://example/p> 1 .", (loadErr, count) => {
+                    expect(loadErr).toBe(null);
+                    expect(count).toBe(1);
+                    store.execute("ASK { <http://example/a> ?p ?o }", (askErr, result) => {
+                        expect(askErr).toBe(null);
+                        expect(result).toBe(true);
+                        done();
+                    });
+                });
+            });
         });
     });
 });

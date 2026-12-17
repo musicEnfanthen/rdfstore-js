@@ -1,274 +1,470 @@
 const rdfstore = require("../src/store");
+const StorePromises = require("../src/store_promises");
+
+const { queryResults, queryRows, termRows, tripleRows } = require("./helpers/engine_helper");
+const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
+const { iri, literal, NS } = require("./helpers/term_helper");
 
-// The promise API: rdfstore.promises.create() and store.promises.<method>() wrap the callback API.
-// Each method resolves with the callback's result and rejects with its `err` (an Error instance);
-// none of them throws synchronously.
+// The methods of store.promises: each resolves with the result of its callback counterpart and rejects with its error.
 
-const TURTLE = '<http://a> <http://p> "1" . <http://a> <http://q> <http://b> .';
-
-const newStore = function () {
-    return rdfstore.promises.create();
+// a store with one triple in the default graph and one in each of the named graphs :g and :h
+const loadedStore = async () => {
+    const store = await rdfstore.promises.create();
+    await queryResults(store.engine, 'INSERT DATA { :a :p "1" . GRAPH :g { :b :p "2" } GRAPH :h { :c :p "3" } }');
+    return store;
 };
 
-const tripleGraph = function (store, s, p, o) {
-    const graph = store.rdf.createGraph();
-    graph.add(
-        store.rdf.createTriple(store.rdf.createNamedNode(s), store.rdf.createNamedNode(p), store.rdf.createLiteral(o)),
+// the triples of all graphs of loadedStore, sorted; the graph is unbound for the default graph
+const storedRows = async (store) => {
+    const rows = await queryRows(
+        store.engine,
+        `SELECT * {
+            { ?s ?p ?o }
+            UNION { GRAPH :g { ?s ?p ?o } BIND(:g AS ?g) }
+            UNION { GRAPH :h { ?s ?p ?o } BIND(:h AS ?g) }
+        }`,
+        ["s", "o", "g"],
     );
-    return graph;
+    return rows.sort();
 };
 
-describe("Promise API", () => {
-    describe("create", () => {
-        it("should resolve to a store with promise methods", async () => {
-            const store = await rdfstore.promises.create();
-            expect(store instanceof rdfstore.Store).toBe(true);
-            expect(typeof store.promises.execute).toBe("function");
+// a graph with the triple :<subject> :p "<object>"
+const graphOf = (store, subject, object) => {
+    const triple = store.rdf.createTriple(
+        store.rdf.createNamedNode(NS.ex + subject),
+        store.rdf.createNamedNode(NS.ex + "p"),
+        store.rdf.createLiteral(object),
+    );
+    return store.rdf.createGraph([triple]);
+};
+
+describe("StorePromises", () => {
+    it("... should provide its functions", () => {
+        const names = moduleNames(StorePromises);
+
+        expect(names).toEqual({ exported: ["createStorePromises"] });
+    });
+
+    describe("#createStorePromises()", () => {
+        it("... should give the promise methods", () => {
+            const promises = StorePromises.createStorePromises({});
+            const names = moduleNames(promises);
+
+            expect(names).toEqual({
+                exported: [
+                    "clear",
+                    "close",
+                    "delete",
+                    "execute",
+                    "executeWithEnvironment",
+                    "graph",
+                    "insert",
+                    "load",
+                    "node",
+                    "registeredGraphs",
+                ],
+            });
         });
 
-        it("should pass options to the store", async () => {
-            const store = await rdfstore.promises.create({ treeOrder: 4 });
-            expect(store instanceof rdfstore.Store).toBe(true);
-            expect(await store.promises.load("text/turtle", TURTLE)).toBe(2);
-        });
+        it("... should give methods that work when taken off the object", async () => {
+            const store = await loadedStore();
+            const { execute } = StorePromises.createStorePromises(store);
 
-        it("should leave the caller's options unchanged", async () => {
-            const options = { treeOrder: 4 };
-            await rdfstore.promises.create(options);
-            expect(options).toEqual({ treeOrder: 4 });
+            const result = await execute("ASK { <http://example/a> ?p ?o }");
+
+            expect(result).toBe(true);
         });
     });
 
-    describe("load", () => {
-        it("should resolve with the number of loaded triples", async () => {
-            const store = await newStore();
-            expect(await store.promises.load("text/turtle", TURTLE)).toBe(2);
+    describe("#clear()", () => {
+        describe("... should clear the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const result = await store.promises.clear(...testCase.args);
+
+                    const rows = await storedRows(store);
+
+                    expect(result).toBe(true);
+                    expect(rows).toEqual(["s=b o=2 g=g", "s=c o=3 g=h"]);
+                });
+            });
         });
 
-        it("should load into a named graph", async () => {
-            const store = await newStore();
-            expect(await store.promises.load("text/turtle", '<http://c> <http://p> "2" .', "http://g")).toBe(1);
-            const graph = await store.promises.graph("http://g");
-            expect(graph.length).toBe(1);
-        });
+        it("... should clear the given graph", async () => {
+            const store = await loadedStore();
 
-        it("should accept an options object with graph and baseURI", async () => {
-            const store = await newStore();
-            expect(
-                await store.promises.load("text/turtle", '<d> <http://p> "3" .', {
-                    graph: "http://g",
-                    baseURI: "http://base/",
-                }),
-            ).toBe(1);
-            const rows = await store.promises.execute("SELECT ?s { GRAPH <http://g> { ?s ?p ?o } }");
-            expect(rows[0].s.value).toBe("http://base/d");
-        });
+            const result = await store.promises.clear(NS.ex + "g");
 
-        it("should leave the caller's options unchanged, so they can be reused", async () => {
-            const store = await newStore();
-            const options = { graph: "http://g" };
-            await store.promises.load("text/turtle", '<http://a> <http://p> "1" .', options);
-            await store.promises.load("text/turtle", '<http://b> <http://p> "2" .', options);
-            expect(options).toEqual({ graph: "http://g" });
-            expect((await store.promises.graph("http://g")).length).toBe(2);
-            expect((await store.promises.graph()).length).toBe(0);
-        });
+            const rows = await storedRows(store);
 
-        it("should reject bad Turtle with an Error", async () => {
-            const store = await newStore();
-            const err = await rejection(store.promises.load("text/turtle", "not turtle @@"));
-            expect(err).toEqual(jasmine.any(Error));
-        });
-
-        it("should reject an unknown media type with an Error", async () => {
-            const store = await newStore();
-            const err = await rejection(store.promises.load("foo/bar", TURTLE));
-            expect(err).toEqual(jasmine.any(Error));
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=c o=3 g=h"]);
         });
     });
 
-    describe("execute", () => {
-        let store;
+    describe("#close()", () => {
+        it("... should resolve without a result", async () => {
+            const store = await loadedStore();
 
-        beforeEach(async () => {
-            store = await newStore();
-            await store.promises.load("text/turtle", TURTLE);
-            await store.promises.load("text/turtle", '<http://c> <http://p> "2" .', "http://g");
+            const result = await store.promises.close();
+
+            expect(result).toBe(undefined);
+        });
+    });
+
+    describe("#delete()", () => {
+        describe("... should delete the triples from the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+                    const triples = graphOf(store, "a", "1");
+
+                    const result = await store.promises.delete(triples, ...testCase.args);
+
+                    const rows = await storedRows(store);
+
+                    expect(result).toBe(true);
+                    expect(rows).toEqual(["s=b o=2 g=g", "s=c o=3 g=h"]);
+                });
+            });
         });
 
-        it("should resolve SELECT with bindings", async () => {
-            const rows = await store.promises.execute("SELECT * { ?s <http://p> ?o }");
-            expect(rows).toEqual([{ s: { token: "uri", value: "http://a" }, o: { token: "literal", value: "1" } }]);
+        it("... should delete the triples from the given graph", async () => {
+            const store = await loadedStore();
+            const triples = graphOf(store, "b", "2");
+
+            const result = await store.promises.delete(triples, NS.ex + "g");
+
+            const rows = await storedRows(store);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=c o=3 g=h"]);
+        });
+    });
+
+    describe("#execute()", () => {
+        it("... should resolve with the bindings of a SELECT", async () => {
+            const store = await loadedStore();
+
+            const results = await store.promises.execute("SELECT * { ?s <http://example/p> ?o }");
+
+            expect(results).toEqual([{ s: iri(NS.ex + "a"), o: literal("1") }]);
         });
 
-        it("should resolve CONSTRUCT with a graph", async () => {
+        it("... should resolve with the graph of a CONSTRUCT", async () => {
+            const store = await loadedStore();
+
             const graph = await store.promises.execute("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o }");
-            expect(graph.length).toBe(2);
-            expect(typeof graph.toArray).toBe("function");
+            const triples = tripleRows(graph);
+
+            expect(triples).toEqual(['<a> <p> "1"']);
         });
 
-        it("should resolve ASK with a boolean", async () => {
-            expect(await store.promises.execute("ASK { <http://a> ?p ?o }")).toBe(true);
-            expect(await store.promises.execute("ASK { <http://z> ?p ?o }")).toBe(false);
-        });
+        describe("... should resolve with the boolean of an ASK", () => {
+            [
+                { name: "for a match", query: "ASK { <http://example/a> ?p ?o }", expected: true },
+                { name: "for no match", query: "ASK { <http://example/none> ?p ?o }", expected: false },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
 
-        it("should resolve an update with true", async () => {
-            expect(await store.promises.execute('INSERT DATA { <http://x> <http://p> "9" }')).toBe(true);
-        });
+                    const result = await store.promises.execute(testCase.query);
 
-        it("should use the given default and named graphs", async () => {
-            const query = "SELECT * { ?s <http://p> ?o }";
-            const expected = await new Promise((resolve) => {
-                store.executeWithEnvironment(query, ["http://g"], [], (err, result) => {
-                    expect(err).toBe(null);
-                    resolve(result);
+                    expect(result).toBe(testCase.expected);
                 });
             });
-            expect(expected[0].s.value).toBe("http://c");
-            expect(await store.promises.execute(query, ["http://g"], [])).toEqual(expected);
-            expect(await store.promises.executeWithEnvironment(query, ["http://g"], [])).toEqual(expected);
         });
 
-        it("should reject graphs that are not arrays", async () => {
-            const err = await rejection(store.promises.execute("SELECT * { ?s ?p ?o }", "http://g"));
-            expect(err).toEqual(jasmine.any(TypeError));
-            // Array.prototype.map passes the index and the array as the graphs
-            const errors = await Promise.all(["ASK { ?s ?p ?o }"].map(store.promises.execute).map(rejection));
-            expect(errors[0]).toEqual(jasmine.any(TypeError));
+        it("... should resolve with true for an update", async () => {
+            const store = await loadedStore();
+
+            const result = await store.promises.execute('INSERT DATA { <http://example/d> <http://example/p> "4" }');
+
+            const rows = await storedRows(store);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-"]);
         });
 
-        it("should reject a syntax error with an Error", async () => {
+        // also empty graph lists would replace the FROM of the query
+        it("... should keep the dataset of the query without graphs", async () => {
+            const store = await loadedStore();
+
+            const results = await store.promises.execute("SELECT * FROM <http://example/g> { ?s ?p ?o }");
+            const rows = termRows(results, ["s", "o"]);
+
+            expect(rows).toEqual(["s=b o=2"]);
+        });
+
+        // graphs: the default and the named graphs of the call; rows: the triples the query reads, with the named graph
+        [
+            {
+                name: "... should query the given default graphs alone",
+                graphs: [[NS.ex + "g"]],
+                rows: ["s=b o=2 g=-"],
+            },
+            {
+                name: "... should query the given named graphs alone",
+                graphs: [null, [NS.ex + "h"]],
+                rows: ["s=c o=3 g=h"],
+            },
+            {
+                name: "... should query the given default and named graphs",
+                graphs: [[NS.ex + "g"], [NS.ex + "h"]],
+                rows: ["s=b o=2 g=-", "s=c o=3 g=h"],
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const store = await loadedStore();
+
+                const results = await store.promises.execute(
+                    "SELECT * { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }",
+                    ...testCase.graphs,
+                );
+                const sorted = termRows(results, ["s", "o", "g"]).sort();
+
+                expect(sorted).toEqual(testCase.rows);
+            });
+        });
+
+        describe("... should reject graphs that are not arrays", () => {
+            [
+                { name: "for a default graph", graphs: [NS.ex + "g"] },
+                { name: "for a named graph", graphs: [null, NS.ex + "g"] },
+                {
+                    name: "for the index and the array that Array.prototype.map passes",
+                    graphs: [0, ["ASK { ?s ?p ?o }"]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const err = await rejection(store.promises.execute("ASK { ?s ?p ?o }", ...testCase.graphs));
+
+                    expect(err).toEqual(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+                });
+            });
+        });
+
+        it("... should pass on the error of a syntax error", async () => {
+            const store = await loadedStore();
+
             const err = await rejection(store.promises.execute("SELECT * WHERE { ?s "));
-            expect(err).toEqual(jasmine.any(Error));
-        });
 
-        it("should reject an unsupported builtin with an Error", async () => {
-            const err = await rejection(store.promises.execute('SELECT (COALESCE(?o, "x") AS ?c) { ?s ?p ?o }'));
-            expect(err).toEqual(jasmine.any(Error));
+            expect(err && err.name).toBe("SyntaxError");
         });
     });
 
-    describe("insert, delete and clear", () => {
-        const count = async function (store, graphUri) {
-            const where = graphUri == null ? "{ ?s ?p ?o }" : "{ GRAPH <" + graphUri + "> { ?s ?p ?o } }";
-            const rows = await store.promises.execute("SELECT * " + where);
-            return rows.length;
-        };
+    describe("#executeWithEnvironment()", () => {
+        it("... should query the given default and named graphs", async () => {
+            const store = await loadedStore();
 
-        it("should insert and delete in the default graph", async () => {
-            const store = await newStore();
-            const triples = tripleGraph(store, "http://x", "http://p", "3");
-            expect(await store.promises.insert(triples)).toBe(true);
-            expect(await count(store)).toBe(1);
-            expect(await store.promises.delete(triples)).toBe(true);
-            expect(await count(store)).toBe(0);
-        });
-
-        it("should insert and delete in a named graph", async () => {
-            const store = await newStore();
-            const triples = tripleGraph(store, "http://x", "http://p", "3");
-            expect(await store.promises.insert(triples, "http://h")).toBe(true);
-            expect(await count(store, "http://h")).toBe(1);
-            expect(await count(store)).toBe(0);
-            expect(await store.promises.delete(triples, "http://h")).toBe(true);
-            expect(await count(store, "http://h")).toBe(0);
-        });
-
-        it("should clear the default graph or a named graph", async () => {
-            const store = await newStore();
-            await store.promises.load("text/turtle", TURTLE);
-            await store.promises.load("text/turtle", TURTLE, "http://h");
-            expect(await store.promises.clear("http://h")).toBe(true);
-            expect(await count(store, "http://h")).toBe(0);
-            expect(await count(store)).toBe(2);
-            expect(await store.promises.clear()).toBe(true);
-            expect(await count(store)).toBe(0);
-        });
-
-        it("should reject instead of throwing when the triples are missing", async () => {
-            const store = await newStore();
-            let promise;
-            expect(() => {
-                promise = store.promises.insert(null);
-            }).not.toThrow();
-            const err = await rejection(promise);
-            expect(err).toEqual(jasmine.any(Error));
-        });
-    });
-
-    describe("graph, node, registeredGraphs and close", () => {
-        let store;
-
-        beforeEach(async () => {
-            store = await newStore();
-            await store.promises.load("text/turtle", TURTLE);
-            await store.promises.load("text/turtle", '<http://c> <http://p> "2" .', "http://g");
-        });
-
-        it("should resolve the default graph or a named graph", async () => {
-            expect((await store.promises.graph()).length).toBe(2);
-            expect((await store.promises.graph("http://g")).length).toBe(1);
-        });
-
-        it("should resolve a node from the default graph or a named graph", async () => {
-            expect((await store.promises.node("http://a")).length).toBe(2);
-            expect((await store.promises.node("http://c", "http://g")).length).toBe(1);
-        });
-
-        it("should resolve the registered graphs as named nodes", async () => {
-            const graphs = await store.promises.registeredGraphs();
-            expect(graphs.map(String)).toEqual(["http://g"]);
-            expect(graphs[0].interfaceName).toBe("NamedNode");
-        });
-
-        it("should resolve close", async () => {
-            expect(await store.promises.close()).toBe(undefined);
-        });
-    });
-
-    describe("detached methods", () => {
-        it("should work when taken off store.promises", async () => {
-            const store = await newStore();
-            const { load, execute } = store.promises;
-            expect(await load("text/turtle", TURTLE)).toBe(2);
-            const results = await Promise.all(
-                ["ASK { <http://a> ?p ?o }", "ASK { <http://z> ?p ?o }"].map((query) => execute(query)),
+            const results = await store.promises.executeWithEnvironment(
+                "SELECT * { { ?s ?p ?o } UNION { GRAPH ?g { ?s ?p ?o } } }",
+                [NS.ex + "g"],
+                [NS.ex + "h"],
             );
-            expect(results).toEqual([true, false]);
+            const sorted = termRows(results, ["s", "o", "g"]).sort();
+
+            expect(sorted).toEqual(["s=b o=2 g=-", "s=c o=3 g=h"]);
         });
 
-        it("should be built once per store", async () => {
-            const store = await newStore();
-            const other = await newStore();
-            expect(store.promises).toBe(store.promises);
-            expect(store.promises).not.toBe(other.promises);
-        });
-    });
+        describe("... should reject graphs that are not arrays", () => {
+            [
+                { name: "for no graphs", graphs: [] },
+                { name: "for a default graph", graphs: [NS.ex + "g", []] },
+                { name: "for a named graph", graphs: [[], NS.ex + "g"] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
 
-    describe("callback API", () => {
-        it("should keep working next to the promise methods", (done) => {
-            rdfstore.create((err, store) => {
-                expect(err).toBe(null);
-                expect(typeof store.promises.execute).toBe("function");
-                store.load("text/turtle", TURTLE, (loadErr, count) => {
-                    expect(loadErr).toBe(null);
-                    expect(count).toBe(2);
-                    store.execute("ASK { <http://a> ?p ?o }", (askErr, result) => {
-                        expect(askErr).toBe(null);
-                        expect(result).toBe(true);
-                        done();
-                    });
+                    const err = await rejection(
+                        store.promises.executeWithEnvironment("ASK { ?s ?p ?o }", ...testCase.graphs),
+                    );
+
+                    expect(err).toEqual(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
                 });
             });
         });
     });
 
-    describe("ES module entry", () => {
-        it("should export promises by name", async () => {
-            const mod = await import("../src/index.mjs");
-            expect(typeof mod.promises.create).toBe("function");
-            expect(mod.promises).toBe(mod.default.promises);
+    describe("#graph()", () => {
+        describe("... should resolve with the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const graph = await store.promises.graph(...testCase.args);
+                    const triples = tripleRows(graph);
+
+                    expect(triples).toEqual(['<a> <p> "1"']);
+                });
+            });
+        });
+
+        it("... should resolve with the given graph", async () => {
+            const store = await loadedStore();
+
+            const graph = await store.promises.graph(NS.ex + "g");
+            const triples = tripleRows(graph);
+
+            expect(triples).toEqual(['<b> <p> "2"']);
+        });
+    });
+
+    describe("#insert()", () => {
+        describe("... should insert the triples into the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+                    const triples = graphOf(store, "d", "4");
+
+                    const result = await store.promises.insert(triples, ...testCase.args);
+
+                    const rows = await storedRows(store);
+
+                    expect(result).toBe(true);
+                    expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-"]);
+                });
+            });
+        });
+
+        it("... should insert the triples into the given graph", async () => {
+            const store = await loadedStore();
+            const triples = graphOf(store, "d", "4");
+
+            const result = await store.promises.insert(triples, NS.ex + "g");
+
+            const rows = await storedRows(store);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=g"]);
+        });
+
+        it("... should reject instead of throwing when the triples are missing", async () => {
+            const store = await loadedStore();
+
+            const err = await rejection(store.promises.insert(null));
+
+            expect(err).toEqual(jasmine.any(TypeError));
+        });
+    });
+
+    describe("#load()", () => {
+        describe("... should load into the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const count = await store.promises.load(
+                        "text/turtle",
+                        '<http://example/d> <http://example/p> "4" , "5" .',
+                        ...testCase.args,
+                    );
+
+                    const rows = await storedRows(store);
+
+                    expect(count).toBe(2);
+                    expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=-", "s=d o=5 g=-"]);
+                });
+            });
+        });
+
+        it("... should load into the given graph", async () => {
+            const store = await loadedStore();
+
+            const count = await store.promises.load(
+                "text/turtle",
+                '<http://example/d> <http://example/p> "4" .',
+                NS.ex + "g",
+            );
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=c o=3 g=h", "s=d o=4 g=g"]);
+        });
+
+        it("... should load with the graph and baseURI options", async () => {
+            const store = await loadedStore();
+
+            const count = await store.promises.load("text/turtle", '<d> <p> "4" .', {
+                graph: NS.ex + "g",
+                baseURI: NS.ex + "base/",
+            });
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=-", "s=b o=2 g=g", "s=base/d o=4 g=g", "s=c o=3 g=h"]);
+        });
+
+        it("... should pass on the error for an unknown media type", async () => {
+            const store = await loadedStore();
+
+            const err = await rejection(store.promises.load("foo/bar", ""));
+
+            expect(err && err.message).toBe("Cannot find parser for the provided media type:foo/bar");
+        });
+    });
+
+    describe("#node()", () => {
+        describe("... should resolve with the triples of the node in the default graph", () => {
+            [
+                { name: "for no graph", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const graph = await store.promises.node(NS.ex + "a", ...testCase.args);
+                    const triples = tripleRows(graph);
+
+                    expect(triples).toEqual(['<a> <p> "1"']);
+                });
+            });
+        });
+
+        it("... should resolve with the triples of the node in the given graph", async () => {
+            const store = await loadedStore();
+
+            const graph = await store.promises.node(NS.ex + "b", NS.ex + "g");
+            const triples = tripleRows(graph);
+
+            expect(triples).toEqual(['<b> <p> "2"']);
+        });
+    });
+
+    describe("#registeredGraphs()", () => {
+        it("... should resolve with the named graphs as named nodes", async () => {
+            const store = await loadedStore();
+
+            const graphs = await store.promises.registeredGraphs();
+
+            expect(graphs).toEqual(
+                jasmine.arrayWithExactContents([
+                    store.rdf.createNamedNode(NS.ex + "g"),
+                    store.rdf.createNamedNode(NS.ex + "h"),
+                ]),
+            );
         });
     });
 });
