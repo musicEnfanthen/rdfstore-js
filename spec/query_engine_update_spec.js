@@ -842,6 +842,19 @@ describe("QueryEngineUpdate", () => {
                     expect(graphs).toEqual(testCase.graphs);
                 });
             });
+
+            it("... should announce the triples it removes, and go on announcing later updates", async () => {
+                const engine = await engineWith(":a :p 1 . :b :p 2");
+                const events = await announcements(engine);
+
+                await queryResults(engine, "CLEAR DEFAULT");
+
+                expect(events).toEqual(["deleted 2"]);
+
+                await queryResults(engine, "INSERT DATA { :a :p 3 }");
+
+                expect(events).toEqual(["deleted 2", "added 1"]);
+            });
         });
     });
 
@@ -1549,6 +1562,17 @@ describe("QueryEngineUpdate", () => {
             const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o", ["s", "o"]);
 
             expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
+        });
+
+        it("... should go on with the operations after a CLEAR", async () => {
+            const engine = await engineWith(":a :p 1");
+            const tree = syntaxTree("CLEAR DEFAULT ; INSERT DATA { <http://example/a> <http://example/p> 2 }");
+
+            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
+            const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
+
+            expect(rows).toEqual(["o=2^^integer"]);
         });
 
         it("... should stop at the first operation that fails", async () => {
