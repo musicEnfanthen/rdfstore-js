@@ -2083,27 +2083,23 @@ RelationalExpression
 	WS* '>=' WS* NumericExpression /
 	WS* 'IN'i WS* ExpressionList /
 	WS* 'NOT'i WS* 'IN'i WS* ExpressionList
-   )* {
-    if(op2.length === 0) {
+   )? {
+    if(op2 === null) {
 	return op1;
-    } else if(op2[0][1].toUpperCase() === 'IN' || op2[0][1].toUpperCase() === 'NOT'){
+    }
+
+    var keyword = op2[1].toUpperCase();
+    if(keyword === 'IN' || keyword === 'NOT') {
 	var exp = {};
 
-	if(op2[0][1].toUpperCase() === 'IN') {
+	if(keyword === 'IN') {
 	    var operator = "=";
 	    exp.expressionType = "conditionalor"
 	} else {
 	    var operator = "!=";
 	    exp.expressionType = "conditionaland"
 	}
-	var lop = op1;
-	var rops = []
-	for(var opi=0; opi<op2[0].length; opi++) {
-	    if(op2[0][opi].token ==="args") {
-		rops = op2[0][opi].value;
-		break;
-	    }
-	}
+	var rops = op2[op2.length - 1].value;
 
 	exp.token = "expression";
 	exp.operands = [];
@@ -2112,7 +2108,7 @@ RelationalExpression
 	    nextOperand.token = "expression";
 	    nextOperand.expressionType = "relationalexpression";
 	    nextOperand.operator = operator;
-	    nextOperand.op1 = lop;
+	    nextOperand.op1 = op1;
 	    nextOperand.op2 = rops[i];
 
 	    exp.operands.push(nextOperand);
@@ -2121,9 +2117,9 @@ RelationalExpression
     } else {
 	var exp = {};
 	exp.expressionType = "relationalexpression"
-	exp.operator = op2[0][1];
+	exp.operator = op2[1];
 	exp.op1 = op1;
-	exp.op2 = op2[0][3];
+	exp.op2 = op2[3];
 	exp.token = "expression";
 
 	return exp;
