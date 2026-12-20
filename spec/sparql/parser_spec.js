@@ -470,6 +470,25 @@ describe("SparqlParser", () => {
             });
         });
 
+        // pattern: what follows the triple pattern; token: its kind in the syntax tree
+        describe("... should parse a pattern after an OPTIONAL and a triple pattern with a dot", () => {
+            [
+                { name: "for a group", pattern: "{ ?s ex:r ?x }", token: "groupgraphpattern" },
+                { name: "for a UNION", pattern: "{ ?s ex:r ?x } UNION { ?s ex:t ?x }", token: "graphunionpattern" },
+                { name: "for MINUS", pattern: "MINUS { ?s ex:r ?x }", token: "minusgraphpattern" },
+                { name: "for SERVICE", pattern: "SERVICE ex:g { ?s ex:r ?x }", token: "servicegraphpattern" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT * { OPTIONAL { ?s ex:p ?o } ?s ex:q ?r . " + testCase.pattern + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const tokens = result.pattern.patterns.map((pattern) => pattern.token);
+
+                    expect(tokens).toEqual(["optionalgraphpattern", "basicgraphpattern", testCase.token]);
+                });
+            });
+        });
+
         it("... should match the keyword a only in lower case", () => {
             const call = () => SparqlParser.parse("SELECT * { ?s A ?o }");
 
@@ -1076,6 +1095,81 @@ describe("SparqlParser", () => {
             });
         });
 
+        // declarations: those of the prologue
+        describe("... should parse an update without operations", () => {
+            [
+                { name: "for an empty text", query: "", declarations: [] },
+                { name: "for whitespace", query: " \n", declarations: [] },
+                { name: "for a comment", query: "# comment", declarations: [] },
+                {
+                    name: "for a BASE and a comment",
+                    query: "BASE <http://example/>\n# comment\n",
+                    declarations: [{ token: "base", value: NS.ex }],
+                },
+                {
+                    name: "for a PREFIX",
+                    query: "PREFIX ex: <http://example/>",
+                    declarations: [{ token: "prefix", prefix: "ex", local: NS.ex }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const prologue = { token: "prologue", declarations: testCase.declarations };
+
+                    const result = SparqlParser.parse(testCase.query);
+
+                    expect(result).toEqual({
+                        token: "query",
+                        kind: "update",
+                        prologue: prologue,
+                        units: [],
+                        prologues: [prologue],
+                    });
+                });
+            });
+        });
+
+        // kinds: the kind of each operation; prefixes: the prefixes declared before each operation
+        describe("... should give each operation of an update its prologue", () => {
+            [
+                {
+                    name: "for a prologue before the first and the last of three operations",
+                    query: `PREFIX a: <http://example/a/>
+                        CREATE GRAPH a:g ;
+                        CLEAR DEFAULT ;
+                        PREFIX b: <http://example/b/> PREFIX c: <http://example/c/>
+                        DROP GRAPH b:g`,
+                    kinds: ["create", "clear", "drop"],
+                    prefixes: [["a"], [], ["b", "c"]],
+                },
+                {
+                    name: "for a prologue after the last operation, which applies to none",
+                    query: "CLEAR DEFAULT ; PREFIX a: <http://example/a/>",
+                    kinds: ["clear"],
+                    prefixes: [[]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const kinds = result.units.map((unit) => unit.kind);
+                    const prefixes = result.prologues.map((prologue) =>
+                        prologue.declarations.map((declaration) => declaration.prefix),
+                    );
+
+                    expect(kinds).toEqual(testCase.kinds);
+                    expect(prefixes).toEqual(testCase.prefixes);
+                });
+            });
+        });
+
+        it("... should parse 20000 update operations without a stack overflow", () => {
+            const query = Array.from({ length: 20000 }, () => "CLEAR DEFAULT").join(" ; ");
+
+            const result = SparqlParser.parse(query);
+
+            expect(result.units.length).toBe(20000);
+            expect(result.prologues.length).toBe(20000);
+        });
+
         describe("syntax errors", () => {
             // the error SparqlParser.parse throws, or null
             const syntaxError = function (query) {
@@ -1137,6 +1231,31 @@ describe("SparqlParser", () => {
                         start: { line: 1, column: 53 },
                     },
                     {
+                        name: "for a semicolon before the first operation, at its start",
+                        query: "; CLEAR DEFAULT",
+                        start: { line: 1, column: 1 },
+                    },
+                    {
+                        name: "for a second semicolon after an operation, at its start",
+                        query: "CLEAR DEFAULT ; ; CLEAR DEFAULT",
+                        start: { line: 1, column: 17 },
+                    },
+                    {
+                        name: "for an error in a later operation, at the wrong term",
+                        query: "CLEAR DEFAULT ;\nCREATE GRAPH 1",
+                        start: { line: 2, column: 14 },
+                    },
+                    {
+                        name: "for a DESCRIBE without a term, at the end of the input",
+                        query: "DESCRIBE ",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for a SERVICE without an endpoint, at the brace",
+                        query: "SELECT * { SERVICE { ?s ?p ?o } }",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
                         // SPARQL 1.1 has VALUES instead
                         name: "for the draft keyword BINDINGS, at its start",
                         query: "SELECT * { ?s ?p ?o } BINDINGS ?o { (1) }",
@@ -1187,6 +1306,162 @@ describe("SparqlParser", () => {
                         const error = syntaxError(testCase.query);
 
                         expect(error && error.name).toBe("SyntaxError");
+                    });
+                });
+            });
+
+            // start: the position of the variable
+            describe("... should reject a variable in a DATA block", () => {
+                [
+                    {
+                        name: "for a subject in INSERT DATA",
+                        query: "INSERT DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a predicate in INSERT DATA",
+                        query: "INSERT DATA { ex:s ?p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
+                        name: "for an object with $ in a later triple of INSERT DATA",
+                        query: "INSERT DATA {\n  ex:s ex:p 1 .\n  ex:s ex:p $o\n}",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 3, column: 13 },
+                    },
+                    {
+                        name: "for an object inside [ … ] in INSERT DATA",
+                        query: "INSERT DATA { ex:s ex:p [ ex:q ?o ] }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 32 },
+                    },
+                    {
+                        name: "for a graph in INSERT DATA",
+                        query: "INSERT DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 21 },
+                    },
+                    {
+                        name: "for a subject in DELETE DATA",
+                        query: "DELETE DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a graph in DELETE DATA after another operation",
+                        query: "CLEAR DEFAULT ; DELETE DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 37 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            // start: the position of the blank node
+            describe("... should reject a blank node in DELETE", () => {
+                [
+                    {
+                        name: "for a label in DELETE DATA",
+                        query: "DELETE DATA { _:b ex:p 1 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for [] in a GRAPH block of DELETE DATA",
+                        query: "DELETE DATA { GRAPH ex:g { ex:s ex:p [] } }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE DATA",
+                        query: "DELETE DATA { [ ex:p 1 ] ex:q 2 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a collection in DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p (1 2) }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 25 },
+                    },
+                    {
+                        name: "for a label in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p _:b }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p [ ex:q ?o ] }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for a collection in a GRAPH block of DELETE WHERE",
+                        query: "DELETE WHERE { GRAPH ?g { (?x) ex:p ?o } }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 27 },
+                    },
+                    {
+                        name: "for a label in a DELETE template",
+                        query: "DELETE { _:b ex:p ?o } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for [] in a DELETE template before an INSERT template",
+                        query: "WITH ex:g DELETE { ?s ex:p [] } INSERT { ?s ex:p 1 } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 28 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            describe("... should accept variables and blank nodes outside DATA blocks and DELETE", () => {
+                [
+                    {
+                        name: "for blank nodes in INSERT DATA",
+                        query: "INSERT DATA { _:b ex:p [], [ ex:q 1 ], (1 2) }",
+                    },
+                    {
+                        name: "for blank nodes in the INSERT template and WHERE after a DELETE template",
+                        query: "DELETE { ?s ex:p ?o } INSERT { ?s ex:p _:b, [], (1) } WHERE { ?s ex:p ?o . _:c ex:q [ ex:r (?o) ] }",
+                    },
+                    {
+                        name: "for variables and blank nodes in the operation after DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p 1 } ; INSERT { _:b ex:p ?o } WHERE { [] ex:p ?o }",
+                    },
+                    {
+                        name: "for blank nodes in the operation after DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p ?o } ; INSERT DATA { _:b ex:p 1 }",
+                    },
+                    { name: "for the empty collection in DELETE DATA", query: "DELETE DATA { () ex:p ( ) }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = syntaxError(testCase.query);
+
+                        expect(error).toBe(null);
                     });
                 });
             });

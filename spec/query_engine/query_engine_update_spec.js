@@ -4,6 +4,7 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    execute,
     queryEnv,
     queryResults,
     queryRows,
@@ -487,8 +488,8 @@ describe("QueryEngineUpdate", () => {
                         rows: ["k=keep"],
                     },
                     {
-                        name: "but not for a blank node of a DELETE template, which deletes nothing",
-                        update: "DELETE { _:t :p ?o } WHERE { ?s :p ?o }",
+                        name: "but not for a new blank node in a DELETE template, which deletes nothing",
+                        update: "DELETE { ?t :p ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?t) }",
                         query: "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o",
                         variables: ["s", "o"],
                         rows: ["s=_: o=1^^integer", "s=a o=2^^integer"],
@@ -1606,6 +1607,36 @@ describe("QueryEngineUpdate", () => {
             const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
 
             expect(result).toBe(true);
+        });
+
+        it("... should call back with true for a request without operations", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("# comment");
+
+            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+
+            expect(result).toBe(true);
+        });
+
+        describe("via a query", () => {
+            describe("... should accept a request without operations and change nothing", () => {
+                [
+                    { name: "for an empty text", query: "" },
+                    { name: "for a prologue", query: "PREFIX ex: <http://example/>" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const result = await execute(engine, testCase.query);
+
+                        expect(result).toBe(true);
+
+                        const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+
+                        expect(rows).toEqual(["s=a o=1^^integer"]);
+                    });
+                });
+            });
         });
     });
 
