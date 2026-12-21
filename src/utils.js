@@ -44,31 +44,22 @@ const hashTerm = function (term) {
 };
 
 /**
- * Returns a String with the lexical representation of a URI term.
- * @param term the URI term to be transformed into a String representation.
- * @param env Repository of the prefixes where th prefix of the URI will be resolved.
- * @returns the lexical representation of the URI term.
+ * The IRI of a URI term: a prefixed name expanded with the prefixes of env (env.namespaces), resolved against
+ * env.base. Null for a prefix env doesn't declare.
+ * @param term the URI term, prefixed ({prefix, suffix}) or not ({value})
+ * @param env the PREFIX and BASE declarations in effect (QueryEngine.registerNsInEnvironment)
+ * @returns the IRI, or null
  */
 const lexicalFormBaseUri = function (term, env) {
-    let uri = null;
     env = env || {};
-    if (term.value == null) {
-        // URI has prefix and suffix, we'll try to resolve it.
-        const prefix = term.prefix;
-        const suffix = term.suffix;
-        const resolvedPrefix = env.namespaces[prefix];
-        if (resolvedPrefix != null) {
-            uri = resolvedPrefix + suffix;
-        } else {
-            // an undeclared prefix stays as written
-            return prefix + ":" + suffix;
-        }
-    } else {
-        // URI is not prefixed
-        uri = term.value;
+    let uri = term.value;
+    if (uri == null) {
+        // own properties only: a prefix toString is not Object.prototype.toString
+        const namespaces = env.namespaces || {};
+        if (!Object.hasOwn(namespaces, term.prefix)) return null;
+        uri = namespaces[term.prefix] + term.suffix;
     }
-
-    return uri === null ? null : resolveIri(env.base, uri);
+    return resolveIri(env.base, uri);
 };
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -227,41 +218,17 @@ const isIri = function (iri) {
     return !/[<>"{}|^`\\]/.test(iri);
 };
 
-const lexicalFormLiteral = function (term, env) {
-    const value = term.value;
-    const lang = term.lang;
-    const type = term.type;
-
-    let indexedValue = null;
-    if (value != null && type != null && typeof type != "string") {
-        let typeValue = type.value;
-
-        if (typeValue == null) {
-            const typePrefix = type.prefix;
-            const typeSuffix = type.suffix;
-
-            const resolvedPrefix = env.namespaces[typePrefix];
-            term.type = resolvedPrefix + typeSuffix;
-            typeValue = resolvedPrefix + typeSuffix;
-        }
-        // normalization
-        if (typeValue.includes("hexBinary")) {
-            indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
-        } else {
-            indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
-        }
-    } else if (lang == null && type == null) {
-        indexedValue = '"' + value + '"';
-    } else if (type == null) {
-        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-    } else if (type.includes("hexBinary")) {
+// The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
+const lexicalFormLiteral = function (term) {
+    const { value, lang, type } = term;
+    if (type != null) {
         // normalization: hexBinary values in lower case
-        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-    } else {
-        indexedValue = '"' + term.value + '"^^<' + type + ">";
+        return '"' + (type.includes("hexBinary") ? value.toLowerCase() : value) + '"^^<' + type + ">";
+    } else if (lang != null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        return '"' + value + '"@' + lang.toLowerCase();
     }
-    return indexedValue;
+    return '"' + value + '"';
 };
 
 // The codepoint escapes of SPARQL (§19.2): a surrogate pair of two \uXXXX escapes, one \uXXXX, one \UXXXXXXXX

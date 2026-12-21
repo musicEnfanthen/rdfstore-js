@@ -1,9 +1,9 @@
 const QueryEngineTerms = require("../../src/query_engine/query_engine_terms");
 
-const { createEngine, engineWith, queryEnv, queryResults, queryRows } = require("../helpers/engine_helper");
+const { createEngine, engineWith, queryEnv, queryResults, queryRows, syntaxTree } = require("../helpers/engine_helper");
 const { registerUri, resolveUri, retrieve } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
-const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
+const { blank, iri, literal, NS, parsedIri, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
 // the callback methods as promises; their callbacks take no error argument
 const copyDenormalizedBindingsPromise = (engine, bindingsList, out) =>
@@ -48,6 +48,7 @@ describe("QueryEngineTerms", () => {
                 "normalizeDatasets",
                 "normalizeQuad",
                 "normalizeTerm",
+                "resolveTerms",
                 "resultBindingsList",
             ],
         });
@@ -320,27 +321,13 @@ describe("QueryEngineTerms", () => {
     });
 
     describe("#normalizeTerm()", () => {
-        // term: the term as the query gives it; env: the overrides of queryEnv()
-        describe("... should resolve an IRI to the OID of the stored IRI", () => {
-            [
-                { name: "for a full IRI", term: iri(NS.ex + "a"), env: {} },
-                {
-                    name: "for a prefixed name",
-                    term: { token: "uri", prefix: "ex", suffix: "a", value: null },
-                    env: { namespaces: { ex: NS.ex } },
-                },
-                { name: "for a relative IRI against the base", term: iri("a"), env: { base: NS.ex } },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(":a :p :b");
-                    const env = queryEnv(testCase.env);
+        it("... should resolve an IRI to the OID of the stored IRI", async () => {
+            const engine = await engineWith(":a :p :b");
 
-                    const oid = await normalizeTermPromise(engine, testCase.term, env, false);
-                    const stored = await retrieve(engine.lexicon, oid);
+            const oid = await normalizeTermPromise(engine, iri(NS.ex + "a"), queryEnv(), false);
+            const stored = await retrieve(engine.lexicon, oid);
 
-                    expect(stored).toEqual(iri(NS.ex + "a"));
-                });
-            });
+            expect(stored).toEqual(iri(NS.ex + "a"));
         });
 
         it("... should give -1 for an IRI the store doesn't hold", async () => {
@@ -456,6 +443,134 @@ describe("QueryEngineTerms", () => {
                 const rows = await queryRows(engine, "SELECT ?o { _:x :p ?o } ORDER BY ?o", ["o"]);
 
                 expect(rows).toEqual(["o=1^^integer", "o=2^^integer"]);
+            });
+        });
+    });
+
+    describe("#resolveTerms()", () => {
+        // term: the term in the syntax tree
+        describe("... should resolve an IRI of the syntax tree in place", () => {
+            [
+                {
+                    name: "for a prefixed name",
+                    query: "PREFIX ex: <http://example/> SELECT ?o { ex:a ?p ?o }",
+                    term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
+                },
+                {
+                    name: "for the empty prefix",
+                    query: "PREFIX : <http://example/> SELECT ?o { :a ?p ?o }",
+                    term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
+                },
+                {
+                    name: "for a relative IRI against BASE",
+                    query: "BASE <http://example/> SELECT ?o { <a> ?p ?o }",
+                    term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].subject,
+                },
+                {
+                    name: "for a step of a property path",
+                    query: "PREFIX ex: <http://example/> SELECT ?o { ?s <http://example/q>/ex:a ?o }",
+                    term: (tree) => tree.units[0].pattern.patterns[0].triplesContext[0].predicate.value[1],
+                },
+                {
+                    name: "for a function IRI",
+                    query: "PREFIX ex: <http://example/> SELECT (ex:a(?x) AS ?y) {}",
+                    term: (tree) => tree.units[0].projection[0].expression.iriref,
+                },
+                {
+                    name: "for a CONSTRUCT template",
+                    query: "PREFIX ex: <http://example/> CONSTRUCT { ex:a ?p ?o } { ?s ?p ?o }",
+                    term: (tree) => tree.units[0].template.triplesContext[0].subject,
+                },
+                {
+                    name: "for an operation with the prologue of its own",
+                    query: "INSERT DATA { <http://example/b> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 2 }",
+                    term: (tree) => tree.units[1].quads[0].subject,
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+                    const term = testCase.term(tree);
+
+                    expect(result).toBe(null);
+                    expect(term).toEqual(parsedIri(NS.ex + "a"));
+                });
+            });
+        });
+
+        it("... should resolve a prefix registered as a default", async () => {
+            const engine = await createEngine();
+            engine.registerDefaultNamespace("ex", NS.ex);
+            const tree = syntaxTree("SELECT ?o { ex:a ?p ?o }");
+
+            const result = engine.resolveTerms(tree);
+            const term = tree.units[0].pattern.patterns[0].triplesContext[0].subject;
+
+            expect(result).toBe(null);
+            expect(term).toEqual(parsedIri(NS.ex + "a"));
+        });
+
+        // the literal is the object of the first triple pattern
+        describe("... should give a literal its datatype as an IRI string", () => {
+            [
+                {
+                    name: "for a prefixed datatype",
+                    query: 'PREFIX ex: <http://example/> SELECT ?s { ?s ?p "1"^^ex:t }',
+                },
+                {
+                    name: "for a relative datatype against BASE",
+                    query: 'BASE <http://example/> SELECT ?s { ?s ?p "1"^^<t> }',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+                    const term = tree.units[0].pattern.patterns[0].triplesContext[0].object;
+
+                    expect(result).toBe(null);
+                    expect(term).toEqual({ token: "literal", value: "1", lang: null, type: NS.ex + "t" });
+                });
+            });
+        });
+
+        // message: that of the SyntaxError
+        describe("... should give a SyntaxError for an undeclared prefix", () => {
+            [
+                {
+                    name: "in a pattern",
+                    query: "SELECT ?o { ex:a ?p ?o }",
+                    message: 'Undeclared prefix "ex:"',
+                },
+                { name: "for the empty prefix", query: "SELECT ?o { :a ?p ?o }", message: 'Undeclared prefix ":"' },
+                {
+                    name: "in a datatype",
+                    query: 'INSERT DATA { <http://example/a> <http://example/p> "1"^^ex:t }',
+                    message: 'Undeclared prefix "ex:"',
+                },
+                {
+                    name: "in an expression",
+                    query: 'SELECT ("1"^^ex:t AS ?o) {}',
+                    message: 'Undeclared prefix "ex:"',
+                },
+                {
+                    name: "in an operation before the one that declares it",
+                    query: "INSERT DATA { ex:a ex:p 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 2 }",
+                    message: 'Undeclared prefix "ex:"',
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+
+                    const result = engine.resolveTerms(tree);
+
+                    expect(result).toEqual(jasmine.any(SyntaxError));
+                    expect(result && result.message).toBe(testCase.message);
+                });
             });
         });
     });

@@ -4,7 +4,6 @@ const {
     createEngine,
     engineWith,
     execute,
-    queryEnv,
     queryRows,
     syntaxTree,
     termRows,
@@ -43,7 +42,6 @@ describe("QueryEngine", () => {
             "executeTree",
             "registerDefaultNamespace",
             "registerNsInEnvironment",
-            "resolveNsInEnvironment",
             "setCustomFunctions",
         ]);
     });
@@ -182,6 +180,21 @@ describe("QueryEngine", () => {
             expect(rows).toEqual(["o=2^^integer"]);
         });
 
+        it("... should pass on the error of an undeclared prefix before any operation runs", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { ex:a ex:p 2 }",
+            );
+
+            const err = await rejection(executeTreePromise(engine, tree));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err).toEqual(jasmine.any(SyntaxError));
+            expect(err && err.message).toBe('Undeclared prefix "ex:"');
+            expect(rows).toEqual([]);
+        });
+
         // update: how executeUpdate fails
         describe("... should cancel the graph modification of an update", () => {
             [
@@ -254,13 +267,22 @@ describe("QueryEngine", () => {
         });
 
         describe("via a query", () => {
-            it("... should resolve the prefix in a query that doesn't declare it", async () => {
-                const engine = await engineWith(":a :p 1");
-                engine.registerDefaultNamespace("ex", NS.ex);
+            // name: the prefix registered for http://example/; query: run as written, without the helpers' prefixes
+            describe("... should resolve the prefix in a query that doesn't declare it", () => {
+                [
+                    { name: "for a prefix", prefix: "ex", query: "SELECT ?o { ex:a ex:p ?o }" },
+                    { name: "for the empty prefix", prefix: "", query: "SELECT ?o { :a :p ?o }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+                        engine.registerDefaultNamespace(testCase.prefix, NS.ex);
 
-                const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
+                        const results = await execute(engine, testCase.query);
+                        const rows = termRows(results, ["o"]);
 
-                expect(rows).toEqual(["o=1^^integer"]);
+                        expect(rows).toEqual(["o=1^^integer"]);
+                    });
+                });
             });
         });
     });
@@ -362,6 +384,18 @@ describe("QueryEngine", () => {
                 expect(sorted).toEqual(["p=http://example.org/ns#p v=d:x ns:p", "p=http://example.org/x/p v=x:x x:p"]);
             });
 
+            it("... should keep the empty prefix apart from a prefix named null", async () => {
+                const engine = await engineWith(":a :p 1");
+
+                const results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> PREFIX null: <http://other/> SELECT ?o { :a :p ?o }",
+                );
+                const rows = termRows(results, ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer"]);
+            });
+
             it("... should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {
                 const engine = await prefixed.engineWith(data);
 
@@ -393,22 +427,6 @@ describe("QueryEngine", () => {
                         expect(rows).toEqual(["o=1^^integer"]);
                     });
                 });
-            });
-        });
-    });
-
-    describe("#resolveNsInEnvironment()", () => {
-        [
-            { name: "... should give the IRI of a declared prefix", prefix: "ex", expected: NS.ex },
-            { name: "... should give undefined for an undeclared prefix", prefix: "q", expected: undefined },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const engine = await createEngine();
-                const env = queryEnv({ namespaces: { ex: NS.ex } });
-
-                const resolved = engine.resolveNsInEnvironment(testCase.prefix, env);
-
-                expect(resolved).toBe(testCase.expected);
             });
         });
     });

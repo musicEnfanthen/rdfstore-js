@@ -1,6 +1,7 @@
 const rdfstore = require("../../src/store");
 
 const { termRows } = require("../helpers/engine_helper");
+const { rejection } = require("../helpers/promises_helper");
 
 // A relative IRI of a query or an update is resolved against the BASE in effect where it stands; an IRI read from the
 // store is not resolved again. The specs check this through the store; the resolution itself (RFC 3986) is checked in
@@ -92,6 +93,35 @@ describe("Relative IRIs", () => {
         expect(rows).toEqual(["o=http://base.example/new"]);
     });
 
+    // a BASE without a scheme is prepended (Utils.resolveIri), so a second resolution would show
+    describe("... should resolve against a BASE without a scheme once", () => {
+        // update: run on an empty store; query: run after it, its rows for ?s ?p ?o
+        [
+            {
+                name: "for an update",
+                update: "BASE <dir/> INSERT DATA { <s> <p> <o> }",
+                query: "SELECT * { ?s ?p ?o }",
+                rows: ["s=dir/s p=dir/p o=dir/o"],
+            },
+            {
+                name: "for a pattern",
+                update: "INSERT DATA { <dir/s> <dir/p> <dir/o> }",
+                query: "BASE <dir/> SELECT * { <s> ?p ?o . BIND(<s> AS ?s) }",
+                rows: ["s=dir/s p=dir/p o=dir/o"],
+            },
+        ].forEach((testCase) => {
+            it(testCase.name, async () => {
+                const store = await rdfstore.promises.create();
+                await store.promises.execute(testCase.update);
+
+                const results = await store.promises.execute(testCase.query);
+                const rows = termRows(results, ["s", "p", "o"]);
+
+                expect(rows).toEqual(testCase.rows);
+            });
+        });
+    });
+
     it("... should resolve in the operations after a BASE, not in those before it", async () => {
         const store = await rdfstore.promises.create();
 
@@ -111,17 +141,32 @@ describe("Relative IRIs", () => {
         ]);
     });
 
-    it("... should keep a name with an undeclared prefix as written", async () => {
-        const store = await loadedStore();
+    it("... should reject an update with an undeclared prefix and store none of its operations", async () => {
+        const store = await rdfstore.promises.create();
 
-        await store.promises.execute("BASE <http://base.example/dir/> INSERT DATA { <s> my_ns:p <o> }");
+        const err = await rejection(
+            store.promises.execute(
+                "BASE <http://base.example/dir/> INSERT DATA { <s> <p> <o> } ; INSERT DATA { <s> my_ns:p <o> }",
+            ),
+        );
+
+        const results = await store.promises.execute("SELECT * { ?s ?p ?o }");
+
+        expect(err).toEqual(jasmine.any(SyntaxError));
+        expect(err && err.message).toBe('Undeclared prefix "my_ns:"');
+        expect(results).toEqual([]);
+    });
+
+    it("... should resolve a relative datatype in data and pattern", async () => {
+        const store = await rdfstore.promises.create();
+        await store.promises.execute('BASE <http://base.example/> INSERT DATA { <s> <p> "1"^^<rel> }');
 
         const results = await store.promises.execute(
-            "SELECT ?p { <http://base.example/dir/s> ?p <http://base.example/dir/o> }",
+            'SELECT ?s { ?s <http://base.example/p> "1"^^<http://base.example/rel> }',
         );
-        const rows = termRows(results, ["p"]);
+        const rows = termRows(results, ["s"]);
 
-        expect(rows).toEqual(["p=my_ns:p"]);
+        expect(rows).toEqual(["s=http://base.example/s"]);
     });
 
     // argument: of xsd:string(); ?o is bound to the stored relative IRI <a/../c>

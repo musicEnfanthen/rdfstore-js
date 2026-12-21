@@ -62,11 +62,6 @@ QueryEngine.prototype.registerNsInEnvironment = function (prologue, env) {
     env.base = base;
 };
 
-QueryEngine.prototype.resolveNsInEnvironment = function (prefix, env) {
-    const namespaces = env.namespaces;
-    return namespaces[prefix];
-};
-
 QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
     this.defaultPrefixes[ns] = prefix;
 };
@@ -81,15 +76,22 @@ QueryEngine.prototype.execute = function (queryString, callback, defaultDataset,
     this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);
 };
 
-// Runs a parsed query or update. To run one with terms that come from outside, put them into the tree: in a query text,
-// a term could end early and add SPARQL of its own.
+// Runs a parsed query or update, its IRIs resolved first (resolveTerms): a request with an undeclared prefix fails
+// before any of its operations runs. To run one with terms that come from outside, put them into the tree: in a query
+// text, a term could end early and add SPARQL of its own.
 QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDataset, namedDataset) {
     const done = Utils.once(callback);
     let modificationStarted = false;
     try {
-        if (syntaxTree == null) {
-            done(new Error("Error parsing query string"));
-        } else if (syntaxTree.token === "query" && syntaxTree.kind == "update") {
+        if (syntaxTree == null) return done(new Error("Error parsing query string"));
+        const kind = syntaxTree.token === "query" ? syntaxTree.kind : null;
+        if (kind !== "update" && kind !== "query") {
+            return done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+        }
+        const termsError = this.resolveTerms(syntaxTree);
+        if (termsError != null) return done(termsError);
+
+        if (kind === "update") {
             this.callbacksBackend.startGraphModification();
             modificationStarted = true;
             this.executeUpdate(syntaxTree, (err, result) => {
@@ -104,10 +106,8 @@ QueryEngine.prototype.executeTree = function (syntaxTree, callback, defaultDatas
                     });
                 }
             });
-        } else if (syntaxTree.token === "query" && syntaxTree.kind == "query") {
-            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
         } else {
-            done(new Error("Cannot execute query of kind " + syntaxTree.kind));
+            this.executeQuery(syntaxTree, done, defaultDataset, namedDataset);
         }
     } catch (e) {
         // an exception from the caller's own callback is not a query error: let it propagate

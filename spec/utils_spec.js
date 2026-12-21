@@ -493,10 +493,22 @@ describe("Utils", () => {
                 uri: "http://example/dir/sub/a",
             },
             {
-                name: "... should keep a name with an undeclared prefix as written",
+                name: "... should give null for an undeclared prefix",
                 term: { token: "uri", prefix: "ex", suffix: "a", value: null },
                 env: { base: "http://example/dir/q", namespaces: {} },
-                uri: "ex:a",
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefix named like a property of every object",
+                term: { token: "uri", prefix: "toString", suffix: "a", value: null },
+                env: { namespaces: {} },
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefixed name without an environment",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: undefined,
+                uri: null,
             },
             {
                 name: "... should resolve a relative IRI against the base",
@@ -528,13 +540,8 @@ describe("Utils", () => {
                 form: '"A"@en-us',
             },
             {
-                name: "... should add a datatype given as a string",
+                name: "... should add the datatype",
                 term: literal("AB", NS.xsd + "string"),
-                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should add a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "string")),
                 form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
             },
             {
@@ -543,29 +550,16 @@ describe("Utils", () => {
                 form: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
             },
             {
-                name: "... should put a hexBinary value in lower case for a datatype given as a string",
+                name: "... should put a hexBinary value in lower case",
                 term: literal("AB", NS.xsd + "hexBinary"),
-                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case for a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "hexBinary")),
                 form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
-                const form = Utils.lexicalFormLiteral(testCase.term, { namespaces: {} });
+                const form = Utils.lexicalFormLiteral(testCase.term);
 
                 expect(form).toBe(testCase.form);
             });
-        });
-
-        it("... should resolve a prefixed datatype", () => {
-            const term = literal("1", { token: "uri", prefix: "xsd", suffix: "integer", value: null });
-
-            const form = Utils.lexicalFormLiteral(term, { namespaces: { xsd: NS.xsd } });
-
-            expect(form).toBe('"1"^^<http://www.w3.org/2001/XMLSchema#integer>');
         });
     });
 
