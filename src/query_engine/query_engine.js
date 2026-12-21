@@ -72,17 +72,10 @@ QueryEngine.prototype.registerDefaultNamespace = function (ns, prefix) {
 };
 
 QueryEngine.prototype.execute = function (queryString, callback, defaultDataset, namedDataset) {
-    let normalized = queryString;
     let syntaxTree;
     try {
-        normalized = Utils.normalizeUnicodeLiterals(queryString);
-        syntaxTree = this.abstractQueryTree.parseQueryString(normalized, this.customFns);
+        syntaxTree = this.abstractQueryTree.parseQueryString(queryString, this.customFns);
     } catch (e) {
-        // the parser saw the query with its \uXXXX escapes decoded: give the syntax error's position in the caller's text
-        if (e?.location != null && normalized !== queryString) {
-            e.location.start = Utils.originalLocation(queryString, e.location.start.offset);
-            e.location.end = Utils.originalLocation(queryString, e.location.end.offset);
-        }
         return callback(Utils.toError(e));
     }
     this.executeTree(syntaxTree, callback, defaultDataset, namedDataset);

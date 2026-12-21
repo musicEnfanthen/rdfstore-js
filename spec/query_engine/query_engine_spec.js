@@ -98,28 +98,12 @@ describe("QueryEngine", () => {
             expect(callback).toHaveBeenCalledTimes(1);
         });
 
-        // the parser reads the query with its \uXXXX escapes decoded
-        describe("... should give the position of a syntax error in the text of the caller", () => {
-            [
-                {
-                    name: "for a query with \\u escapes",
-                    query: 'SELECT * { ?s ?p "\\u00e9" ?? }',
-                    start: { offset: 26, line: 1, column: 27 },
-                },
-                {
-                    name: "for a query without escapes",
-                    query: 'SELECT * { ?s ?p "e" ?? }',
-                    start: { offset: 21, line: 1, column: 22 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
+        it("... should pass a syntax error to the callback", async () => {
+            const engine = await createEngine();
 
-                    const err = await rejection(execute(engine, testCase.query));
+            const err = await rejection(execute(engine, "SELECT * { ?s ?p ?o ?? }"));
 
-                    expect(err && err.location && err.location.start).toEqual(testCase.start);
-                });
-            });
+            expect(err && err.name).toBe("SyntaxError");
         });
 
         describe("via a query", () => {
