@@ -216,6 +216,17 @@ const resultTerm = function (term) {
     return copy;
 };
 
+// SPARQL [128] LANGTAG without its @
+const isLanguageTag = function (tag) {
+    return /^[a-z]+(-[a-z0-9]+)*$/i.test(tag);
+};
+
+// Whether an IRI has none of the characters SPARQL [122] IRI_REF excludes but spaces and control characters, which the
+// parser accepts
+const isIri = function (iri) {
+    return !/[<>"{}|^`\\]/.test(iri);
+};
+
 const lexicalFormLiteral = function (term, env) {
     const value = term.value;
     const lang = term.lang;
@@ -513,6 +524,8 @@ const isWorker = function () {
 };
 
 module.exports = {
+    isIri: isIri,
+    isLanguageTag: isLanguageTag,
     isWorker: isWorker,
     nextTick: nextTick,
     lexicalFormBaseUri: lexicalFormBaseUri,
