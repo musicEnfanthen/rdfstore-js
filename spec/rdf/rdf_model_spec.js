@@ -2,6 +2,7 @@ const RDFModel = require("../../src/rdf/rdf_model");
 
 const { withPrefixes } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
+const { thrown } = require("../helpers/promises_helper");
 const { blank, iri, literal, NS, unknownTerm, variable } = require("../helpers/term_helper");
 
 // a named node in the namespace ex, e.g. node("a")
@@ -12,6 +13,9 @@ const triple = (names) => new RDFModel.Triple(...names.split(" ").map(node));
 
 // a graph of such triples, e.g. graphOf("a p b", "a p c")
 const graphOf = (...triples) => new RDFModel.RDFEnvironment().createGraph(triples.map(triple));
+
+// a triple of the nodes a and p with the literal as object
+const literalTriple = (object) => new RDFModel.Triple(node("a"), node("p"), object);
 
 describe("RDFModel", () => {
     it("... should provide its functions", () => {
@@ -166,12 +170,28 @@ describe("RDFModel", () => {
                 term: literal("1", NS.xsd + "integer"),
                 expected: new RDFModel.Literal("1", null, NS.xsd + "integer"),
             },
+            {
+                name: "... should give a datatype given as a term as its IRI",
+                term: literal("1", iri(NS.xsd + "integer")),
+                expected: new RDFModel.Literal("1", null, NS.xsd + "integer"),
+            },
         ].forEach((testCase) => {
             it(testCase.name, () => {
                 const built = RDFModel.buildLiteral(testCase.term);
 
                 expect(built).toEqual(testCase.expected);
             });
+        });
+
+        it("... should resolve a datatype given as a prefixed name in the query environment", () => {
+            const engine = { resolveNsInEnvironment: jasmine.createSpy("resolve").and.returnValue(NS.xsd) };
+            const env = {};
+            const term = literal("1", { token: "uri", value: null, prefix: "xsd", suffix: "integer" });
+
+            const built = RDFModel.buildLiteral(term, {}, engine, env);
+
+            expect(built).toEqual(new RDFModel.Literal("1", null, NS.xsd + "integer"));
+            expect(engine.resolveNsInEnvironment).toHaveBeenCalledOnceWith("xsd", env);
         });
     });
 
@@ -388,13 +408,45 @@ describe("RDFModel", () => {
             });
 
             it("... should add literals that differ in their language", () => {
-                const english = new RDFModel.Triple(node("a"), node("p"), new RDFModel.Literal("x", "en"));
-                const german = new RDFModel.Triple(node("a"), node("p"), new RDFModel.Literal("x", "de"));
+                const english = literalTriple(new RDFModel.Literal("x", "en"));
+                const german = literalTriple(new RDFModel.Literal("x", "de"));
                 const graph = new RDFModel.RDFEnvironment().createGraph([english]);
 
                 graph.add(german);
 
                 expect(graph.triples).toEqual([english, german]);
+            });
+
+            it("... should add a literal once for language tags that differ in case", () => {
+                const lower = literalTriple(new RDFModel.Literal("x", "en"));
+                const upper = literalTriple(new RDFModel.Literal("x", "EN"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([lower]);
+
+                graph.add(upper);
+
+                expect(graph.length).toBe(1);
+                expect(graph.triples).toEqual([lower]);
+            });
+
+            // the lexicon keeps them apart too
+            it("... should add a plain literal and its xsd:string form apart", () => {
+                const plain = literalTriple(new RDFModel.Literal("x"));
+                const typed = literalTriple(new RDFModel.Literal("x", null, NS.xsd + "string"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([plain]);
+
+                graph.add(typed);
+
+                expect(graph.triples).toEqual([plain, typed]);
+            });
+
+            it("... should keep a blank node and a named node apart whose IRI is its label", () => {
+                const blankSubject = new RDFModel.Triple(new RDFModel.BlankNode(0), node("p"), node("b"));
+                const iriSubject = new RDFModel.Triple(new RDFModel.NamedNode("_:0"), node("p"), node("b"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([blankSubject]);
+
+                graph.add(iriSubject);
+
+                expect(graph.triples).toEqual([blankSubject, iriSubject]);
             });
 
             it("... should pass the triple through the actions in their order", () => {
@@ -438,6 +490,44 @@ describe("RDFModel", () => {
                 graph.addAction(action, true);
 
                 expect(graph.triples).toEqual([triple("a q b"), triple("a q c")]);
+            });
+
+            it("... should keep the first of the triples the action makes equal with run", () => {
+                const graph = graphOf("a p b", "a q b", "a p c");
+                const action = (changed) => new RDFModel.Triple(changed.subject, node("r"), changed.object);
+
+                graph.addAction(action, true);
+
+                expect(graph.length).toBe(2);
+                expect(graph.triples).toEqual([triple("a r b"), triple("a r c")]);
+            });
+
+            it("... should not add a triple again that the action made with run", () => {
+                const rdf = new RDFModel.RDFEnvironment();
+                const toQ = (changed) => new RDFModel.Triple(changed.subject, node("q"), changed.object);
+                const graph = graphOf("a p b").addAction(rdf.createAction(rdf.filters.p(node("p")), toQ), true);
+
+                graph.add(triple("a q b"));
+
+                expect(graph.length).toBe(1);
+                expect(graph.triples).toEqual([triple("a q b")]);
+            });
+
+            it("... should leave the graph as it is, without the action, if the action throws with run", () => {
+                const graph = graphOf("a p b", "a p c");
+                const action = (changed) => {
+                    if (changed.object.equals(node("c"))) {
+                        throw new Error("thrown by the action");
+                    }
+                    return changed;
+                };
+
+                const err = thrown(() => graph.addAction(action, true));
+
+                expect(err && err.message).toBe("thrown by the action");
+                expect(graph.length).toBe(2);
+                expect(graph.triples).toEqual([triple("a p b"), triple("a p c")]);
+                expect(graph.actions).toEqual([]);
             });
 
             it("... should change only the added triples that pass the test of createAction", () => {
@@ -625,6 +715,16 @@ describe("RDFModel", () => {
                 expect(result.triples).toEqual([bob]);
             });
 
+            it("... should not match a literal of another language or datatype", () => {
+                const english = literalTriple(new RDFModel.Literal("1", "en"));
+                const integer = literalTriple(new RDFModel.Literal("1", null, NS.xsd + "integer"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([english, integer]);
+
+                const result = graph.match(null, null, new RDFModel.Literal("1", "de"));
+
+                expect(result.triples).toEqual([]);
+            });
+
             describe("... should give at most limit triples, the first ones", () => {
                 [
                     { name: "for a limit of 0", subject: "a", limit: 0, matches: [] },
@@ -660,14 +760,25 @@ describe("RDFModel", () => {
         });
 
         describe("#merge()", () => {
-            // the other graph is empty, as its triples are missing in the result (#490)
-            it("... should give a new graph with the triples of the graph", () => {
+            it("... should give a new graph with the triples of both graphs, each once, and leave both unchanged", () => {
                 const graph = graphOf("a p b", "a p c");
+                const other = graphOf("a p c", "a p d");
 
-                const result = graph.merge(graphOf());
+                const result = graph.merge(other);
 
                 expect(result).toBeInstanceOf(RDFModel.Graph);
                 expect(result).not.toBe(graph);
+                expect(result.length).toBe(3);
+                expect(result.triples).toEqual([triple("a p b"), triple("a p c"), triple("a p d")]);
+                expect(graph.triples).toEqual([triple("a p b"), triple("a p c")]);
+                expect(other.triples).toEqual([triple("a p c"), triple("a p d")]);
+            });
+
+            it("... should not pass the triples through the actions of the graph", () => {
+                const graph = graphOf("a p b").addAction(() => triple("a p x"));
+
+                const result = graph.merge(graphOf("a p c"));
+
                 expect(result.triples).toEqual([triple("a p b"), triple("a p c")]);
             });
         });
@@ -700,6 +811,28 @@ describe("RDFModel", () => {
 
                 expect(graph.length).toBe(1);
                 expect(graph.triples).toEqual([triple("a p b")]);
+            });
+
+            it("... should remove the literal of the given language only", () => {
+                const english = literalTriple(new RDFModel.Literal("x", "en"));
+                const german = literalTriple(new RDFModel.Literal("x", "de"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([english, german]);
+
+                graph.remove(german);
+
+                expect(graph.triples).toEqual([english]);
+            });
+
+            it("... should let a triple be added again that was removed with its language tag in another case", () => {
+                const english = literalTriple(new RDFModel.Literal("x", "en"));
+                const upper = literalTriple(new RDFModel.Literal("x", "EN"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([english]);
+
+                graph.remove(upper);
+                graph.add(english);
+
+                expect(graph.length).toBe(1);
+                expect(graph.triples).toEqual([english]);
             });
         });
 
@@ -734,6 +867,16 @@ describe("RDFModel", () => {
                 graph.removeMatches(NS.ex + "a", NS.ex + "p", NS.ex + "b");
 
                 expect(graph.triples).toEqual([triple("a p c"), triple("a q b"), triple("d p b")]);
+            });
+
+            it("... should not remove a literal of another language or datatype", () => {
+                const english = literalTriple(new RDFModel.Literal("1", "en"));
+                const integer = literalTriple(new RDFModel.Literal("1", null, NS.xsd + "integer"));
+                const graph = new RDFModel.RDFEnvironment().createGraph([english, integer]);
+
+                graph.removeMatches(null, null, new RDFModel.Literal("1", "de"));
+
+                expect(graph.triples).toEqual([english, integer]);
             });
         });
 
@@ -778,7 +921,7 @@ describe("RDFModel", () => {
             it("... should give one line per triple", () => {
                 const graph = new RDFModel.RDFEnvironment().createGraph([
                     new RDFModel.Triple(new RDFModel.BlankNode(0), node("p"), node("b")),
-                    new RDFModel.Triple(node("a"), node("p"), new RDFModel.Literal("alice")),
+                    literalTriple(new RDFModel.Literal("alice")),
                 ]);
 
                 const text = graph.toNT();
@@ -1182,6 +1325,15 @@ describe("RDFModel", () => {
 
                 expect(result).toBe(false);
             });
+
+            it("... should reject a triple whose literal has another language for o", () => {
+                const english = literalTriple(new RDFModel.Literal("x", "en"));
+                const test = new RDFModel.RDFEnvironment().filters.o(new RDFModel.Literal("x", "de"));
+
+                const result = test(english);
+
+                expect(result).toBe(false);
+            });
         });
 
         describe("#createAction()", () => {
@@ -1356,6 +1508,16 @@ describe("RDFModel", () => {
                         other: new RDFModel.Literal("x"),
                     },
                     {
+                        name: "for a literal whose language tag differs only in case",
+                        node: new RDFModel.Literal("x", "en"),
+                        other: new RDFModel.Literal("x", "EN"),
+                    },
+                    {
+                        name: "for a literal whose value is a number and one with the number as a string",
+                        node: new RDFModel.Literal(1, null, NS.xsd + "integer"),
+                        other: new RDFModel.Literal("1", null, NS.xsd + "integer"),
+                    },
+                    {
                         name: "for the JavaScript value of a literal",
                         node: new RDFModel.Literal("1", null, NS.xsd + "integer"),
                         other: 1,
@@ -1382,6 +1544,36 @@ describe("RDFModel", () => {
                         name: "for a literal with another value",
                         node: new RDFModel.Literal("x"),
                         other: new RDFModel.Literal("y"),
+                    },
+                    {
+                        name: "for a literal with another language",
+                        node: new RDFModel.Literal("x", "en"),
+                        other: new RDFModel.Literal("x", "de"),
+                    },
+                    {
+                        name: "for a literal with another datatype",
+                        node: new RDFModel.Literal("1", null, NS.xsd + "integer"),
+                        other: new RDFModel.Literal("1", null, NS.xsd + "string"),
+                    },
+                    {
+                        name: "for a literal with another lexical form of the same number",
+                        node: new RDFModel.Literal("1", null, NS.xsd + "integer"),
+                        other: new RDFModel.Literal("01", null, NS.xsd + "integer"),
+                    },
+                    {
+                        name: "for a literal with a language and one without",
+                        node: new RDFModel.Literal("x", "en"),
+                        other: new RDFModel.Literal("x"),
+                    },
+                    {
+                        name: "for a plain literal and its xsd:string form, which the lexicon keeps apart",
+                        node: new RDFModel.Literal("x"),
+                        other: new RDFModel.Literal("x", null, NS.xsd + "string"),
+                    },
+                    {
+                        name: "for a named node whose IRI is the label of the blank node",
+                        node: new RDFModel.BlankNode(0),
+                        other: new RDFModel.NamedNode("_:0"),
                     },
                     {
                         name: "for a literal whose value is the IRI of the named node",

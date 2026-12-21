@@ -371,6 +371,36 @@ describe("CallbacksBackend", () => {
                 expect(deleted).toEqual([NS.ex + "o2"]);
             });
 
+            // data: the literals of :a :p; deleted: the literal DELETE DATA removes; objects: the literals left
+            describe("... should drop only the deleted literal from the node", () => {
+                [
+                    { name: "for a language tag", data: '"x"@en, "x"@de', deleted: '"x"@de', objects: ['"x"@en'] },
+                    {
+                        name: "for a datatype",
+                        data: '"1"^^xsd:integer, "1"',
+                        deleted: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
+                        objects: ['"1"'],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p " + testCase.data);
+                        const listener = jasmine.createSpy("listener");
+                        await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                        await queryResults(
+                            engine,
+                            `DELETE DATA { <http://example/a> <http://example/p> ${testCase.deleted} }`,
+                        );
+                        const objects = listener.calls
+                            .mostRecent()
+                            .args[0].toArray()
+                            .map((triple) => triple.object.toString());
+
+                        expect(objects).toEqual(testCase.objects);
+                    });
+                });
+            });
+
             it("... should not pass on the node after an update that leaves it unchanged", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");

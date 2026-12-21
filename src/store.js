@@ -586,8 +586,11 @@ Store.prototype._nodeToTerm = function (node) {
         if (node.language != null) {
             term.lang = String(node.language).toLowerCase();
         } else if (datatype != null) {
-            // a string, or the term in the literals that events give (INSERT DATA)
-            term.type = String(datatype.value ?? datatype);
+            // an IRI, or a NamedNode as createLiteral takes it; another object is no RDF Interfaces datatype
+            if (typeof datatype !== "string" && datatype.interfaceName !== "NamedNode") {
+                return null;
+            }
+            term.type = String(datatype);
         }
         return term;
     }

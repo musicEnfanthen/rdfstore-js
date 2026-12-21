@@ -177,6 +177,11 @@ describe("QueryEngineQuery", () => {
                     triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
                 },
                 {
+                    name: "... should keep the datatype of a typed literal of the template",
+                    query: 'CONSTRUCT { ?s ex:q "1"^^xsd:integer } WHERE { ?s ex:p ?o }',
+                    triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
+                },
+                {
                     name: "... should leave out a template triple with an unbound variable",
                     query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],
@@ -200,6 +205,16 @@ describe("QueryEngineQuery", () => {
 
                     expect(triples).toEqual(testCase.triples);
                 });
+            });
+
+            it("... should keep a plain literal and its xsd:string form apart, as the store does", async () => {
+                const engine = await createEngine();
+                await prefixed.queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
+
+                const graph = await prefixed.queryResults(engine, "CONSTRUCT WHERE { ?s ex:p ?o }");
+                const triples = tripleRows(graph).sort();
+
+                expect(triples).toEqual(['<a> <p> "x"', `<a> <p> "x"^^<${NS.xsd}string>`]);
             });
 
             it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
