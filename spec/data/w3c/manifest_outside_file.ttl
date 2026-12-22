@@ -1,0 +1,8 @@
+@prefix :    <http://example/manifest#> .
+@prefix mf:  <http://www.w3.org/2001/sw/DataAccess/tests/test-manifest#> .
+
+<>  a mf:Manifest ;
+    mf:entries ( :outside ) .
+
+:outside a mf:PositiveSyntaxTest11 ;
+    mf:action <../other/good.rq> .
