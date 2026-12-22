@@ -387,7 +387,7 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
             if (parsedPattern.kind === "FILTER") {
                 g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern.value, filter: parsedPattern.filter };
             } else {
-                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: true };
+                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: [] };
             }
         } else {
             const parsedPattern = this.build(pattern, env, graph);
@@ -483,7 +483,7 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
         acum = [];
     }
 
-    if (aqt.kind === "select") {
+    if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
         acum = this.collectBasicTriples(aqt.pattern, acum);
     } else if (aqt.kind === "BGP") {
         acum = acum.concat(aqt.value);
@@ -515,8 +515,6 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
         acum = this.collectBasicTriples(aqt.rvalue, acum);
     } else if (aqt.kind === "FILTER" || aqt.kind === "EXTEND") {
         acum = this.collectBasicTriples(aqt.value, acum);
-    } else if (aqt.kind === "construct") {
-        acum = this.collectBasicTriples(aqt.pattern, acum);
     } else if (aqt.kind === "EMPTY_PATTERN") {
         // nothing
     } else {
@@ -533,13 +531,8 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
         aqt.graph = bindings[aqt.graph.value];
     }
-    if (aqt.filter != null) {
-        const acum = [];
-        for (const filter of aqt.filter) {
-            filter.value = this._bindFilter(filter.value, bindings);
-            acum.push(filter);
-        }
-        aqt.filter = acum;
+    if (aqt.kind === "FILTER" || aqt.kind === "LEFT_JOIN") {
+        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
     }
     if (aqt.kind === "select") {
         aqt.pattern = this.bind(aqt.pattern, bindings);
@@ -575,7 +568,6 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
         aqt.rvalue = this.bind(aqt.rvalue, bindings);
     } else if (aqt.kind === "FILTER") {
         aqt.value = this.bind(aqt.value, bindings);
-        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
     } else if (aqt.kind === "EXTEND") {
         aqt.value = this.bind(aqt.value, bindings);
         aqt.binds = aqt.binds.map((b) => ({
