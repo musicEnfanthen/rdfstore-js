@@ -146,17 +146,9 @@ PersistentQuadBackend.prototype._genMinIndexKey = function (quad, index) {
 
 PersistentQuadBackend.prototype._genMaxIndexKey = function (quad, index) {
     const indexComponents = this.componentOrders[index];
-    const acum = [];
-    for (let i = 0; i < indexComponents.length; i++) {
-        const component = indexComponents[i];
-        const componentValue = quad[component];
-        if (typeof componentValue === "string") {
-            acum[i] = "z";
-        } else {
-            acum[i] = componentValue;
-        }
-    }
-    return Utils.map(acum, (componentValue) => "" + componentValue).join(".");
+    return Utils.map(indexComponents, (component) =>
+        typeof quad[component] === "string" ? "z" : "" + quad[component],
+    ).join(".");
 };
 
 PersistentQuadBackend.prototype._indexForPattern = function (pattern) {
