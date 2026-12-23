@@ -237,21 +237,33 @@ PersistentLexicon.prototype.resolveLiteral = function (literal, callback) {
 };
 
 /**
- * Transforms a literal string into a token object.
- * @param literalString
- * @returns A token object with the parsed literal.
- */
-PersistentLexicon.prototype.parseLiteral = function (literalString) {
-    return InMemoryLexicon.prototype.parseLiteral(literalString);
-};
-
-/**
  * Parses a literal URI string into a token object
  * @param uriString
  * @returns A token object with the parsed URI.
  */
 PersistentLexicon.prototype.parseUri = function (uriString) {
     return InMemoryLexicon.prototype.parseUri(uriString);
+};
+
+// An error of retrieve, also as a warning: the callers take one argument, so the warning is its only trace
+const warnedError = function (message) {
+    console.warn(message);
+    return new Error(message);
+};
+
+// Calls back with the literal of a stored lexicon key (see Terms.canonicalLiteralKey, a JSON array); a key of an
+// earlier version (the quoted literal, '"x"@en') is an error
+const retrieveLiteral = function (key, callback) {
+    if (key.startsWith("[")) {
+        callback(Terms.canonicalLiteralFromKey(key));
+    } else {
+        callback(
+            null,
+            warnedError(
+                "A literal stored by an earlier version of the store: open it with overwrite: true and load its data again",
+            ),
+        );
+    }
 };
 
 /**
@@ -276,12 +288,9 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
                 } else if (event.target.result.uri != null) {
                     callback(this.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
                 } else if (event.target.result.literal != null) {
-                    callback(this.parseLiteral(event.target.result.value.slice(3, event.target.result.value.length)));
+                    retrieveLiteral(event.target.result.value.slice(3), callback);
                 } else {
-                    const error = new Error("Unknown type of component " + JSON.stringify(event.target.result));
-                    // the callers take one argument, so this warning is the only trace of the error
-                    console.warn(error.message);
-                    callback(null, error);
+                    callback(null, warnedError("Unknown type of component " + JSON.stringify(event.target.result)));
                 }
             } else {
                 callback(null, null);

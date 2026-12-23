@@ -67,6 +67,24 @@ function useCallbacks(): void {
         store.startObservingQuery<boolean>("ASK { ?s ?p ?o }", function (holds) {
             console.log(holds === true);
         });
+        store.registerParser("text/x-lines", {
+            parse(data, graph, options, callback) {
+                callback(null, [
+                    {
+                        subject: { token: "uri", value: "http://a" },
+                        predicate: { uri: "http://p" },
+                        object: { token: "literal", value: String(data), lang: "en" },
+                        graph: graph,
+                    },
+                    {
+                        subject: { blank: "_:b" },
+                        predicate: { uri: "http://p" },
+                        object: { literal: '"1"' },
+                        graph: graph,
+                    },
+                ]);
+            },
+        });
         store.close();
     });
     rdfstore.create({ treeOrder: 4, unionDefaultGraph: true }, function (err, store) {
@@ -83,6 +101,13 @@ create({}, "http://g");
 async function wrongUse(store: Store): Promise<void> {
     // @ts-expect-error insert needs a Graph, not an array
     await store.promises.insert([]);
+    store.registerParser("text/x-lines", {
+        parse(data, graph, options, callback) {
+            const quad = { subject: { uri: "http://a" }, predicate: { uri: "http://p" }, object: { uri: "http://o" } };
+            // @ts-expect-error a parsed quad needs a graph
+            callback(null, [{ ...quad, graph: null }]);
+        },
+    });
 }
 
 export { usePromises, useCallbacks, wrongUse };

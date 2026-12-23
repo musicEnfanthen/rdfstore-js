@@ -674,6 +674,21 @@ describe("QueryFiltersValues", () => {
                     v1: literal("a", NS.ex + "custom"),
                     v2: literal("a", NS.ex + "custom"),
                 },
+                {
+                    name: "for a simple literal and its xsd:string form",
+                    v1: literal("a"),
+                    v2: literal("a", NS.xsd + "string"),
+                },
+                {
+                    name: "for language tags in different case, one term in the lexicon",
+                    v1: literal("a", null, "en"),
+                    v2: literal("a", null, "EN"),
+                },
+                {
+                    name: "for hexBinary values in different case, one term in the lexicon",
+                    v1: literal("ab", NS.xsd + "hexBinary"),
+                    v2: literal("AB", NS.xsd + "hexBinary"),
+                },
                 { name: "for the same IRI", v1: iri(NS.ex + "a"), v2: iri(NS.ex + "a") },
                 { name: "for the same blank node", v1: blank("b1"), v2: blank("b1") },
             ].forEach((testCase) => {
