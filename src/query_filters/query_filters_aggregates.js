@@ -1,6 +1,7 @@
 "use strict";
 
-const { isStringLiteral, QueryFilters, solutionKey, xmlSchema } = require("./query_filters_base");
+const { isStringLiteral, QueryFilters, xmlSchema } = require("./query_filters_base");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryFiltersAggregates = {};
@@ -30,20 +31,8 @@ const validValues = (expression, group, queryEngine, dataset, env) =>
     aggregateValues(expression, group, queryEngine, dataset, env).filter((value) => !QueryFilters.isEbvError(value));
 
 // The items once each by their key (a term's by default) for DISTINCT, else all of them
-const distinctValues = function (items, expression, key = Utils.hashTerm) {
-    if (expression.distinct == null) {
-        return items;
-    }
-    const seen = new Set();
-    return items.filter((item) => {
-        const itemKey = key(item);
-        if (seen.has(itemKey)) {
-            return false;
-        }
-        seen.add(itemKey);
-        return true;
-    });
-};
+const distinctValues = (items, expression, key = Terms.termKey) =>
+    expression.distinct == null ? items : Utils.distinctBy(items, key);
 
 // An aggregate without GROUP BY over no solutions: SPARQL 1.1 defines 0 for COUNT, SUM, AVG and "" for GROUP_CONCAT
 const emptyGroupValue = function (aggregateType) {
@@ -74,7 +63,7 @@ const minMax = function (expression, group, queryEngine, dataset, env) {
 const count = function (expression, group, queryEngine, dataset, env) {
     const counted =
         expression.expression === "*"
-            ? distinctValues(group, expression, solutionKey)
+            ? distinctValues(group, expression, Terms.solutionKey)
             : distinctValues(validValues(expression, group, queryEngine, dataset, env), expression);
     return integer(counted.length);
 };
@@ -147,9 +136,7 @@ QueryFiltersAggregates.runAggregator = function (aggregator, bindingsGroup, quer
         return bindingsGroup[0][aggregator.value.value];
     }
     const expression = aggregator.expression;
-    return QueryFilters.resultTerm(
-        AGGREGATES[expression.aggregateType](expression, bindingsGroup, queryEngine, dataset, env),
-    );
+    return Terms.resultTerm(AGGREGATES[expression.aggregateType](expression, bindingsGroup, queryEngine, dataset, env));
 };
 
 module.exports = QueryFiltersAggregates;

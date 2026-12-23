@@ -1,6 +1,7 @@
 "use strict";
 
 const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineGrouping = {};
@@ -59,7 +60,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                         );
                                         if (!QueryFilters.isEbvError(filterResultEbv)) {
                                             currentBindings[currentOrderClause.alias.value] =
-                                                QueryFilters.resultTerm(filterResultEbv);
+                                                Terms.resultTerm(filterResultEbv);
                                         } else {
                                             mustAddBindings = false;
                                         }
@@ -83,7 +84,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                     queryEnv,
                                 );
                                 if (!QueryFilters.isEbvError(filterResultEbv)) {
-                                    currentBindings[orderVariable] = filterResultEbv;
+                                    currentBindings[orderVariable] = Terms.resultTerm(filterResultEbv);
                                 } else {
                                     mustAddBindings = false;
                                 }
@@ -109,27 +110,12 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                  */
                 const dups = {};
                 for (const filteredBinding of filteredBindings) {
-                    // one entry per group clause, so ("a","bc") and ("ab","c") or 1 and "1" stay apart;
-                    // a single OID keeps its plain key and with it the previous (numeric) group order
-                    const keyParts = [];
-                    for (const groupVar of order) {
-                        const maybeObject = filteredBinding[groupVar];
-                        if (maybeObject == null) {
-                            keyParts.push(null);
-                        } else if (typeof maybeObject === "object") {
-                            keyParts.push([
-                                maybeObject.token,
-                                maybeObject.value,
-                                maybeObject.type || null,
-                                maybeObject.lang || null,
-                            ]);
-                        } else {
-                            keyParts.push(maybeObject);
-                        }
-                    }
+                    // one entry per group clause, so ("a","bc") and ("ab","c") stay apart; a single OID keeps its
+                    // plain key, so such groups come in the order of their OIDs
+                    const keyParts = order.map((groupVar) => Terms.termKey(filteredBinding[groupVar]));
                     const key =
-                        keyParts.length === 1 && typeof keyParts[0] !== "object"
-                            ? String(keyParts[0])
+                        keyParts.length === 1 && typeof filteredBinding[order[0]] === "number"
+                            ? keyParts[0]
                             : JSON.stringify(keyParts);
 
                     if (dups[key] == null) {
@@ -178,7 +164,7 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
                 : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
         // an error leaves the variable unbound
         if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = QueryFilters.resultTerm(value);
+            scope[projected.name] = Terms.resultTerm(value);
         }
     }
     return scope;

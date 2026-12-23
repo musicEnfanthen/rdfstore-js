@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 // The QueryFilters object, which query_filters.js fills with its own functions and those of the query_filters_*
@@ -7,19 +8,7 @@ const Utils = require("../utils");
 // a module works only once query_filters.js has filled it: require query_filters.js, never a module alone.
 const QueryFilters = {};
 
-const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
-
-// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
-const solutionKey = function (bindings) {
-    const names = Object.keys(bindings).sort();
-    const key = [];
-    for (const name of names) {
-        if (bindings[name] != null) {
-            key.push(name, Utils.hashTerm(bindings[name]));
-        }
-    }
-    return JSON.stringify(key);
-};
+const xmlSchema = Terms.xmlSchema;
 
 // true or false for a boolean value or lexical form (true, false, 1, 0), null for any other
 const booleanValue = function (value) {
@@ -68,6 +57,5 @@ module.exports = {
     isStringLiteral: isStringLiteral,
     isUntaggedStringLiteral: isUntaggedStringLiteral,
     regexFrom: regexFrom,
-    solutionKey: solutionKey,
     xmlSchema: xmlSchema,
 };

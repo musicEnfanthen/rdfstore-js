@@ -10,31 +10,16 @@
  * the dataset is evaluated on its own, and every solution binds the graph.
  */
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const PropertyPaths = {};
 
-// a Map/Set key for a node
-const nodeKey = function (node) {
-    return typeof node === "number" ? node : "t" + JSON.stringify(node);
-};
-
 const pairKey = function (pair) {
-    return nodeKey(pair[0]) + " " + nodeKey(pair[1]);
+    return Terms.termKey(pair[0]) + " " + Terms.termKey(pair[1]);
 };
 
-const distinctPairs = function (pairs) {
-    const seen = new Set();
-    const acum = [];
-    for (const pair of pairs) {
-        const key = pairKey(pair);
-        if (!seen.has(key)) {
-            seen.add(key);
-            acum.push(pair);
-        }
-    }
-    return acum;
-};
+const distinctPairs = (pairs) => Utils.distinctBy(pairs, pairKey);
 
 // applies fn to the pairs of every graph
 const mapRelation = function (relation, fn) {
@@ -216,7 +201,7 @@ const closure = function (pairs, ends) {
 const compose = function (left, right) {
     const byStart = new Map();
     for (const [start, end] of right) {
-        const key = nodeKey(start);
+        const key = Terms.termKey(start);
         if (!byStart.has(key)) {
             byStart.set(key, []);
         }
@@ -224,7 +209,7 @@ const compose = function (left, right) {
     }
     const acum = [];
     for (const [start, middle] of left) {
-        const ends = byStart.get(nodeKey(middle));
+        const ends = byStart.get(Terms.termKey(middle));
         if (ends != null) {
             for (const end of ends) {
                 acum.push([start, end]);
@@ -292,7 +277,7 @@ const evaluate = function (ctx, path, ends, callback) {
                         result.forEach((pairs) => {
                             pairs.forEach((pair) => {
                                 const node = backwards ? pair[0] : pair[1];
-                                nodes.set(nodeKey(node), node);
+                                nodes.set(Terms.termKey(node), node);
                             });
                         });
                         reached = Array.from(nodes.values());
@@ -330,7 +315,7 @@ const evaluate = function (ctx, path, ends, callback) {
 };
 
 const sameNode = function (a, b) {
-    return nodeKey(a) === nodeKey(b);
+    return Terms.termKey(a) === Terms.termKey(b);
 };
 
 /**

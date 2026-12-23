@@ -1,6 +1,7 @@
 "use strict";
 
-const { QueryFilters, solutionKey } = require("./query_filters_base");
+const { QueryFilters } = require("./query_filters_base");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 // the functions of each concern live in their own module; a name may be defined only once across them
@@ -131,7 +132,7 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 } else {
                                     success = QueryFilters.ebvBoolean(result.length === 0);
                                 }
-                                bindingsResults[solutionKey(denormBinding)] = success;
+                                bindingsResults[Terms.solutionKey(denormBinding)] = success;
                                 kk();
                             });
                         },

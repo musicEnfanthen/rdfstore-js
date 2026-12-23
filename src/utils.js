@@ -27,20 +27,21 @@ const nextTick = function (f) {
 };
 
 /**
- * Function that generates a hash key for a bound term.
- * @param term
- * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
+ * The items once each by their key, the first of equal ones, in their order.
+ * @param items the array
+ * @param key the function giving an item's key
+ * @returns {Array} a new array
  */
-const hashTerm = function (term) {
-    if (term?.token === "uri") {
-        return "u" + term.value;
-    } else if (term?.token === "blank") {
-        return "b" + term.value;
-    } else if (term?.token === "literal") {
-        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
-        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
-    }
-    return "";
+const distinctBy = function (items, key) {
+    const seen = new Set();
+    return items.filter((item) => {
+        const itemKey = key(item);
+        if (seen.has(itemKey)) {
+            return false;
+        }
+        seen.add(itemKey);
+        return true;
+    });
 };
 
 /**
@@ -520,7 +521,7 @@ module.exports = {
     resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
-    hashTerm: hashTerm,
+    distinctBy: distinctBy,
     keys: keys,
     values: values,
     map: map,

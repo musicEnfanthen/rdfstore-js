@@ -2,51 +2,14 @@
 
 const QueryEngineGroupPlan = require("./query_engine_group_plan");
 const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineModifiers = {};
 
+// DISTINCT keeps the first of equal solutions, in their order
 QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
-    if (modifier == "DISTINCT") {
-        const map = {};
-        const result = [];
-        for (const bindings of projectedBindings) {
-            let key = "";
-
-            // if no projection variables hash is passed, all the bound
-            // variable in the current bindings will be used.
-            for (const p in bindings) {
-                // hashing the object
-                const obj = bindings[p];
-                if (obj == null) {
-                    key = key + p + "null";
-                } else if (obj.token == "literal") {
-                    if (obj.value != null) {
-                        key = key + obj.value;
-                    }
-                    if (obj.lang != null) {
-                        key = key + obj.lang;
-                    }
-                    if (obj.type != null) {
-                        key = key + obj.type;
-                    }
-                } else if (obj.value) {
-                    key = key + p + obj.value;
-                } else {
-                    key = key + p + obj;
-                }
-            }
-
-            if (map[key] == null) {
-                // this will preserve the order in projectedBindings
-                result.push(bindings);
-                map[key] = true;
-            }
-        }
-        return result;
-    } else {
-        return projectedBindings;
-    }
+    return modifier == "DISTINCT" ? Utils.distinctBy(projectedBindings, Terms.solutionKey) : projectedBindings;
 };
 
 QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {
@@ -181,7 +144,7 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
             }
             for (const item of aliased) {
                 const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);
-                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
+                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
             }
             extended.push(extendedResult);
         }

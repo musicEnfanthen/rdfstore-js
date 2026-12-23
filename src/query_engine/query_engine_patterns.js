@@ -5,6 +5,7 @@ const PropertyPaths = require("./property_paths").PropertyPaths;
 const QuadIndex = require("../storage/quad_index");
 const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 const QueryPlan = require("../query_plan/query_plan").QueryPlan;
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEnginePatterns = {};
@@ -187,7 +188,7 @@ const boundValues = function (term, solutions) {
         if (value == null) {
             return undefined;
         }
-        values.set(typeof value === "number" ? value : JSON.stringify(value), value);
+        values.set(Terms.termKey(value), value);
     }
     return Array.from(values.values());
 };
@@ -371,7 +372,7 @@ QueryEnginePatterns.runBinds = function (binds, bindings, dataset, env, callback
                     // otherwise the following BINDs see it
                     if (!QueryFilters.isEbvError(ebv)) {
                         // null for an unbound variable (BIND(?unbound AS ?y))
-                        const term = QueryFilters.resultTerm(ebv);
+                        const term = Terms.resultTerm(ebv);
                         originalBindings[i][bind.as.value] = term;
                         thisDenormBindings[bind.as.value] = term;
                         if (term?.token === "blank") {
