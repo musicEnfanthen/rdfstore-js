@@ -41,16 +41,16 @@ const resolveEndpoint = function (ctx, term, callback) {
         if (term.oid == null) {
             callback({ variable: "blank:" + term.value });
         } else {
-            callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
+            callback({ node: term.oid !== -1 ? term.oid : Terms.blank(term.value) });
         }
     } else {
         ctx.engine.normalizeTerm(term, ctx.env, false, (oid) => {
             if (oid != null && oid !== -1) {
                 callback({ node: oid });
             } else if (term.token === "uri") {
-                callback({ node: { token: "uri", value: term.value } });
+                callback({ node: Terms.iri(term.value) });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term)) });
+                callback({ node: ctx.engine.lexicon.parseLiteral(Terms.literalLexiconKey(term)) });
             }
         });
     }
@@ -79,9 +79,9 @@ const graphKeys = function (ctx, callback) {
 // the solutions of one triple pattern over the path's graph(s), as a relation of the subject and object
 const matchTriple = function (ctx, predicate, callback) {
     const triple = {
-        subject: { token: "var", value: "path:s" },
+        subject: Terms.variable("path:s"),
         predicate: predicate,
-        object: { token: "var", value: "path:o" },
+        object: Terms.variable("path:o"),
     };
     if (ctx.graph != null) {
         triple.graph = Utils.copyTerm(ctx.graph);
@@ -118,7 +118,7 @@ const graphNodes = function (ctx, callback) {
     if (ctx.nodes != null) {
         return callback(null, ctx.nodes);
     }
-    matchTriple(ctx, { token: "var", value: "path:p" }, (err, relation) => {
+    matchTriple(ctx, Terms.variable("path:p"), (err, relation) => {
         if (err != null) {
             return callback(err);
         }

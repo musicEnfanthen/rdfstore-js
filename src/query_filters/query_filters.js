@@ -110,11 +110,10 @@ QueryFilters.preprocessExistentialFilters = function (filters, bindings, queryEn
                                 for (const v in denormBinding) {
                                     let bound = denormBinding[v];
                                     if (bound?.token === "blank") {
-                                        bound = {
-                                            token: "blank",
-                                            value: bound.value,
-                                            oid: typeof solution[v] === "number" ? solution[v] : -1,
-                                        };
+                                        bound = Terms.blank(
+                                            bound.value,
+                                            typeof solution[v] === "number" ? solution[v] : -1,
+                                        );
                                     }
                                     patternBindings[v] = bound;
                                 }

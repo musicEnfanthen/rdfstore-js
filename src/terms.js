@@ -2,10 +2,79 @@
 
 const Utils = require("./utils");
 
-// Terms as solutions hold them, across the layers: the lexical form of computed values, and the keys that tell
-// terms and solutions apart (DISTINCT, GROUP BY, the DISTINCT aggregates, joins, property paths, EXISTS).
+// Terms across the layers: their objects in one form (no null fields, like a term of the lexicon), the lexical form
+// of computed values, and the keys that tell terms and solutions apart (the lexicon; DISTINCT, GROUP BY, the
+// DISTINCT aggregates, joins, property paths, EXISTS). The parser's form, with null fields, stays in the syntax tree.
 
 const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
+
+// A blank node term with its label ("_:b0"), with an OID only when given (not null): a blank node of the store bound
+// into an EXISTS pattern
+const blank = function (label, oid) {
+    return oid == null ? { token: "blank", value: label } : { token: "blank", value: label, oid: oid };
+};
+
+// An IRI term
+const iri = function (value) {
+    return { token: "uri", value: value };
+};
+
+// A literal term, with a datatype and a language tag only when given (not null). Its value may be a number or a
+// boolean (a computed literal, see resultTerm) or null (the error literal of QueryFilters.ebvError). One object
+// literal per case: fields added afterwards would cost a map transition per literal, and this runs per solution.
+const literal = function (value, type, lang) {
+    if (type != null) {
+        return lang == null
+            ? { token: "literal", value: value, type: type }
+            : { token: "literal", value: value, type: type, lang: lang };
+    }
+    return lang == null ? { token: "literal", value: value } : { token: "literal", value: value, lang: lang };
+};
+
+// A variable of a pattern or template, with its name without "?" (the engine's own start with a namespace, "path:s")
+const variable = function (name) {
+    return { token: "var", value: name };
+};
+
+// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
+// lexicon. Terms of the syntax tree carry null fields and get a copy without them, since the term may be shared (a
+// node of the query or a cached value). `value` stays even when null (the error literal). Runs for every result
+// value: checks before it allocates.
+const compactTerm = function (term) {
+    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
+        return term;
+    }
+    let needsCopy = false;
+    for (const p in term) {
+        if (p !== "value" && term[p] == null) {
+            needsCopy = true;
+            break;
+        }
+    }
+    if (!needsCopy) {
+        return term;
+    }
+    const copy = {};
+    for (const p in term) {
+        if (p === "value" || term[p] != null) {
+            copy[p] = term[p];
+        }
+    }
+    return copy;
+};
+
+// The lexicon key of a literal; its datatype is an IRI (QueryEngineTerms.resolveTerms resolves those of a query)
+const literalLexiconKey = function (term) {
+    const { value, lang, type } = term;
+    if (type != null) {
+        // normalization: hexBinary values in lower case
+        return '"' + (type.includes("hexBinary") ? value.toLowerCase() : value) + '"^^<' + type + ">";
+    } else if (lang != null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        return '"' + value + '"@' + lang.toLowerCase();
+    }
+    return '"' + value + '"';
+};
 
 /**
  * The key of a term object.
@@ -54,8 +123,7 @@ const smallDecimal = function (lexical) {
 };
 
 // A computed literal as a value of a solution: expressions compute literals with a number or boolean
-// value, while stored literals carry their lexical form as a string. (Utils.resultTerm is another step: it drops
-// the null fields of a term for the caller.)
+// value, while stored literals carry their lexical form as a string.
 const resultTerm = function (term) {
     if (term?.value == null || typeof term.value === "string") {
         return term;
@@ -90,10 +158,16 @@ const solutionKey = function (bindings) {
 };
 
 module.exports = {
+    blank: blank,
+    compactTerm: compactTerm,
     hashTerm: hashTerm,
+    iri: iri,
     lexicalForm: lexicalForm,
+    literal: literal,
+    literalLexiconKey: literalLexiconKey,
     resultTerm: resultTerm,
     solutionKey: solutionKey,
     termKey: termKey,
+    variable: variable,
     xmlSchema: xmlSchema,
 };

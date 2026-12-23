@@ -1,17 +1,14 @@
 "use strict";
 
-//imports
-const Utils = require("./utils");
+const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
 const Pattern = require("./storage/quad_index").Pattern;
 const RDFModel = require("./rdf/rdf_model");
-const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
+const Terms = require("./terms");
+const Utils = require("./utils");
 
 const Callbacks = {};
 
-Callbacks.ANYTHING = {
-    token: "var",
-    value: "_",
-};
+Callbacks.ANYTHING = Terms.variable("_");
 
 Callbacks.added = "added";
 Callbacks.deleted = "deleted";
@@ -288,27 +285,27 @@ Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g)
     if (s == null) {
         pattern["subject"] = Callbacks.ANYTHING;
     } else if (s.startsWith("_:")) {
-        pattern["subject"] = { token: "blank", value: s };
+        pattern["subject"] = Terms.blank(s);
     } else {
-        pattern["subject"] = { token: "uri", value: s };
+        pattern["subject"] = Terms.iri(s);
     }
 
     if (p == null) {
         pattern["predicate"] = Callbacks.ANYTHING;
     } else {
-        pattern["predicate"] = { token: "uri", value: p };
+        pattern["predicate"] = Terms.iri(p);
     }
 
     if (o == null) {
         pattern["object"] = Callbacks.ANYTHING;
     } else {
-        pattern["object"] = { token: "uri", value: o };
+        pattern["object"] = Terms.iri(o);
     }
 
     if (g == null) {
         pattern["graph"] = Callbacks.ANYTHING;
     } else {
-        pattern["graph"] = { token: "uri", value: g };
+        pattern["graph"] = Terms.iri(g);
     }
 
     return pattern;
@@ -442,7 +439,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         patterns,
         (quad, k) => {
             if (quad.graph == null) {
-                quad.graph = union ? { token: "var", value: "graph:union" } : this.engine.lexicon.defaultGraphUriTerm;
+                quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
             }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
