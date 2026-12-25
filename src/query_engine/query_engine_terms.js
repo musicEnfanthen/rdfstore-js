@@ -174,42 +174,85 @@ QueryEngineTerms.normalizeQuad = function (quad, queryEnv, shouldIndex, callback
     });
 };
 
-// Resolves the IRIs of a syntax tree in place, once where it enters the engine: a prefixed name or relative IRI
-// becomes an absolute IRI ({token: "uri", prefix: null, suffix: null, value}), the datatype of a literal its IRI as a
-// string. Each unit with the PREFIX and BASE declarations before it, after the default prefixes. Returns a SyntaxError
-// for a prefix that is not declared (SPARQL 1.1 §4.1.1.1), null otherwise; the tree is then partly resolved. A node
-// the tree shares (the first node of a collection in a CONSTRUCT template) is resolved again: an IRI with a scheme
-// stays as it is.
+// What makes a quad to insert invalid, as an error message; null for a valid quad
+const quadProblem = function (quad) {
+    if (quad.predicate.token !== "uri") return "A predicate must be an IRI";
+    const problem =
+        Terms.termProblem(quad.subject) || Terms.termProblem(quad.predicate) || Terms.termProblem(quad.object);
+    if (problem != null || quad.graph == null) return problem;
+    return Terms.termProblem(quad.graph);
+};
+
+// The error of an invalid term in the quads of INSERT DATA, null if there is none. What enters the store is checked;
+// DELETE DATA, CLEAR, DROP and LOAD are not: a loaded document may hold invalid IRIs, and store.delete has to remove
+// them, while an invalid term to delete matches nothing anyway.
+const insertDataError = function (unit) {
+    for (const quad of unit.quads) {
+        const problem = quadProblem(quad);
+        if (problem != null) return new Error(problem);
+    }
+    return null;
+};
+
+// Resolves the IRIs of a syntax tree once where it enters the engine and rebuilds its IRIs and literals with
+// Terms.iri and Terms.literal, so later stages see one form without null fields: a prefixed name or relative IRI
+// becomes an absolute IRI, the datatype of a literal its IRI as a string. Each unit with the PREFIX and BASE
+// declarations before it, after the default prefixes. A rebuilt term replaces the old one in its parent; blank nodes,
+// variables and the other nodes stay the same objects (#602), and a node the parser shares (the subject of an object
+// list, the triples of CONSTRUCT WHERE) stays shared. Returns a SyntaxError for a prefix that is not declared
+// (SPARQL 1.1 §4.1.1.1), an Error for an invalid term of INSERT DATA (insertDataError), null otherwise; the tree is
+// then partly resolved.
 QueryEngineTerms.resolveTerms = function (syntaxTree) {
     const prologues = syntaxTree.prologues || [syntaxTree.prologue];
     const env = {};
+    // every node visited, mapped to the node that replaces it (itself, unless it is a rebuilt term): a shared term is
+    // rebuilt once, and a shared container is walked once
+    const replacements = new Map();
     let undeclared = null;
+    // the absolute IRI of an IRI node; null for an undeclared prefix, which ends the walk
+    const absoluteIri = (node) => {
+        const uri = Utils.lexicalFormBaseUri(node, env);
+        if (uri == null) undeclared = node.prefix;
+        return uri;
+    };
+    const resolveLiteral = (node) => {
+        const type = node.type != null && typeof node.type === "object" ? absoluteIri(node.type) : node.type;
+        return Terms.literal(node.value, type, node.lang);
+    };
     const resolveNode = (node) => {
-        if (node == null || typeof node !== "object") return;
+        const known = replacements.get(node);
+        if (known !== undefined) return known;
+        let replacement = node;
         if (node.token === "uri") {
-            const uri = Utils.lexicalFormBaseUri(node, env);
-            if (uri == null) {
-                undeclared = node.prefix;
-                return;
-            }
-            node.value = uri;
-            node.prefix = null;
-            node.suffix = null;
-            return;
+            replacement = Terms.iri(absoluteIri(node));
+        } else if (node.token === "literal") {
+            replacement = resolveLiteral(node);
+        } else {
+            resolveChildren(node);
         }
+        replacements.set(node, replacement);
+        return replacement;
+    };
+    // replaces the IRIs and literals among the children of a node that is no term
+    const resolveChildren = (node) => {
         for (const key in node) {
             if (undeclared != null) return;
-            resolveNode(node[key]);
-        }
-        if (node.token === "literal" && node.type != null && typeof node.type === "object") {
-            node.type = node.type.value;
+            const child = node[key];
+            if (child != null && typeof child === "object") node[key] = resolveNode(child);
         }
     };
-    for (let i = 0; i < syntaxTree.units.length && undeclared == null; i++) {
+    let error = null;
+    for (let i = 0; i < syntaxTree.units.length && error == null; i++) {
+        const unit = syntaxTree.units[i];
         this.registerNsInEnvironment(prologues[i], env);
-        resolveNode(syntaxTree.units[i]);
+        resolveNode(unit);
+        if (undeclared != null) {
+            error = new SyntaxError('Undeclared prefix "' + undeclared + ':"');
+        } else if (unit.kind === "insertdata") {
+            error = insertDataError(unit);
+        }
     }
-    return undeclared == null ? null : new SyntaxError('Undeclared prefix "' + undeclared + ':"');
+    return error;
 };
 
 QueryEngineTerms.denormalizeBindingsList = function (bindingsList, env, callback) {
