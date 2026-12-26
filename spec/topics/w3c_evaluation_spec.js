@@ -17,11 +17,6 @@ const UNSUPPORTED = "NonSupportedSparqlFeatureError";
 // test's query is accepted
 const KNOWN_FAILURES = {
     aggregates: {
-        agg08: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
-        agg09: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
-        agg10: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
-        agg11: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
-        agg12: { errorName: null, reason: "an ungrouped variable in SELECT is accepted (#628)" },
         "agg-groupconcat-01": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-groupconcat-02": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
         "agg-groupconcat-03": { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
@@ -88,10 +83,6 @@ const KNOWN_FAILURES = {
     },
     grouping: {
         group04: { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
-        group06: {
-            errorName: null,
-            reason: "an ungrouped variable in SELECT is accepted (#628)",
-        },
         group07: { errorName: UNSUPPORTED, reason: "subqueries are not supported (#627)" },
     },
     "json-res": {},
@@ -105,9 +96,7 @@ const KNOWN_FAILURES = {
         "partial-minuend": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
         "graph-minus": { errorName: UNSUPPORTED, reason: "MINUS is not supported (#626)" },
     },
-    "project-expression": {
-        projexp03: { errorName: null, reason: "a SELECT expression over an earlier SELECT alias stays unbound (#542)" },
-    },
+    "project-expression": {},
     "property-path": {
         pp10: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
         values_and_path: { errorName: UNSUPPORTED, reason: "VALUES is not supported (#474)" },

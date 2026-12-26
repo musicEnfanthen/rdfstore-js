@@ -1,6 +1,6 @@
 const GroupCheck = require("../../src/sparql/group_check");
 
-const { engineWith, expression, queryResults, selectUnit, termRows } = require("../helpers/engine_helper");
+const { engineWith, expression, queryResults, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection } = require("../helpers/promises_helper");
 
@@ -13,6 +13,7 @@ describe("GroupCheck", () => {
                 "checkGroupSemantics",
                 "containsAggregate",
                 "expressionVariables",
+                "groupProblem",
                 "groupVariables",
                 "implicitGroup",
                 "projectedName",
@@ -30,8 +31,9 @@ describe("GroupCheck", () => {
                 { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
                 { name: "for an aggregate", query: "SELECT (COUNT(?s) AS ?n) {} GROUP BY ?c" },
                 { name: "for an aggregate without GROUP BY", query: "SELECT (COUNT(?s) AS ?n) {}" },
-                // an expression is checked by the plan of the groups (see planGroups)
+                // expressions, aliased variables included, are checked by ungroupedVariable
                 { name: "for an expression", query: "SELECT (STR(?s) AS ?x) {} GROUP BY ?c" },
+                { name: "for an alias of a variable that is not grouped", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -47,7 +49,10 @@ describe("GroupCheck", () => {
             [
                 { name: "for all variables (SELECT *)", query: "SELECT * {} GROUP BY ?c" },
                 { name: "for a variable that is not grouped", query: "SELECT ?s {} GROUP BY ?c" },
-                { name: "for an alias of a variable that is not grouped", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
+                {
+                    name: "for a variable named like an Object.prototype member",
+                    query: "SELECT ?toString {} GROUP BY ?c",
+                },
                 { name: "for a variable without GROUP BY", query: "SELECT ?s (COUNT(?s) AS ?n) {}" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -56,37 +61,6 @@ describe("GroupCheck", () => {
                     const result = GroupCheck.checkGroupSemantics(unit.group ?? "singleGroup", unit.projection);
 
                     expect(result).toBe(false);
-                });
-            });
-        });
-
-        describe("via a query", () => {
-            it("... should reject a projected variable that is neither grouped nor aggregated (AggregateWithUngroupedVariable)", async () => {
-                const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
-
-                // ?s is neither grouped nor aggregated, so the query is invalid
-                const err = await rejection(queryResults(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }"));
-
-                expect(err && err.message).toBe("Incompatible Group and Projection variables");
-            });
-
-            describe("... should reject a projection that can't be grouped (GroupByInvalidQueries)", () => {
-                [
-                    // SELECT * can't be grouped
-                    { name: "for SELECT *", query: "SELECT * { ?s a ?class } GROUP BY ?class" },
-                    // an aggregate in ORDER BY groups the solutions, so ?class must be grouped
-                    {
-                        name: "for an aggregate in ORDER BY without GROUP BY",
-                        query: "SELECT ?class { ?s a ?class } ORDER BY DESC(COUNT(?s))",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
-
-                        const err = await rejection(queryResults(engine, testCase.query));
-
-                        expect(err && err.message).toBe("Incompatible Group and Projection variables");
-                    });
                 });
             });
         });
@@ -178,6 +152,105 @@ describe("GroupCheck", () => {
 
             expect(result).toBe(vars);
             expect(vars).toEqual(["x"]);
+        });
+    });
+
+    describe("#groupProblem()", () => {
+        describe("... should give the incompatible projection", () => {
+            [
+                { name: "for all variables (SELECT *)", query: "SELECT * {} GROUP BY ?c" },
+                { name: "for a variable that is not grouped", query: "SELECT ?s {} GROUP BY ?c" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.groupProblem(unit);
+
+                    expect(result).toBe("Incompatible Group and Projection variables");
+                });
+            });
+        });
+
+        describe("... should name the variable that is neither grouped nor aggregated", () => {
+            [
+                { name: "for an alias of a variable", query: "SELECT (?s AS ?x) {} GROUP BY ?c" },
+                { name: "for HAVING", query: "SELECT ?c {} GROUP BY ?c HAVING (BOUND(?s))" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.groupProblem(unit);
+
+                    expect(result).toBe("Variable ?s is neither grouped nor aggregated");
+                });
+            });
+        });
+
+        describe("... should find no problem", () => {
+            [
+                { name: "for a SELECT that is not grouped", query: "SELECT ?s (STR(?o) AS ?x) {}" },
+                { name: "for group variables and aggregates", query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c" },
+                { name: "for an alias of a grouped variable", query: "SELECT (?c AS ?x) {} GROUP BY ?c" },
+                { name: "for an alias of a SELECT alias", query: "SELECT (COUNT(?s) AS ?n) (?n AS ?m) {} GROUP BY ?c" },
+                { name: "for the single group", query: "SELECT (COUNT(?s) AS ?n) {} HAVING (?n > 1)" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
+
+                    const result = GroupCheck.groupProblem(unit);
+
+                    expect(result).toBe(null);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should reject a projected variable that is neither grouped nor aggregated (AggregateWithUngroupedVariable)", async () => {
+                const engine = await engineWith(":s1 :p 1 . :s2 :p 2");
+
+                // ?s is neither grouped nor aggregated, so the query is invalid
+                const err = await rejection(queryResults(engine, "SELECT ?s (COUNT(?v) AS ?count) {  ?s :p ?v . }"));
+
+                expect(err && err.name).toBe("SparqlParserError");
+                expect(err && err.message).toBe("Incompatible Group and Projection variables");
+            });
+
+            describe("... should reject a projection that can't be grouped (GroupByInvalidQueries)", () => {
+                [
+                    // SELECT * can't be grouped
+                    { name: "for SELECT *", query: "SELECT * { ?s a ?class } GROUP BY ?class" },
+                    // an aggregate in ORDER BY groups the solutions, so ?class must be grouped
+                    {
+                        name: "for an aggregate in ORDER BY without GROUP BY",
+                        query: "SELECT ?class { ?s a ?class } ORDER BY DESC(COUNT(?s))",
+                    },
+                    {
+                        name: "for a variable named like an Object.prototype member",
+                        query: "SELECT ?toString { ?s a ?toString } GROUP BY ?s",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                        const err = await rejection(queryResults(engine, testCase.query));
+
+                        expect(err && err.name).toBe("SparqlParserError");
+                        expect(err && err.message).toBe("Incompatible Group and Projection variables");
+                    });
+                });
+            });
+
+            it("... should give an alias of a SELECT alias", async () => {
+                const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?class (COUNT(?s) AS ?n) (?n AS ?m) { ?s a ?class } GROUP BY ?class ORDER BY ?class",
+                    ["class", "m"],
+                );
+
+                expect(rows).toEqual(["class=C1 m=1^^integer", "class=C2 m=2^^integer"]);
+            });
         });
     });
 
@@ -338,6 +411,7 @@ describe("GroupCheck", () => {
 
                         const err = await rejection(queryResults(engine, testCase.query));
 
+                        expect(err && err.name).toBe("SparqlParserError");
                         expect(err && err.message).toBe("Variable ?s is neither grouped nor aggregated");
                     });
                 });
