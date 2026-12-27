@@ -29,35 +29,18 @@ const nextTick = function (f) {
 /**
  * Function that generates a hash key for a bound term.
  * @param term
- * @returns {*}
+ * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
  */
 const hashTerm = function (term) {
-    try {
-        if (term == null) {
-            return "";
-        }
-        if (term.token === "uri") {
-            return "u" + term.value;
-        } else if (term.token === "blank") {
-            return "b" + term.value;
-        } else if (term.token === "literal") {
-            let l = "l" + term.value;
-            l = l + (term.type || "");
-            l = l + (term.lang || "");
-
-            return l;
-        }
-    } catch (e) {
-        if (typeof term === "object") {
-            let key = "";
-            for (const p in term) {
-                key = key + p + term[p];
-            }
-
-            return key;
-        }
-        return term;
+    if (term?.token === "uri") {
+        return "u" + term.value;
+    } else if (term?.token === "blank") {
+        return "b" + term.value;
+    } else if (term?.token === "literal") {
+        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
+        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
     }
+    return "";
 };
 
 /**
@@ -100,13 +83,13 @@ const parseReference = function (iri) {
 const removeDotSegments = function (input) {
     let output = "";
     while (input.length > 0) {
-        if (input.indexOf("../") === 0) {
+        if (input.startsWith("../")) {
             input = input.slice(3);
-        } else if (input.indexOf("./") === 0 || input.indexOf("/./") === 0) {
+        } else if (input.startsWith("./") || input.startsWith("/./")) {
             input = input.slice(2);
         } else if (input === "/.") {
             input = "/";
-        } else if (input.indexOf("/../") === 0 || input === "/..") {
+        } else if (input.startsWith("/../") || input === "/..") {
             input = "/" + input.slice(4);
             output = output.slice(0, Math.max(output.lastIndexOf("/"), 0));
         } else if (input === "." || input === "..") {
@@ -142,15 +125,15 @@ const resolveIri = function (base, iri) {
     let authority = b.authority;
     let path,
         query = r.query;
-    if (r.authority !== undefined) {
+    if (r.authority != null) {
         authority = r.authority;
         path = removeDotSegments(r.path);
     } else if (r.path === "") {
         path = b.path;
-        query = r.query !== undefined ? r.query : b.query;
-    } else if (r.path[0] === "/") {
+        query = r.query ?? b.query;
+    } else if (r.path.startsWith("/")) {
         path = removeDotSegments(r.path);
-    } else if (b.authority !== undefined && b.path === "") {
+    } else if (b.authority != null && b.path === "") {
         path = removeDotSegments("/" + r.path);
     } else {
         path = removeDotSegments(b.path.slice(0, b.path.lastIndexOf("/") + 1) + r.path);
@@ -158,49 +141,79 @@ const resolveIri = function (base, iri) {
     return (
         b.scheme +
         ":" +
-        (authority !== undefined ? "//" + authority : "") +
+        (authority != null ? "//" + authority : "") +
         path +
-        (query !== undefined ? "?" + query : "") +
-        (r.fragment !== undefined ? "#" + r.fragment : "")
+        (query != null ? "?" + query : "") +
+        (r.fragment != null ? "#" + r.fragment : "")
     );
 };
 
-const parseISO8601 = function (str) {
-    return Date.parse(str);
+// The parts of an xsd:dateTime or xsd:date lexical form: date ("2020-01-01", "-0044-03-15"), its year ("-", "0044"),
+// time ("T10:00:00", null for a date) and zone ("Z", "+02:00", null without one); null if malformed. A year has four
+// digits or more, without a leading zero beyond four.
+const splitISO8601 = function (str) {
+    const match = /^((-?)([1-9]\d{3,}|0\d{3})-\d{2}-\d{2})(T\d{2}:\d{2}:\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.exec(
+        str,
+    );
+    return match == null
+        ? null
+        : { date: match[1], sign: match[2], year: match[3], time: match[4] || null, zone: match[5] || null };
 };
 
-if (!Date.prototype.toISOString) {
-    (function () {
-        function pad(number) {
-            if (number < 10) {
-                return "0" + number;
-            }
-            return number;
+// no zone, Z, or an offset of at most 14 hours
+const isTimeZone = function (zone) {
+    const match = /^[+-](\d{2}):(\d{2})$/.exec(zone);
+    return zone == null || zone === "Z" || (match != null && match[2] < 60 && match[1] * 60 + +match[2] <= 14 * 60);
+};
+
+// The milliseconds since the epoch of an xsd:dateTime or xsd:date, NaN if malformed or beyond the range of a JavaScript
+// date (about 275000 years). A date is its start (00:00), a value without a time zone is read as UTC, so results don't
+// depend on the time zone of the host. Years count as in XSD 1.1 and JavaScript: 0000 is 1 BC, -0001 is 2 BC.
+const parseISO8601 = function (str) {
+    const parts = splitISO8601(str);
+    if (parts == null || parts.year.length > 6 || !isTimeZone(parts.zone)) {
+        return Number.NaN;
+    }
+    // Date.parse reads four-digit years and signed six-digit ones (-0044 becomes -000044, 12345 becomes +012345), and
+    // rolls an impossible day over (2021-02-29 to 2021-03-01), so the day is checked
+    const year = (parts.sign || "+") + parts.year.padStart(6, "0");
+    const monthDay = parts.date.slice(parts.sign.length + parts.year.length);
+    const start = new Date(Date.parse(year + monthDay + "T00:00:00Z"));
+    if (
+        Number.isNaN(start.getTime()) ||
+        start.getUTCMonth() + 1 !== Number(monthDay.slice(1, 3)) ||
+        start.getUTCDate() !== Number(monthDay.slice(4))
+    ) {
+        return Number.NaN;
+    }
+    return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
+};
+
+// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
+// lexicon. Computed terms and query constants carry null fields and get a copy without them, since the term may
+// be shared (a node of the query or a cached value). `value` stays even when null (the error literal of
+// QueryFilters.ebvError). Runs for every result value: checks before it allocates.
+const resultTerm = function (term) {
+    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
+        return term;
+    }
+    let needsCopy = false;
+    for (const p in term) {
+        if (p !== "value" && term[p] == null) {
+            needsCopy = true;
+            break;
         }
-
-        Date.prototype.toISOString = function () {
-            return (
-                this.getUTCFullYear() +
-                "-" +
-                pad(this.getUTCMonth() + 1) +
-                "-" +
-                pad(this.getUTCDate()) +
-                "T" +
-                pad(this.getUTCHours()) +
-                ":" +
-                pad(this.getUTCMinutes()) +
-                ":" +
-                pad(this.getUTCSeconds()) +
-                "." +
-                (this.getUTCMilliseconds() / 1000).toFixed(3).slice(2, 5) +
-                "Z"
-            );
-        };
-    })();
-}
-
-const iso8601 = function (date) {
-    return date.toISOString();
+    }
+    if (!needsCopy) {
+        return term;
+    }
+    const copy = {};
+    for (const p in term) {
+        if (p === "value" || term[p] != null) {
+            copy[p] = term[p];
+        }
+    }
+    return copy;
 };
 
 const lexicalFormLiteral = function (term, env) {
@@ -221,34 +234,39 @@ const lexicalFormLiteral = function (term, env) {
             typeValue = resolvedPrefix + typeSuffix;
         }
         // normalization
-        if (typeValue.indexOf("hexBinary") != -1) {
+        if (typeValue.includes("hexBinary")) {
             indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
         } else {
             indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
         }
+    } else if (lang == null && type == null) {
+        indexedValue = '"' + value + '"';
+    } else if (type == null) {
+        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
+        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
+    } else if (type.includes("hexBinary")) {
+        // normalization: hexBinary values in lower case
+        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
     } else {
-        if (lang == null && type == null) {
-            indexedValue = '"' + value + '"';
-        } else if (type == null) {
-            // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-            indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-        } else {
-            // normalization
-            if (type.indexOf("hexBinary") != -1) {
-                indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-            } else {
-                indexedValue = '"' + term.value + '"^^<' + type + ">";
-            }
-        }
+        indexedValue = '"' + term.value + '"^^<' + type + ">";
     }
     return indexedValue;
 };
 
 // Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
-    return string.replace(/\\u([0-9a-fA-F]{4})/g, function (escape, hex) {
-        return String.fromCharCode(parseInt(hex, 16));
-    });
+    return string.replace(/\\u([0-9a-fA-F]{4})/g, (escape, hex) => String.fromCodePoint(Number.parseInt(hex, 16)));
+};
+
+// The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each \uXXXX escape
+// before it decodes to one character, five fewer
+const originalLocation = function (string, normalizedOffset) {
+    const escape = /\\u[0-9a-fA-F]{4}/g;
+    let offset = normalizedOffset;
+    let match;
+    while ((match = escape.exec(string)) !== null && match.index < offset) offset += 5;
+    const lines = string.slice(0, offset).split("\n");
+    return { offset: offset, line: lines.length, column: lines[lines.length - 1].length + 1 };
 };
 
 // Persistence relies on the native IndexedDB of the runtime (browser window or worker).
@@ -280,9 +298,9 @@ const guid = function () {
 // Returns a new array without the elements matching p.
 const reject = function (xs, p) {
     const acc = [];
-    for (let i = 0; i < xs.length; i++) {
-        if (!p(xs[i])) {
-            acc.push(xs[i]);
+    for (const x of xs) {
+        if (!p(x)) {
+            acc.push(x);
         }
     }
 
@@ -293,11 +311,11 @@ const reject = function (xs, p) {
 const remove = function (xs, p) {
     const removed = [];
     let kept = 0;
-    for (let i = 0; i < xs.length; i++) {
-        if (p(xs[i])) {
-            removed.push(xs[i]);
+    for (const x of xs) {
+        if (p(x)) {
+            removed.push(x);
         } else {
-            xs[kept++] = xs[i];
+            xs[kept++] = x;
         }
     }
     xs.length = kept;
@@ -306,8 +324,8 @@ const remove = function (xs, p) {
 };
 
 const include = function (xs, p) {
-    for (let i = 0; i < xs.length; i++) {
-        if (xs[i] === p) return true;
+    for (const x of xs) {
+        if (x === p) return true;
     }
 
     return false;
@@ -344,50 +362,34 @@ const values = function (xs) {
     return acc;
 };
 
-const size = function (xs) {
-    if (xs.length) {
-        return xs.length;
-    } else {
-        // for…in also counts inherited enumerable properties
-        let acc = 0;
-        // eslint-disable-next-line no-unused-vars
-        for (const p in xs) acc++;
-        return acc;
+// a term's own copy: a parsed typed literal's type is an object, copied as well
+const copyTerm = (term) =>
+    term.type && typeof term.type === "object" ? { ...term, type: { ...term.type } } : { ...term };
+
+// a deep copy of plain data (objects, arrays, primitives) such as a parsed syntax tree, its own
+// properties only; on these small trees, copied once per solution, structuredClone is about twice as slow
+const copyTree = (value) => {
+    if (Array.isArray(value)) {
+        return value.map(copyTree);
     }
+    if (value === null || typeof value !== "object") {
+        return value;
+    }
+    const copy = {};
+    for (const key of Object.keys(value)) {
+        copy[key] = copyTree(value[key]);
+    }
+    return copy;
 };
-
-const clone = function (value) {
-    return JSON.parse(JSON.stringify(value));
-};
-
-const isObject = function (value) {
-    // Avoid a V8 JIT bug in Chrome 19-20.
-    // See https://code.google.com/p/v8/issues/detail?id=2291 for more details.
-    const type = typeof value;
-    return type == "function" || (value && type == "object") || false;
-};
-
-const create = (function () {
-    function Object() {}
-    return function (prototype) {
-        let result;
-        if (isObject(prototype)) {
-            Object.prototype = prototype;
-            result = new Object();
-            Object.prototype = null;
-        }
-        return result || Object();
-    };
-})();
 
 const whilst = function (test, iterator, callback) {
     if (test()) {
-        iterator(function (err) {
+        iterator((err) => {
             if (err) {
                 return callback(err);
             }
             // go through nextTick to periodically release the stack on large iterations
-            nextTick(function () {
+            nextTick(() => {
                 whilst(test, iterator, callback);
             });
         });
@@ -403,7 +405,7 @@ const eachSeries = function (arr, iterator, callback) {
     }
     let completed = 0;
     const iterate = function () {
-        iterator(arr[completed], function (err) {
+        iterator(arr[completed], (err) => {
             if (err) {
                 callback(err);
                 callback = function () {};
@@ -420,51 +422,16 @@ const eachSeries = function (arr, iterator, callback) {
     iterate();
 };
 
-const eachParallel = function (arr, iterator, callback) {
-    callback = callback || function () {};
-    if (!arr.length) {
-        return callback();
-    }
-    let failed = false;
-    let completed = 0;
-
-    const innerCallback = function (err) {
-        if (err) {
-            failed = true;
-            throw new Error(err);
-        }
-
-        if (!failed) {
-            completed++;
-            if (completed === arr.length) callback();
-        }
-    };
-
-    for (let i = 0; i < arr.length; i++) {
-        (function (arr, i, callback, iterator) {
-            nextTick(function () {
-                try {
-                    iterator(arr[i], function () {
-                        callback();
-                    });
-                } catch (e) {
-                    callback(e);
-                }
-            });
-        })(arr, i, innerCallback, iterator);
-    }
-};
-
 const reduce = function (arr, memo, iterator, callback) {
     eachSeries(
         arr,
-        function (x, callback) {
-            iterator(memo, x, function (err, v) {
+        (x, k) => {
+            iterator(memo, x, (err, v) => {
                 memo = v;
-                callback(err);
+                k(err);
             });
         },
-        function (err) {
+        (err) => {
             callback(err, memo);
         },
     );
@@ -473,15 +440,14 @@ const reduce = function (arr, memo, iterator, callback) {
 const seq = function (/* functions... */) {
     const fns = arguments;
     return function () {
-        const that = this;
         const args = Array.prototype.slice.call(arguments);
         const callback = args.pop();
         reduce(
             fns,
             args,
-            function (newargs, fn, cb) {
+            (newargs, fn, cb) => {
                 fn.apply(
-                    that,
+                    this,
                     newargs.concat([
                         function () {
                             const err = arguments[0];
@@ -491,8 +457,8 @@ const seq = function (/* functions... */) {
                     ]),
                 );
             },
-            function (err, results) {
-                callback.apply(that, [err].concat(results));
+            (err, results) => {
+                callback.apply(this, [err].concat(results));
             },
         );
     };
@@ -521,12 +487,12 @@ const once = function (callback) {
 // is settled by then and would swallow it.
 const toPromise = function (fn) {
     let settle;
-    const promise = new Promise(function (resolve, reject) {
+    const promise = new Promise((resolvePromise, rejectPromise) => {
         settle = function (err, result) {
             if (err) {
-                reject(toError(err));
+                rejectPromise(toError(err));
             } else {
-                resolve(result);
+                resolvePromise(result);
             }
         };
     });
@@ -543,15 +509,7 @@ const toPromise = function (fn) {
 };
 
 const isWorker = function () {
-    if (typeof process === "undefined" || process.browser === true) {
-        if (typeof window === "undefined") {
-            return true;
-        } else {
-            return false;
-        }
-    } else {
-        return false;
-    }
+    return (typeof process === "undefined" || process.browser === true) && typeof window === "undefined";
 };
 
 module.exports = {
@@ -560,26 +518,26 @@ module.exports = {
     lexicalFormBaseUri: lexicalFormBaseUri,
     resolveIri: resolveIri,
     parseISO8601: parseISO8601,
-    iso8601: iso8601,
+    splitISO8601: splitISO8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
+    originalLocation: originalLocation,
     lexicalFormLiteral: lexicalFormLiteral,
+    resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
     hashTerm: hashTerm,
     keys: keys,
     values: values,
-    size: size,
     map: map,
     each: each,
     forEach: each,
     include: include,
     reject: reject,
     remove: remove,
-    clone: clone,
-    create: create,
+    copyTerm: copyTerm,
+    copyTree: copyTree,
     whilst: whilst,
     eachSeries: eachSeries,
-    eachParallel: eachParallel,
     seq: seq,
     once: once,
     toError: toError,

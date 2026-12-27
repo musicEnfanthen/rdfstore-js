@@ -130,7 +130,17 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE, subqueries, MINUS and VALUES (since v0.9.18-alpha.26, VALUES fails with `NonSupportedSparqlFeatureError` instead of being ignored).
+Not supported: DESCRIBE, subqueries, MINUS and VALUES.
+
+Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
+
+*Since v0.9.18-alpha.26.*
+
+VALUES fails with `NonSupportedSparqlFeatureError`.
+
+*Since v0.9.18-alpha.27.*
+
+The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
 
 ## Installation
@@ -138,10 +148,10 @@ Not supported: DESCRIBE, subqueries, MINUS and VALUES (since v0.9.18-alpha.26, V
 Install the fork directly from GitHub, pinned to a release tag:
 
 ```bash
-$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.26
+$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27
 ```
 
-With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.26`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
+With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
 
 ## Building
 
@@ -182,7 +192,11 @@ create(function(err, store) {
 });
 ```
 
-The browser bundles replace Node's `http`, `https`, `url`, `fs` and `path` modules with empty stubs. Loading a local file therefore only works through the Node.js entry. In the browser, load data from strings, or give the store a network transport for remote URLs (`LOAD <url>`), for example one based on `fetch`:
+The browser bundles replace Node's `http`, `https`, `url`, `fs` and `path` modules with empty stubs. Loading a local file therefore only works through the Node.js entry. In the browser, load data from strings.
+
+*Since v0.9.18-alpha.25.*
+
+For remote URLs (`LOAD <url>`), give the store a network transport, for example one based on `fetch`:
 
 ```javascript
 store.setNetworkTransport({
@@ -199,9 +213,7 @@ store.setNetworkTransport({
 });
 ```
 
-The transport applies to that store only. *Since v0.9.18-alpha.25.*
-
-*Since v0.9.18-alpha.25.*
+The transport applies to that store only.
 
 TypeScript declarations ship with the package (`types/rdfstore.d.ts`) and are picked up automatically for every entry above. They cover the store, its promise API, the query results (`SelectResult`, `Graph`, ...) and the RDF Interfaces model.
 
@@ -265,7 +277,9 @@ store.executeWithEnvironment("SELECT * { ?s ?p ?o }",defaultGraph,
 });
 ```
 
-Several default graphs (several `FROM`, or the default graphs passed to `execute`) are merged: a triple in more than one of them comes back once. *Since v0.9.18-alpha.25; before, once per graph.*
+*Since v0.9.18-alpha.25.*
+
+Several default graphs (several `FROM`, or the default graphs passed to `execute`) are merged: a triple in more than one of them comes back once.
 
 ### Union default graph
 
@@ -305,7 +319,13 @@ store.execute("SELECT * WHERE { ?s ", function(err, results) {
 });
 ```
 
+A SPARQL syntax error has `err.name === 'SyntaxError'` (it is the parser's own error class, so test the name, not `instanceof SyntaxError`).
+
 Two cases still throw synchronously: calling a method with the wrong arguments (a programming error), and an exception thrown by your own callback, which the store does not catch and never reports back to you as `err`.
+
+*Since v0.9.18-alpha.27.*
+
+A syntax error gives the position of the mistake in the query text as `err.location.start` (`line` and `column` count from 1, `offset` from 0), and `err.message` lists what was expected there. A broken token (an unclosed string or IRI) is reported at its start.
 
 ### Promise API
 
@@ -355,10 +375,6 @@ store.execute(query, function(err, graph){
 
 rdfstore-js will try to retrieve remote RDF resources across the network when a 'LOAD' SPARQL query is executed.
 The node.js build of the library will use regular TCP sockets and perform proper content negotiation. It will also follow a limited number of redirections.
-The browser bundles have no HTTP client of their own: give the store a network transport, as shown in [Module formats](#module-formats).
-
-`LOAD <uri>` adds the triples to the default graph, `LOAD <uri> INTO GRAPH <g>` to the graph `<g>`. *Since v0.9.18-alpha.25; before, `LOAD <uri>` loaded into the graph `<uri>`.*
-
 ```javascript
 store.execute('LOAD <http://dbpedialite.org/titles/Lisp_%28programming_language%29>\
 			   INTO GRAPH <http://example.org/lisp>', function(err){
@@ -371,6 +387,12 @@ store.execute('LOAD <http://dbpedialite.org/titles/Lisp_%28programming_language%
   }
 })
 ```
+
+*Since v0.9.18-alpha.25.*
+
+The browser bundles have no HTTP client of their own: give the store a network transport, as shown in [Module formats](#module-formats).
+
+`LOAD <uri>` adds the triples to the default graph, `LOAD <uri> INTO GRAPH <g>` to the graph `<g>`.
 
 ### High level interface
 
@@ -573,7 +595,14 @@ store.stopObservingNode(cb);
 
 In the same way, there are *startObservingQuery* and *stopObservingQuery* functions that makes possible to set up callbacks for whole SPARQL queries.
 The store will try to be smart and not perform unnecessary evaluations of these query after quad insertion/deletions. Nevertheless too broad queries must be used carefully with the events API.
-The optional third argument of *startObservingQuery* is called once the initial query has run, after the listener has received its result. It gets `null`, or the error if the query failed (the listener is then not called). *Since v0.9.18-alpha.25; before, it could be called before the initial result and got no error.*
+
+*Since v0.9.18-alpha.25.*
+
+The optional third argument of *startObservingQuery* is called once the initial query has run, after the listener has received its result. It gets `null`, or the error if the query failed (the listener is then not called).
+
+*Since v0.9.18-alpha.27.*
+
+A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed. Without a third argument, `startObservingQuery` throws them.
 
 ### Custom Filter Functions
 
@@ -581,7 +610,7 @@ Custom filter function can be registered into the store using the *registerCusto
 You can also use a full URI to identify the function that is going to be registered.
 The function implementation will receive two arguments, an object linking to the store query filters engine and a list with the actual arguments. Arguments will consist of literal or URIs objects. Results from the function must also be literal or URI objects.
 
-The query filters engine can be used to access auxiliary function to transform literals into JavaScript types using the *effectiveTypeValue* function, boolean values using the *effectiveBooleanValue*, to build boolean literal objects (*ebvTrue*, *ebvFalse*) or return an error with the *ebvError*. Documentation and source code for the *QueryFilters* object n the 'js-query-engine' module can be consulted to find information about additional helper functions.
+The query filters engine can be used to access auxiliary function to transform literals into JavaScript types using the *effectiveTypeValue* function, boolean values using the *effectiveBooleanValue*, to build boolean literal objects (*ebvTrue*, *ebvFalse*) or return an error with the *ebvError*. The source code of the *QueryFilters* object, in `src/query_filters/query_filters.js` and the `query_filters_*.js` modules next to it, documents the additional helper functions.
 
 The following test shows a simple examples of how custom functions can be invoked:
 
@@ -626,6 +655,10 @@ new Store({name:'test', overwrite:true}, function(err,store) {
 });
 ```
 
+*Since v0.9.18-alpha.27.*
+
+A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. Custom functions and SPARQL built-ins never stand in for each other, even with the same name: a function registered as `coalesce` runs only for `custom:coalesce(…)`, never for `COALESCE(…)`, and `custom:coalesce(…)` never runs the built-in `COALESCE(…)`.
+
 ### Persistence
 
 The store can be persisted in the browser using IndexedDB as the backend. In order to make the store persistent,
@@ -669,7 +702,7 @@ $ gulp frontend
 
 ## Contributing
 
-This fork focuses on keeping the existing functionality working with current dependencies. Fixes and improvements are welcome as [pull requests](https://github.com/webern-unibas-ch/rdfstore-js/pulls) against the `develop` branch.
+This fork focuses on keeping the existing functionality working with current dependencies. For now, pull requests are limited to the maintainers. Please open an [issue](https://github.com/webern-unibas-ch/rdfstore-js/issues) to report a bug or suggest a change.
 
 ## Authors
 

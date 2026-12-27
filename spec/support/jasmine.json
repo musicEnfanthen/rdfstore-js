@@ -4,8 +4,12 @@
     "**/*[sS]pec.js"
   ],
   "helpers": [
-    "helpers/**/*.js"
+    "helpers/**/*.js",
+    "!helpers/**/*[sS]pec.js"
   ],
-  "stopSpecOnExpectationFailure": false,
-  "random": false
+  "env": {
+    "failSpecWithNoExpectations": true,
+    "random": false,
+    "stopSpecOnExpectationFailure": false
+  }
 }

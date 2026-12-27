@@ -5,13 +5,17 @@
  */
 function rejection(promise) {
     return promise.then(
-        function () {
-            return null;
-        },
-        function (err) {
-            return err;
-        },
+        () => null,
+        (err) => err,
     );
 }
 
-module.exports = { rejection };
+/**
+ * A callback (err, result) that resolves the promise with the result, or rejects it with the error as passed
+ * (unlike Utils.toPromise, which turns it into an Error), so a spec sees what the engine passes on.
+ */
+function settle(resolve, reject) {
+    return (err, result) => (err == null ? resolve(result) : reject(err));
+}
+
+module.exports = { rejection, settle };

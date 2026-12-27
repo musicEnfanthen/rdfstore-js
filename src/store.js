@@ -1,12 +1,12 @@
 "use strict";
 
 // imports
-const QueryEngine = require("./query_engine").QueryEngine;
-const InMemoryQuadBackend = require("./quad_backend").QuadBackend;
-const PersistentBackend = require("./persistent_quad_backend").PersistentQuadBackend;
-const InMemoryLexicon = require("./lexicon").Lexicon;
-const PersistentLexicon = require("./persistent_lexicon").PersistentLexicon;
-const RDFModel = require("./rdf_model");
+const QueryEngine = require("./query_engine/query_engine").QueryEngine;
+const InMemoryQuadBackend = require("./storage/quad_backend").QuadBackend;
+const PersistentBackend = require("./storage/persistent_quad_backend").PersistentQuadBackend;
+const InMemoryLexicon = require("./storage/lexicon").Lexicon;
+const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
+const RDFModel = require("./rdf/rdf_model");
 const Utils = require("./utils");
 const createStorePromises = require("./store_promises").createStorePromises;
 
@@ -40,10 +40,10 @@ const Store = function (arg1, arg2) {
         callback = arg1;
     } else if (arguments.length > 1) {
         // a copy: the store adds treeOrder, backend and lexicon to its params
-        params = Object.assign({}, arg1);
+        params = { ...arg1 };
         callback = arg2;
     } else {
-        throw "An optional argument map and a callback must be provided";
+        throw new Error("An optional argument map and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -60,17 +60,16 @@ const Store = function (arg1, arg2) {
     // (an object would key by source text)
     this.functionMap = new Map();
 
-    const that = this;
     this.customFns = {};
-    new Lexicon(function (lexicon) {
-        const createQuadBackend = function () {
-            new QuadBackend(params, function (backend) {
-                const createEngine = function () {
+    new Lexicon((lexicon) => {
+        const createQuadBackend = () => {
+            new QuadBackend(params, (backend) => {
+                const createEngine = () => {
                     params.backend = backend;
                     params.lexicon = lexicon;
-                    that.engine = new QueryEngine(params);
+                    this.engine = new QueryEngine(params);
 
-                    callback(null, that);
+                    callback(null, this);
                 };
                 if (params["overwrite"]) {
                     backend.clear(createEngine);
@@ -217,12 +216,8 @@ Store.prototype.executeWithEnvironment = function () {
         namedGraphs = arguments[2];
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, function (graph) {
-        return { token: "uri", value: graph };
-    });
-    namedGraphs = Utils.map(namedGraphs, function (graph) {
-        return { token: "uri", value: graph };
-    });
+    defaultGraphs = Utils.map(defaultGraphs, (graph) => ({ token: "uri", value: graph }));
+    namedGraphs = Utils.map(namedGraphs, (graph) => ({ token: "uri", value: graph }));
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -252,7 +247,7 @@ Store.prototype.graph = function () {
         callback = arguments[1] || function () {};
         graphUri = arguments[0];
     } else {
-        throw "An optional graph URI and a callback function must be provided";
+        throw new Error("An optional graph URI and a callback function must be provided");
     }
 
     if (this.rdf.resolve(graphUri) != null) {
@@ -295,7 +290,7 @@ Store.prototype.node = function () {
         graphUri = arguments[1];
         callback = arguments[2] || function () {};
     } else {
-        throw "An optional graph URI, node URI and a callback function must be provided";
+        throw new Error("An optional graph URI, node URI and a callback function must be provided");
     }
 
     if (this.rdf.resolve(graphUri) != null) {
@@ -342,12 +337,12 @@ Store.prototype.startObservingNode = function () {
     if (arguments.length === 2) {
         uri = arguments[0];
         callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, function () {});
+        this.engine.callbacksBackend.observeNode(uri, callback, () => {});
     } else if (arguments.length === 3) {
         uri = arguments[0];
         graphUri = arguments[1];
         callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, function () {});
+        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, () => {});
     }
 };
 
@@ -381,17 +376,13 @@ Store.prototype.stopObservingNode = function (callback) {
  * @arguments
  * @param {String} query SELECT or CONSTRUCT SPARQL query
  * @param {Function} eventListener the function that will receive the notifications
- * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null.
+ * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null. A query that does not parse, is not supported or is an update is passed to it at once and nothing is observed; without it, that error is thrown.
  */
 Store.prototype.startObservingQuery = function () {
     const query = arguments[0];
     const callback = arguments[1];
     const endCallback = arguments[2];
-    if (endCallback != null) {
-        this.engine.callbacksBackend.observeQuery(query, callback, endCallback);
-    } else {
-        this.engine.callbacksBackend.observeQuery(query, callback, function () {});
-    }
+    this.engine.callbacksBackend.observeQuery(query, callback, endCallback);
 };
 
 /**
@@ -429,18 +420,17 @@ Store.prototype.stopObservingQuery = function (query) {
  * @param {Function} [readyCallback] invoked once the subscription has been registered
  */
 Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
-    const that = this;
-    const adapterCb = function (event, triples) {
+    const adapterCb = (event, triples) => {
         const acum = [];
         const queryEnv = { blanks: {}, outCache: {} };
         const bindings = [];
 
-        Utils.each(triples, function (triple) {
-            const s = RDFModel.buildRDFResource(triple.subject, bindings, that.engine, queryEnv);
-            const p = RDFModel.buildRDFResource(triple.predicate, bindings, that.engine, queryEnv);
-            const o = RDFModel.buildRDFResource(triple.object, bindings, that.engine, queryEnv);
-            if (s != null && p != null && o != null) {
-                triple = new RDFModel.Triple(s, p, o);
+        Utils.each(triples, (triple) => {
+            const subject = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
+            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
+            const object = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
+            if (subject != null && predicate != null && object != null) {
+                triple = new RDFModel.Triple(subject, predicate, object);
                 acum.push(triple);
             }
         });
@@ -454,7 +444,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         o,
         g,
         adapterCb,
-        typeof readyCallback === "function" ? readyCallback : function () {},
+        typeof readyCallback === "function" ? readyCallback : () => {},
     );
 };
 
@@ -468,8 +458,8 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
  */
 Store.prototype.unsubscribe = function (callback) {
     const adapters = this.functionMap.get(callback) || [];
-    for (let i = 0; i < adapters.length; i++) {
-        this.engine.callbacksBackend.unsubscribe(adapters[i]);
+    for (const adapter of adapters) {
+        this.engine.callbacksBackend.unsubscribe(adapter);
     }
     this.functionMap.delete(callback);
 };
@@ -531,17 +521,16 @@ Store.prototype.insert = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw "The triples to insert, an optional graph and callback must be provided";
+        throw new Error("The triples to insert, an optional graph and callback must be provided");
     }
 
     let query = "";
-    const that = this;
-    triples.forEach(function (triple) {
+    triples.forEach((triple) => {
         query =
             query +
-            that._nodeToQuery(triple.subject) +
-            that._nodeToQuery(triple.predicate) +
-            that._nodeToQuery(triple.object) +
+            this._nodeToQuery(triple.subject) +
+            this._nodeToQuery(triple.predicate) +
+            this._nodeToQuery(triple.object) +
             ".";
     });
 
@@ -599,17 +588,16 @@ Store.prototype.delete = function () {
         graph = this.rdf.createNamedNode(arguments[1]);
         callback = arguments[2] || function () {};
     } else {
-        throw "The triples to delete, an optional graph and callback must be provided";
+        throw new Error("The triples to delete, an optional graph and callback must be provided");
     }
 
     let query = "";
-    const that = this;
-    triples.forEach(function (triple) {
+    triples.forEach((triple) => {
         query =
             query +
-            that._nodeToQuery(triple.subject) +
-            that._nodeToQuery(triple.predicate) +
-            that._nodeToQuery(triple.object) +
+            this._nodeToQuery(triple.subject) +
+            this._nodeToQuery(triple.predicate) +
+            this._nodeToQuery(triple.object) +
             ".";
     });
 
@@ -649,7 +637,7 @@ Store.prototype.clear = function () {
         graph = this.rdf.createNamedNode(arguments[0]);
         callback = arguments[1] || function () {};
     } else {
-        throw "The optional graph and a callback must be provided";
+        throw new Error("The optional graph and a callback must be provided");
     }
 
     const query = "CLEAR GRAPH " + this._nodeToQuery(graph);
@@ -740,14 +728,13 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(options);
             options = {};
         } else {
-            graph = this.rdf.createNamedNode(options.graph || this.engine.lexicon.defaultGraphUri);
-            // a copy without graph: the caller's options stay reusable
-            options = Object.assign({}, options);
-            delete options["graph"];
+            const { graph: graphUri, ...parseOptions } = options;
+            graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
+            options = parseOptions;
         }
         callback = arguments[3] || function () {};
     } else if (arguments.length === 2) {
-        throw "The mediaType of the parser, the data a callback and an optional graph must be provided";
+        throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
     }
 
     if (mediaType === "remote") {
@@ -755,23 +742,21 @@ Store.prototype.load = function () {
         const query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
         this.engine.execute(query, callback);
     } else {
-        const that = this;
-
         const parser = this.engine.rdfLoader.parsers[mediaType];
 
         if (!parser) return callback(new Error("Cannot find parser for the provided media type:" + mediaType));
 
-        const cb = function (err, quads) {
+        const cb = (err, quads) => {
             if (err) {
                 callback(err);
             } else {
-                that.engine.batchLoad(quads, callback);
+                this.engine.batchLoad(quads, callback);
             }
         };
 
         const graphTerm = { token: "uri", value: graph.valueOf() };
 
-        if (data && typeof data === "string" && data.indexOf("file://") === 0) {
+        if (typeof data === "string" && data.startsWith("file://")) {
             this.engine.rdfLoader.loadFromFile(parser, graphTerm, data, options, cb);
         } else {
             this.engine.rdfLoader.tryToParse(parser, graphTerm, data, options, cb);
@@ -815,10 +800,8 @@ Store.prototype.registerParser = function (mediaType, parser) {
  * @param {Function} callback function that will receive a success notification and the array of graph URIs
  */
 Store.prototype.registeredGraphs = function (callback) {
-    this.engine.lexicon.registeredGraphs(true, function (graphs) {
-        const graphNodes = Utils.map(graphs, function (graph) {
-            return new RDFModel.NamedNode(graph);
-        });
+    this.engine.lexicon.registeredGraphs(true, (graphs) => {
+        const graphNodes = Utils.map(graphs, (graph) => new RDFModel.NamedNode(graph));
 
         callback(null, graphNodes);
     });
@@ -862,7 +845,7 @@ Store.prototype.close = function (cb) {
 /**
  * Version of the store
  */
-Store.VERSION = "0.9.18-alpha.26";
+Store.VERSION = "0.9.18-alpha.27";
 
 /**
  * Create a new RDFStore instance that will be
@@ -940,7 +923,7 @@ Store.yieldFrequency = function (val) {
  */
 const promises = {
     create: function (params) {
-        return Utils.toPromise(function (cb) {
+        return Utils.toPromise((cb) => {
             new Store(params || {}, cb);
         });
     },
