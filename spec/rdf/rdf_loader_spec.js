@@ -227,19 +227,53 @@ describe("RDFLoader", () => {
             );
         });
 
-        it("... should pass the base IRI of the options instead of the URI", async () => {
-            const parser = parserOf([]);
-            const transport = transportOf({ headers: { "content-type": "text/x-custom" }, data: "the data" });
-            const loader = loaderWith(transport, { "text/x-custom": parser });
+        describe("... should pass as base IRI to the parser", () => {
+            // uri: the URI the transport gives (after a redirect); options: those of the load
+            [
+                {
+                    name: "the URI the transport gives",
+                    uri: NS.ex + "moved/data",
+                    options: {},
+                    baseURI: NS.ex + "moved/data",
+                },
+                {
+                    name: "the URI requested if the transport gives an empty one",
+                    uri: "",
+                    options: {},
+                    baseURI: SOURCE,
+                },
+                {
+                    name: "the base IRI of the options instead of the URI",
+                    uri: undefined,
+                    options: { baseURI: NS.ex + "base" },
+                    baseURI: NS.ex + "base",
+                },
+                {
+                    name: "the base IRI of the options instead of the URI the transport gives",
+                    uri: NS.ex + "moved/data",
+                    options: { baseURI: NS.ex + "base" },
+                    baseURI: NS.ex + "base",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const parser = parserOf([]);
+                    const transport = transportOf({
+                        headers: { "content-type": "text/x-custom" },
+                        data: "the data",
+                        uri: testCase.uri,
+                    });
+                    const loader = loaderWith(transport, { "text/x-custom": parser });
 
-            await loadPromise(loader, SOURCE, GRAPH, { baseURI: NS.ex + "base" });
+                    await loadPromise(loader, SOURCE, GRAPH, testCase.options);
 
-            expect(parser.parse).toHaveBeenCalledOnceWith(
-                "the data",
-                GRAPH,
-                { baseURI: NS.ex + "base" },
-                jasmine.any(Function),
-            );
+                    expect(parser.parse).toHaveBeenCalledOnceWith(
+                        "the data",
+                        GRAPH,
+                        { baseURI: testCase.baseURI },
+                        jasmine.any(Function),
+                    );
+                });
+            });
         });
 
         // registered: the media types with a parser, in the order of registration; contentType: that of the response;
