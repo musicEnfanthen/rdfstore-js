@@ -148,10 +148,10 @@ The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …
 Install the fork directly from GitHub, pinned to a release tag:
 
 ```bash
-$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.26
+$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27
 ```
 
-With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.26`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
+With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
 
 ## Building
 
