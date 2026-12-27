@@ -4,6 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const N3 = require("n3");
+const { RdfXmlParser } = require("rdfxml-streaming-parser");
 
 const { AbstractQueryTree } = require("../../src/sparql/abstract_query_tree");
 const rdfstore = require("../../src/store");
@@ -18,8 +19,14 @@ const RS_NS = "http://www.w3.org/2001/sw/DataAccess/tests/result-set#";
 // the parts of a query evaluation test's mf:action that evaluate runs
 const ACTION_PARTS = [QT_NS + "query", QT_NS + "data", QT_NS + "graphData"];
 
-// the media types of the data files by extension; TriG is read by trigParser, as the store doesn't read it (#658)
-const DATA_MEDIA_TYPES = { ".nt": "text/turtle", ".trig": "application/trig", ".ttl": "text/turtle" };
+// the media types of the data files by extension; TriG is read by trigParser (#658) and RDF/XML by rdfxmlParser, as
+// the store reads neither
+const DATA_MEDIA_TYPES = {
+    ".nt": "text/turtle",
+    ".rdf": "application/rdf+xml",
+    ".trig": "application/trig",
+    ".ttl": "text/turtle",
+};
 
 // a query text that names its dataset (FROM or FROM NAMED, with an IRI or a prefixed name), and one that orders its
 // solutions. Text checks, not the parser under test, which could hide its own errors; a match in a comment or a
@@ -84,14 +91,15 @@ function decodeXml(text) {
  * Each file is one load, so a blank node label means one blank node across the graphs of a TriG file. The dataset of
  * the query is the test's (the default graph, and as named graphs the graphData files and the named graphs of TriG
  * files), unless the query names its own (FROM, FROM NAMED). Resolves with { error: null, results } or, if loading or
- * the query fails (also for a file of another format than Turtle, N-Triples or TriG, and for a TriG graph named by a
- * blank node), { error, results: null }.
+ * the query fails (also for a file of another format than Turtle, N-Triples, TriG or RDF/XML, and for a TriG graph
+ * named by a blank node), { error, results: null }.
  */
 async function evaluate(test) {
     const store = await rdfstore.promises.create();
     // the named graphs of the test's dataset: the graph data files and the named graphs of TriG files
     const named = new Set();
     store.registerParser("application/trig", trigParser(named));
+    store.registerParser("application/rdf+xml", rdfxmlParser());
     try {
         for (const data of test.data) {
             await loadFile(store, data, null);
@@ -169,6 +177,11 @@ function knownOutcome(passes, failure, error, known) {
     if (known == null) return { status: "failed", reason: failure };
     if ((error?.name ?? null) === known.errorName) return { status: "known", reason: known.reason };
     return { status: "failed", reason: failure + ", not as known: " + known.reason };
+}
+
+// An RDF/JS quad as a parser for store.registerParser calls back with it, in the graph (a store term)
+function loadedQuad(quad, graph) {
+    return { subject: rdfTerm(quad.subject), predicate: rdfTerm(quad.predicate), object: rdfTerm(quad.object), graph };
 }
 
 // Loads a data file ({iri, text}) of a format of DATA_MEDIA_TYPES in one load into the graph (null: the default
@@ -390,12 +403,30 @@ function readSyntaxManifest(manifestPath) {
     });
 }
 
-// The term of an N3.js term (NamedNode, BlankNode, Literal), as the store gives it
+// The term of an RDF/JS term (NamedNode, BlankNode, Literal), as the store gives it
 function rdfTerm(term) {
     if (term.termType === "NamedNode") return iri(term.value);
     if (term.termType === "BlankNode") return blank("_:" + term.value);
     const isPlain = term.language !== "" || term.datatype.value === NS.xsd + "string";
     return literal(term.value, isPlain ? null : term.datatype.value, term.language || null);
+}
+
+// A parser for store.registerParser that reads RDF/XML, which the store doesn't: its triples into the graph of the
+// load, relative IRIs resolved against the base IRI of the load
+function rdfxmlParser() {
+    return {
+        parse: (data, graph, options, callback) => {
+            const quads = [];
+            const parser = new RdfXmlParser({ baseIRI: options.baseURI });
+            parser.on("data", (quad) => quads.push(quad));
+            parser.on("error", (error) => callback(error));
+            parser.on("end", () => {
+                const loaded = quads.map((quad) => loadedQuad(quad, graph));
+                callback(null, loaded);
+            });
+            parser.end(data);
+        },
+    };
 }
 
 // The term of a node of the store's RDF model (RDFModel.NamedNode, BlankNode, Literal), as the store gives it in
@@ -516,12 +547,7 @@ function trigParser(names) {
                 names.add(term.value);
                 return rdfTerm(term);
             };
-            const loaded = quads.map((quad) => ({
-                subject: rdfTerm(quad.subject),
-                predicate: rdfTerm(quad.predicate),
-                object: rdfTerm(quad.object),
-                graph: graphTerm(quad.graph),
-            }));
+            const loaded = quads.map((quad) => loadedQuad(quad, graphTerm(quad.graph)));
             callback(null, loaded);
         },
     };
