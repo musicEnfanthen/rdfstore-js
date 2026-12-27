@@ -47,6 +47,9 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
         case "PATH":
             PropertyPaths.execute(this, dataset, pattern, env, {}, callback);
             break;
+        case "SUBSELECT":
+            this.executeSUBSELECT(projection, dataset, pattern, env, callback);
+            break;
         case "UNION":
             this.executeUNION(projection, dataset, pattern.value, env, callback);
             break;
@@ -64,17 +67,26 @@ QueryEnginePatterns.executeSelectUnit = function (projection, dataset, pattern, 
  * variable takes each named graph of the dataset, and an IRI must be a graph of the dataset.
  */
 QueryEnginePatterns.executeEMPTY_PATTERN = function (projection, dataset, pattern, env, callback) {
-    if (pattern.graph == null) {
-        callback(null, [{}]);
-    } else if (pattern.graph.token === "var") {
-        const graphs = Utils.distinctBy(dataset.named, (graph) => graph.oid);
+    const graph = pattern.graph;
+    if (graph == null) {
+        return callback(null, [{}]);
+    }
+    activeGraphs(this, graph, dataset, env, (graphs) => {
         callback(
             null,
-            graphs.map((graph) => ({ [pattern.graph.value]: graph.oid })),
+            graphs.map((active) => (graph.token === "var" ? { [graph.value]: active.oid } : {})),
         );
+    });
+};
+
+// The graphs, with their OIDs, that a pattern inside GRAPH matches: for a graph variable each named graph of the
+// dataset, for an IRI that graph if it is a graph of the dataset (QueryEngine.isDatasetGraph)
+const activeGraphs = function (engine, graph, dataset, env, callback) {
+    if (graph.token === "var") {
+        callback(Utils.distinctBy(dataset.named, (named) => named.oid));
     } else {
-        this.isDatasetGraph(pattern.graph, dataset, env, (inDataset) => {
-            callback(null, inDataset ? [{}] : []);
+        engine.isDatasetGraph(graph, dataset, env, (inDataset, oid) => {
+            callback(inDataset ? [{ ...graph, oid }] : []);
         });
     }
 };
@@ -93,10 +105,17 @@ const withInnerSolutions = function (engine, projection, dataset, inner, env, ca
     });
 };
 
-// Extends the solutions of the inner pattern with the BINDs of the pattern
+// Extends the solutions of the inner pattern with the BINDs of the pattern; inside EXISTS keeps those compatible with
+// the outer values of their variables (joinOuterBindings)
 QueryEnginePatterns.executeEXTEND = function (projection, dataset, pattern, env, callback) {
     withInnerSolutions(this, projection, dataset, pattern.value, env, callback, (results) => {
-        this.runBinds(pattern.binds, results, dataset, env, callback);
+        this.runBinds(pattern.binds, results, dataset, env, (err, extended) => {
+            if (err == null) {
+                joinOuterBindings(this, pattern.outerBindings, extended, dataset, env, callback);
+            } else {
+                callback(err);
+            }
+        });
     });
 };
 
@@ -132,6 +151,118 @@ QueryEnginePatterns.executeGRAPH = function (projection, dataset, pattern, env, 
             }
             callback(null, solutions);
         }
+    });
+};
+
+/**
+ * The solutions of a subquery, joined like those of a pattern (SPARQL 1.1 18.2.1). Inside GRAPH it is evaluated with
+ * the active graph as its default graph (SPARQL 1.1 18.6), so its LIMIT and aggregates apply per graph: for GRAPH ?g
+ * once per named graph of the dataset, each solution binding the internal graph variable, which executeGRAPH maps to
+ * ?g; for GRAPH <iri> once, if the graph is in the dataset. Inside EXISTS, the subquery sees only the projected
+ * variables of the outer solution (outerBindings, see AbstractQueryTree.bind), also in a nested EXISTS, and its
+ * solutions must be compatible with them.
+ */
+QueryEnginePatterns.executeSUBSELECT = function (projection, dataset, pattern, env, callback) {
+    const outer = pattern.outerBindings;
+    const unitEnv = outer == null ? env : { ...env, existsBindings: outer };
+    graphSolutions(this, dataset, pattern, unitEnv, (err, solutions) => {
+        if (err == null) {
+            joinOuterBindings(this, outer, solutions, dataset, env, callback);
+        } else {
+            callback(err);
+        }
+    });
+};
+
+/**
+ * Inside EXISTS, the solutions of BIND or a subquery that are compatible with the outer values of the variables they
+ * bind themselves (outerBindings, see AbstractQueryTree.bind)
+ */
+const joinOuterBindings = function (engine, outer, solutions, dataset, env, callback) {
+    const variables = Object.keys(outer ?? {});
+    if (variables.length === 0) {
+        return callback(null, solutions);
+    }
+    const values = {
+        kind: "VALUES",
+        variables: variables.map((variable) => Terms.variable(variable)),
+        rows: [variables.map((variable) => outer[variable])],
+    };
+    engine.executeVALUES(null, dataset, values, env, (err, outerSolutions) => {
+        callback(err, QueryPlan.joinBindings(solutions, outerSolutions));
+    });
+};
+
+// The solutions of a subquery over the dataset, or inside GRAPH over each active graph (executeSUBSELECT)
+const graphSolutions = function (engine, dataset, pattern, env, callback) {
+    const graph = pattern.graph;
+    if (graph == null) {
+        return subselectSolutions(engine, pattern.unit, dataset, env, callback);
+    }
+    activeGraphs(engine, graph, dataset, env, (graphs) => {
+        const solutions = [];
+        Utils.eachSeries(
+            graphs,
+            (active, k) => {
+                subselectSolutions(engine, pattern.unit, { ...dataset, implicit: [active] }, env, (err, results) => {
+                    if (err == null) {
+                        for (const solution of results) {
+                            if (graph.token === "var") {
+                                solution[graph.value] = active.oid;
+                            }
+                            solutions.push(solution);
+                        }
+                    }
+                    k(err);
+                });
+            },
+            (err) => (err == null ? callback(null, solutions) : callback(err)),
+        );
+    });
+};
+
+// The solutions of a subquery over a dataset, as those of a pattern (solutionsWithOids)
+const subselectSolutions = function (engine, unit, dataset, env, callback) {
+    engine.selectSolutions(unit, dataset, env, (err, result) => {
+        if (err == null) {
+            solutionsWithOids(engine, result, env, callback);
+        } else {
+            callback(err);
+        }
+    });
+};
+
+/**
+ * The rows of a subquery (selectSolutions) as solutions of a pattern: without unbound variables, and with the terms of
+ * the store as their OIDs, as a triple pattern binds them. Computed and grouped values come as terms: a blank node of
+ * the store is found by its label among those read in this query (env.outCache), IRIs and literals by
+ * replaceTermsByOids; a blank node from BNODE() stays a term, as BIND leaves it.
+ */
+const solutionsWithOids = function (engine, result, env, callback) {
+    const blankOids = new Map();
+    for (const [oid, term] of Object.entries(env.outCache)) {
+        if (term?.token === "blank") {
+            blankOids.set(term.value, Number(oid));
+        }
+    }
+    const entries = [];
+    const rows = result.denorm === true ? result.bindings : result;
+    const solutions = rows.map((row) => {
+        const solution = {};
+        for (const [variable, value] of Object.entries(row)) {
+            if (value?.token === "blank" && blankOids.has(value.value)) {
+                solution[variable] = blankOids.get(value.value);
+            } else if (value != null) {
+                solution[variable] = value;
+                if (typeof value === "object") {
+                    entries.push({ solution: solution, variable: variable, term: value });
+                }
+            }
+        }
+        return solution;
+    });
+    engine.replaceTermsByOids(entries, env, () => {
+        callback(null, solutions);
     });
 };
 

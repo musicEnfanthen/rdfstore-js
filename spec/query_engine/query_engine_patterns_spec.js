@@ -85,6 +85,10 @@ const executeSelectUnitsPromise = (engine, input, pattern1, pattern2, skipIfFirs
             (err, set1, set2) => (err == null ? resolve({ set1: set1, set2: set2 }) : reject(err)),
         );
     });
+const executeSUBSELECTPromise = (engine, input, pattern) =>
+    new Promise((resolve, reject) => {
+        engine.executeSUBSELECT(null, input.dataset, pattern, input.env, settle(resolve, reject));
+    });
 const executeUNIONPromise = (engine, input, patterns) =>
     new Promise((resolve, reject) => {
         engine.executeUNION(null, input.dataset, patterns, input.env, settle(resolve, reject));
@@ -124,6 +128,7 @@ describe("QueryEnginePatterns", () => {
                 "executeMINUS",
                 "executeSelectUnit",
                 "executeSelectUnits",
+                "executeSUBSELECT",
                 "executeUNION",
                 "executeVALUES",
                 "quadCost",
@@ -518,6 +523,16 @@ describe("QueryEnginePatterns", () => {
             });
         });
 
+        it("... should give an IRI of the dataset the solution without variables", async () => {
+            const engine = await engineWith("GRAPH :g { :a :p :b }");
+            const input = await patternInput(engine, "SELECT * FROM NAMED <http://example/g> {}");
+            const pattern = { kind: "EMPTY_PATTERN", graph: iri(NS.ex + "g") };
+
+            const solutions = await executeEMPTY_PATTERNPromise(engine, input, pattern);
+
+            expect(solutions).toEqual([{}]);
+        });
+
         describe("via a query", () => {
             // the empty group has one solution, without variables
             describe("... should give the empty group one solution without variables (EmptyGroupPattern)", () => {
@@ -640,6 +655,18 @@ describe("QueryEnginePatterns", () => {
             expect(sorted).toEqual(["s=a o=2^^integer", "s=b o=3^^integer"]);
         });
 
+        // inside EXISTS, AbstractQueryTree.bind keeps the outer value of a BIND variable as outerBindings
+        it("... should keep only the solutions compatible with the outer values of its variables", async () => {
+            const engine = await engineWith(":a :q 1 . :b :q 2");
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/q> ?x BIND(?x + 1 AS ?o) }");
+            const pattern = { ...input.pattern, outerBindings: { o: literal("2", NS.xsd + "integer") } };
+
+            const solutions = await executeEXTENDPromise(engine, input, pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
+            expect(rows).toEqual(["s=a o=2^^integer"]);
+        });
+
         it("... should pass on an error of the inner pattern", async () => {
             const engine = await engineWith(":a :p :b");
             const input = await patternInput(engine, "SELECT * {}");
@@ -685,6 +712,18 @@ describe("QueryEnginePatterns", () => {
                         expect(rows).toEqual(testCase.rows);
                     });
                 });
+            });
+
+            it("... should compare the variable of a BIND inside EXISTS with the outer value", async () => {
+                const engine = await engineWith(":a :p 1 ; :count 5 . :b :p 1 ; :count 1");
+
+                const rows = await queryRows(
+                    engine,
+                    "SELECT ?s { ?s :count ?n FILTER EXISTS { ?s :p ?o BIND(1 AS ?n) } }",
+                    ["s"],
+                );
+
+                expect(rows).toEqual(["s=b"]);
             });
         });
     });
@@ -1616,6 +1655,11 @@ describe("QueryEnginePatterns", () => {
                     query: "SELECT * { ?s <http://example/p>+ ?o . ?s <http://example/q> ?x }",
                     rows: ["s=a o=b", "s=a o=c"],
                 },
+                {
+                    name: "for a SUBSELECT",
+                    query: "SELECT * { SELECT ?s ?o { ?s <http://example/p> ?o } ORDER BY DESC(?o) LIMIT 1 }",
+                    rows: ["s=b o=c"],
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(":a :p :b . :b :p :c . :a :q 1 . GRAPH :g { :a :p :d }");
@@ -1691,6 +1735,244 @@ describe("QueryEnginePatterns", () => {
             const err = await rejection(executeSelectUnitsPromise(engine, input, unknownPattern, input.pattern, false));
 
             expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+        });
+    });
+
+    describe("#executeSUBSELECT()", () => {
+        it("... should give the solutions of the subquery, projected and limited", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2 . :c :p 3");
+            const input = await patternInput(
+                engine,
+                "SELECT * { SELECT ?s { ?s <http://example/p> ?o } ORDER BY ?o LIMIT 2 }",
+            );
+
+            const solutions = await executeSUBSELECTPromise(engine, input, input.pattern);
+            const rows = await solutionRows(engine, solutions, ["s", "o"]);
+
+            expect(rows).toEqual(["s=a o=-", "s=b o=-"]);
+        });
+
+        // the data: two triples in :g, one in :h; query: the GRAPH <iri> around the subquery; rows: the expected rows
+        describe("... should evaluate the subquery inside GRAPH <iri> over that graph", () => {
+            [
+                {
+                    name: "for a graph of the dataset",
+                    query: "SELECT * FROM NAMED <http://example/g> { GRAPH <http://example/g> { SELECT (COUNT(*) AS ?n) { ?s ?p ?o } } }",
+                    rows: ["n=2^^integer"],
+                },
+                {
+                    name: "for a graph outside the dataset, with no solutions",
+                    query: "SELECT * FROM NAMED <http://example/h> { GRAPH <http://example/g> { SELECT (COUNT(*) AS ?n) { ?s ?p ?o } } }",
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p 1 . :b :p 2 } GRAPH :h { :c :p 3 }");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeSUBSELECTPromise(engine, input, input.pattern.value);
+                    const rows = await solutionRows(engine, solutions, ["n"]);
+
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        // SPARQL 1.1 18.6: the aggregate and the LIMIT of the subquery apply per graph
+        describe("... should evaluate the subquery inside GRAPH ?g once per named graph, binding the internal variable", () => {
+            [
+                {
+                    name: "for an aggregate",
+                    query: "SELECT * FROM NAMED <http://example/g> FROM NAMED <http://example/h> { GRAPH ?g { SELECT (COUNT(*) AS ?n) { ?s ?p ?o } } }",
+                    rows: ["graph=g n=2^^integer", "graph=h n=1^^integer"],
+                },
+                {
+                    name: "for a LIMIT",
+                    query: "SELECT * FROM NAMED <http://example/g> FROM NAMED <http://example/h> { GRAPH ?g { SELECT ?n { ?s ?p ?n } ORDER BY DESC(?n) LIMIT 1 } }",
+                    rows: ["graph=g n=2^^integer", "graph=h n=3^^integer"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p 1 . :b :p 2 } GRAPH :h { :c :p 3 }");
+                    const input = await patternInput(engine, testCase.query);
+                    const internal = input.pattern.internal.value;
+
+                    const solutions = await executeSUBSELECTPromise(engine, input, input.pattern.value);
+                    const terms = solutions.map((solution) => ({ graph: solution[internal], n: solution.n }));
+                    const rows = await solutionRows(engine, terms, ["graph", "n"]);
+
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        // query: a subquery whose rows hold terms (grouped, or a SELECT expression)
+        describe("... should give a term of the store its OID, as a triple pattern does", () => {
+            [
+                {
+                    name: "for a group of an IRI",
+                    query: "SELECT * { SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s }",
+                },
+                {
+                    name: "for a group of a blank node",
+                    query: "SELECT * { SELECT ?b { ?s <http://example/q> ?b } GROUP BY ?b }",
+                },
+                {
+                    name: "for a SELECT expression",
+                    query: "SELECT * { SELECT (?o AS ?v) { ?s <http://example/p> ?o } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :c . :a :q _:x");
+                    const input = await patternInput(engine, testCase.query);
+
+                    const solutions = await executeSUBSELECTPromise(engine, input, input.pattern);
+                    const values = solutions.flatMap((solution) => Object.values(solution));
+
+                    expect(values).toEqual([jasmine.any(Number)]);
+                });
+            });
+        });
+
+        it("... should keep a term that is not in the store, and leave out an unbound variable", async () => {
+            const engine = await engineWith(":a :p :c");
+            const input = await patternInput(
+                engine,
+                "SELECT * { SELECT (STR(?o) AS ?v) (?x AS ?w) { ?s <http://example/p> ?o } }",
+            );
+
+            const solutions = await executeSUBSELECTPromise(engine, input, input.pattern);
+
+            expect(solutions).toEqual([{ v: literal(NS.ex + "c") }]);
+        });
+
+        // graph: the active graph of the SUBSELECT, whose pattern is replaced by one the engine doesn't know
+        describe("... should pass on an error of the subquery", () => {
+            [
+                { name: "without GRAPH", graph: undefined },
+                { name: "inside GRAPH ?g", graph: variable("graph:0") },
+                { name: "inside GRAPH <iri>", graph: iri(NS.ex + "g") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith("GRAPH :g { :a :p 1 }");
+                    const input = await patternInput(
+                        engine,
+                        "SELECT * FROM <http://example/g> FROM NAMED <http://example/g> { SELECT ?s { ?s ?p ?o } }",
+                    );
+                    const unit = { ...input.pattern.unit, pattern: unknownPattern };
+                    const pattern = { kind: "SUBSELECT", unit: unit, graph: testCase.graph };
+
+                    const err = await rejection(executeSUBSELECTPromise(engine, input, pattern));
+
+                    expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // data: the triples inserted before the query; rows: the expected results, sorted
+            [
+                {
+                    name: "... should join the solutions of a subquery with the outer pattern",
+                    data: ":a :p 1 ; :name 'A' . :b :p 2 ; :name 'B' . :c :p 3",
+                    query: "SELECT ?s ?name { ?s :name ?name { SELECT ?s { ?s :p ?o } ORDER BY DESC(?o) LIMIT 2 } }",
+                    variables: ["s", "name"],
+                    rows: ["s=b name=B"],
+                },
+                {
+                    name: "... should join a group of a blank node with the outer pattern",
+                    data: "_:x :p 1 , 2 ; :name 'X' . _:y :p 3 ; :name 'Y'",
+                    query: "SELECT ?name ?n { ?s :name ?name { SELECT ?s (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY ?s } }",
+                    variables: ["name", "n"],
+                    rows: ["name=X n=2^^integer", "name=Y n=1^^integer"],
+                },
+                {
+                    name: "... should join a SELECT expression of a subquery with the outer pattern",
+                    data: ":a :p :b . :b :name 'B'",
+                    query: "SELECT ?name { { SELECT (?o AS ?x) { ?s :p ?o } } ?x :name ?name }",
+                    variables: ["name"],
+                    rows: ["name=B"],
+                },
+                {
+                    name: "... should not share the unprojected variables of a subquery with the outer pattern",
+                    data: ":a :p 1 ; :r 9",
+                    query: "SELECT ?s ?o { ?s ?p ?o { SELECT ?s { ?s :p ?o } } }",
+                    variables: ["s", "o"],
+                    rows: ["s=a o=1^^integer", "s=a o=9^^integer"],
+                },
+                {
+                    name: "... should evaluate a subquery inside OPTIONAL",
+                    data: ":a :p 1 . :b :p 2 . :a :q 5",
+                    query: "SELECT ?s ?m { ?s :p ?o OPTIONAL { SELECT ?s (MAX(?v) AS ?m) { ?s :q ?v } GROUP BY ?s } }",
+                    variables: ["s", "m"],
+                    rows: ["s=a m=5^^integer", "s=b m=-"],
+                },
+                {
+                    name: "... should evaluate a subquery inside UNION",
+                    data: ":a :p 1 . :b :q 2",
+                    query: "SELECT ?s { { SELECT ?s { ?s :p ?o } } UNION { ?s :q ?o } }",
+                    variables: ["s"],
+                    rows: ["s=a", "s=b"],
+                },
+                {
+                    name: "... should evaluate a subquery as the whole WHERE clause",
+                    data: ":a :p 1 . :b :p 2",
+                    query: "SELECT ?n WHERE { SELECT (COUNT(*) AS ?n) { ?s :p ?o } }",
+                    variables: ["n"],
+                    rows: ["n=2^^integer"],
+                },
+                {
+                    name: "... should evaluate a subquery inside a subquery",
+                    data: ":a :p 1 . :b :p 2 . :c :p 3",
+                    query: "SELECT ?s { { SELECT ?s { { SELECT ?s ?o { ?s :p ?o } ORDER BY ?o LIMIT 2 } } ORDER BY DESC(?o) LIMIT 1 } }",
+                    variables: ["s"],
+                    rows: ["s=b"],
+                },
+                {
+                    name: "... should bind ?g to the graph the subquery inside GRAPH ?g is evaluated over",
+                    data: "GRAPH :g { :a :p 1 . :b :p 2 } GRAPH :h { :c :p 3 }",
+                    query: "SELECT ?g ?n FROM NAMED :g FROM NAMED :h { GRAPH ?g { SELECT (COUNT(*) AS ?n) { ?s :p ?o } } }",
+                    variables: ["g", "n"],
+                    rows: ["g=g n=2^^integer", "g=h n=1^^integer"],
+                },
+                {
+                    name: "... should keep only the solutions whose projected ?g is the graph of GRAPH ?g",
+                    data: "GRAPH :g { :a :in :g . :b :in :h }",
+                    query: "SELECT ?s FROM NAMED :g { GRAPH ?g { SELECT ?s ?g { ?s :in ?g } } }",
+                    variables: ["s"],
+                    rows: ["s=a"],
+                },
+                {
+                    name: "... should compare a SELECT expression of a subquery inside EXISTS with the outer value",
+                    data: ":a :p 1 , 2 ; :count 5 . :b :p 1 ; :count 1",
+                    query: "SELECT ?s { ?s :count ?n FILTER EXISTS { SELECT ?s (COUNT(*) AS ?n) { ?s :p ?o } GROUP BY ?s } }",
+                    variables: ["s"],
+                    rows: ["s=b"],
+                },
+                {
+                    name: "... should not give a nested EXISTS inside a subquery the unprojected outer variables",
+                    data: ":a :p :z ; :q :o . :o :r :other",
+                    query: "SELECT ?s { ?s :p ?z FILTER EXISTS { SELECT ?s { ?s :q ?o FILTER NOT EXISTS { ?o :r ?z } } } }",
+                    variables: ["s"],
+                    rows: [],
+                },
+                {
+                    name: "... should bind only the projected variables of a subquery inside EXISTS",
+                    data: ":a :p 1 . :b :p 2 . :a :q 5",
+                    query: "SELECT ?s ?o { ?s :p ?o FILTER EXISTS { SELECT ?s { ?s :q ?o } } }",
+                    variables: ["s", "o"],
+                    rows: ["s=a o=1^^integer"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(testCase.data);
+
+                    const rows = await queryRows(engine, testCase.query, testCase.variables);
+                    const sorted = [...rows].sort();
+
+                    expect(sorted).toEqual(testCase.rows);
+                });
+            });
         });
     });
 

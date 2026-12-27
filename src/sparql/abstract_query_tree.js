@@ -60,10 +60,7 @@ const IMPLEMENTED_BUILTINS = new Set([
 ]);
 
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
-const UNSUPPORTED_PATTERNS = new Map([
-    ["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]],
-    ["subselect", ["subquery", "Subqueries are not supported"]],
-]);
+const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
 // Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
 // a graph pattern, property path or builtin and, given the registered custom functions, a custom:name call
@@ -233,6 +230,8 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
         };
     } else if (node.token === "inlineData") {
         return valuesPattern(node);
+    } else if (node.token === "subselect") {
+        return subselectPattern(this, node, graph);
     } else if (node.token === "graphgraphpattern") {
         let internal = null;
         if (node.graph.token === "var") {
@@ -254,6 +253,16 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
     } else {
         throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
     }
+};
+
+// The SUBSELECT of a subquery. Its pattern is built without the active graph: inside GRAPH,
+// QueryEngine.executeSUBSELECT evaluates the subquery with that graph as its default graph (SPARQL 1.1 18.6).
+const subselectPattern = function (tree, node, graph) {
+    const subselect = { kind: "SUBSELECT", unit: tree.parseSelect(node) };
+    if (graph != null) {
+        subselect.graph = Utils.copyTerm(graph);
+    }
+    return subselect;
 };
 
 /**
@@ -509,6 +518,8 @@ const childPatterns = function (aqt) {
         case "FILTER":
         case "GRAPH":
             return [aqt.value];
+        case "SUBSELECT":
+            return [aqt.unit.pattern];
         case "JOIN":
         case "LEFT_JOIN":
         case "MINUS":
@@ -521,14 +532,28 @@ const childPatterns = function (aqt) {
     }
 };
 
+// The names of the variables a subquery projects: those of its SELECT list, or with SELECT * those in scope of its
+// pattern
+const projectedVariables = function (subselect) {
+    const projection = subselect.unit.projection;
+    if (projection[0].kind === "*") {
+        return Object.keys(AbstractQueryTree.inScopeVariables(subselect.unit.pattern, {}));
+    }
+    return projection.map((item) => GroupCheck.projectedName(item));
+};
+
 /**
  * Adds the variables in scope of an algebra expression to acum (SPARQL 1.1 18.2.1). Inside GRAPH ?g the
  * patterns match an internal graph variable, and ?g is in scope only after the GRAPH. Of a MINUS, only the left
- * side's variables are in scope.
+ * side's variables are in scope, of a subquery only those it projects.
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
     if (aqt.kind === "MINUS") {
         AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        for (const name of projectedVariables(aqt)) {
+            acum[name] = true;
+        }
     } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
             ["subject", "predicate", "object"].forEach((component) => {
@@ -569,6 +594,14 @@ const ownVariables = function (aqt) {
     }
 };
 
+// Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern is built without
+// it (subselectPattern)
+const subselectTriples = function (tree, subselect, acum) {
+    for (const triple of tree.collectBasicTriples(subselect.unit.pattern, [])) {
+        acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
+    }
+};
+
 /**
  * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, and one for each IRI of a property
  * path, so that observers see changes to them
@@ -592,6 +625,8 @@ AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
         }
     } else if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
         this.collectBasicTriples(aqt.pattern, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        subselectTriples(this, aqt, acum);
     } else {
         for (const child of childPatterns(aqt)) {
             this.collectBasicTriples(child, acum);
@@ -617,9 +652,23 @@ const boundRows = function (values, bindings) {
     return rows;
 };
 
+// The bindings of the named variables that are bound
+const boundSubset = function (names, bindings) {
+    const subset = {};
+    for (const name of names) {
+        if (bindings[name] != null) {
+            subset[name] = bindings[name];
+        }
+    }
+    return subset;
+};
+
 /**
  * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
- * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution.
+ * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution. A variable that BIND or
+ * the SELECT list of a subquery binds gets its value only after their pattern is matched: they keep its outer value
+ * as outerBindings, and QueryEngine.executeEXTEND and executeSUBSELECT keep only the solutions compatible with it.
+ * Inside a subquery only its projected variables are bound: its other variables are not those of the outer solution.
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
     if (aqt.graph != null) {
@@ -653,9 +702,17 @@ AbstractQueryTree.prototype.bind = function (aqt, bindings) {
             for (const bind of aqt.binds) {
                 this._bindFilter(bind.expression, bindings);
             }
+            aqt.outerBindings = boundSubset(
+                aqt.binds.map((bind) => bind.as.value),
+                bindings,
+            );
             break;
         case "VALUES":
             aqt.rows = boundRows(aqt, bindings);
+            return aqt;
+        case "SUBSELECT":
+            aqt.outerBindings = boundSubset(projectedVariables(aqt), bindings);
+            this.bind(aqt.unit.pattern, aqt.outerBindings);
             return aqt;
         default:
         // the other kinds have nothing to bind but their patterns
