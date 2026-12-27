@@ -1,3 +1,5 @@
+const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const url = require("node:url");
 
@@ -1235,6 +1237,58 @@ describe("Store", () => {
             });
         });
 
+        // loadArgs: the arguments after the URI; subject: the IRI <#a> of the document resolves to
+        describe("... should resolve the relative IRIs of a remote document", () => {
+            [
+                {
+                    name: "against its URI",
+                    loadArgs: [],
+                    subject: "http://base.example/d/doc#a",
+                },
+                {
+                    name: "against the baseURI option",
+                    loadArgs: [{ baseURI: "http://base.example/other" }],
+                    subject: "http://base.example/other#a",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    store.setNetworkTransport({
+                        load: (uri, accept, callback) => {
+                            callback(null, {
+                                headers: { "content-type": "text/turtle" },
+                                data: '<#a> <http://example/p> "1" .',
+                            });
+                        },
+                    });
+
+                    await store.promises.load("remote", "http://base.example/d/doc", ...testCase.loadArgs);
+
+                    const rows = await queryRows(store.engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+
+                    expect(rows).toEqual(["s=" + testCase.subject]);
+                });
+            });
+        });
+
+        it("... should load a remote document with options that hold a cycle", async () => {
+            const store = await Store.promises.create();
+            store.setNetworkTransport({
+                load: (uri, accept, callback) => {
+                    callback(null, {
+                        headers: { "content-type": "text/turtle" },
+                        data: '<http://example/a> <http://example/p> "1" .',
+                    });
+                },
+            });
+            const agent = { name: "agent" };
+            agent.self = agent;
+
+            const count = await store.promises.load("remote", NS.ex + "data", { agent: agent });
+
+            expect(count).toBe(1);
+        });
+
         it("... should run no SPARQL from the graph name of a remote document", async () => {
             const store = await Store.promises.create();
             const transport = {
@@ -1269,6 +1323,79 @@ describe("Store", () => {
 
             expect(count).toBe(9);
             expect(graph.length).toBe(9);
+        });
+
+        // mediaType, data: the document in the file doc.<extension>; loadArgs: the arguments after the file URL;
+        // subject: the IRI <#a> of the document resolves to, "file" standing for the file URL
+        describe("... should resolve the relative IRIs of a local file", () => {
+            let dir;
+
+            beforeEach(() => {
+                dir = fs.mkdtempSync(path.join(os.tmpdir(), "rdfstore-"));
+            });
+
+            afterEach(() => {
+                fs.rmSync(dir, { recursive: true, force: true });
+            });
+
+            [
+                {
+                    name: "against its URL for Turtle",
+                    mediaType: "text/turtle",
+                    data: '<#a> <http://example/p> "1" .',
+                    loadArgs: [],
+                    subject: "file#a",
+                },
+                {
+                    name: "against its URL for JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '{ "@id": "#a", "http://example/p": "1" }',
+                    loadArgs: [],
+                    subject: "file#a",
+                },
+                {
+                    name: "against the baseURI option for Turtle",
+                    mediaType: "text/turtle",
+                    data: '<#a> <http://example/p> "1" .',
+                    loadArgs: [{ baseURI: "http://base.example/other" }],
+                    subject: "http://base.example/other#a",
+                },
+                {
+                    name: "against the baseURI option for JSON-LD",
+                    mediaType: "application/ld+json",
+                    data: '{ "@id": "#a", "http://example/p": "1" }',
+                    loadArgs: [{ baseURI: "http://base.example/other" }],
+                    subject: "http://base.example/other#a",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+                    const file = path.join(dir, "doc");
+                    fs.writeFileSync(file, testCase.data);
+                    const fileUrl = url.pathToFileURL(file).href;
+                    const subject = testCase.subject.replace(/^file/, fileUrl);
+
+                    await store.promises.load(testCase.mediaType, fileUrl, ...testCase.loadArgs);
+
+                    const rows = await queryRows(store.engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+
+                    expect(rows).toEqual(["s=" + subject]);
+                });
+            });
+        });
+
+        it("... should load into the default graph with null options", async () => {
+            const store = await Store.promises.create();
+            const data = '<http://example/a> <http://example/p> "1" .';
+
+            const count = await new Promise((resolve, reject) => {
+                store.load("text/turtle", data, null, settle(resolve, reject));
+            });
+
+            const rows = await storedRows(store);
+
+            expect(count).toBe(1);
+            expect(rows).toEqual(["s=a o=1 g=-"]);
         });
 
         it("... should leave the caller's options unchanged", async () => {

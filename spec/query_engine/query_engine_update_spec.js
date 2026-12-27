@@ -117,7 +117,7 @@ const instantiateTemplatePromise = (engine, template, solutions, bindings, defau
     });
 const loadIntoPromise = (engine, source, graph) =>
     new Promise((resolve, reject) => {
-        engine.loadInto(source, graph, settle(resolve, reject));
+        engine.loadInto(source, graph, null, settle(resolve, reject));
     });
 const batchLoadQuadsPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
@@ -218,6 +218,67 @@ describe("QueryEngineUpdate", () => {
                     const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), broken]));
 
                     expect(err && err.message).toBe("Cannot load a quad without a " + testCase.component);
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
+        // quads: what the parser calls back with instead of a list
+        describe("... should reject what is no list of quads", () => {
+            [
+                { name: "for null", quads: null },
+                { name: "for undefined", quads: undefined },
+                { name: "for a single quad", quads: loadedQuad(1, NS.ex + "g") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, testCase.quads));
+
+                    expect(err && err.message).toBe("A parser must call back with a list of quads");
+                });
+            });
+        });
+
+        // quad: the broken quad after a good one
+        describe("... should reject a batch with a quad that is no object, and store none of its quads", () => {
+            [
+                { name: "for null", quad: null },
+                { name: "for a string", quad: "<http://example/a> <http://example/p> 2 ." },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), testCase.quad]));
+
+                    expect(err && err.message).toBe("Cannot load a quad that is no object");
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
+        // graph: the graph of the broken quad
+        describe("... should reject a batch with a quad whose graph is no IRI, and store none of its quads", () => {
+            [
+                { name: "for a blank node", graph: { blank: "_:g" } },
+                { name: "for a blank node as a term object", graph: { token: "blank", value: "_:g" } },
+                { name: "for a literal", graph: { literal: '"g"' } },
+                { name: "for an IRI term without a value", graph: { token: "uri" } },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const broken = loadedQuad(2, NS.ex + "g");
+                    broken.graph = testCase.graph;
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), broken]));
+
+                    expect(err && err.message).toBe("Cannot load a quad whose graph is no IRI");
 
                     const values = await graphValues(engine);
 
@@ -613,7 +674,7 @@ describe("QueryEngineUpdate", () => {
                     const executeTree = spyOn(engine, "executeTree");
                     const callback = jasmine.createSpy("callback");
 
-                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, callback);
+                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, null, callback);
 
                     expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
                 });
@@ -624,7 +685,7 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             // a loader that gives the quad a 1 for every source, in the graph LOAD names
             engine.rdfLoader = {
-                load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
             };
 
             const result = await loadIntoPromise(engine, iri(NS.ex + "src"), iri(NS.ex + "g"));
@@ -1598,7 +1659,7 @@ describe("QueryEngineUpdate", () => {
                     const engine = await createEngine();
                     // a loader that gives the quad a 1 for every source, in the graph LOAD names
                     engine.rdfLoader = {
-                        load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                        load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
                     };
 
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
@@ -1612,7 +1673,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should pass on an error of the loader", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
@@ -1657,6 +1718,39 @@ describe("QueryEngineUpdate", () => {
                 expect(result).toBe(true);
             });
 
+            // update: the LOAD request; graph: the graph the loader gets
+            describe("... should give the loader the graph of LOAD as an IRI term", () => {
+                [
+                    {
+                        name: "for the default graph",
+                        update: "LOAD <http://example/src>",
+                        graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
+                    },
+                    {
+                        name: "for INTO GRAPH",
+                        update: "LOAD <http://example/src> INTO GRAPH <http://example/g>",
+                        graph: iri(NS.ex + "g"),
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const load = jasmine
+                            .createSpy("load")
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
+                        engine.rdfLoader = { load: load };
+
+                        await queryResults(engine, testCase.update);
+
+                        expect(load).toHaveBeenCalledOnceWith(
+                            NS.ex + "src",
+                            testCase.graph,
+                            jasmine.anything(),
+                            jasmine.any(Function),
+                        );
+                    });
+                });
+            });
+
             describe("... should load the source IRI of LOAD", () => {
                 [
                     { name: "for a full IRI", update: "LOAD <http://example/src>" },
@@ -1667,7 +1761,7 @@ describe("QueryEngineUpdate", () => {
                         const engine = await createEngine();
                         const load = jasmine
                             .createSpy("load")
-                            .and.callFake((source, graph, callback) => callback(null, []));
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
                         engine.rdfLoader = { load: load };
 
                         await queryResults(engine, testCase.update);
@@ -1675,6 +1769,7 @@ describe("QueryEngineUpdate", () => {
                         expect(load).toHaveBeenCalledOnceWith(
                             "http://example/src",
                             jasmine.anything(),
+                            {},
                             jasmine.any(Function),
                         );
                     });
@@ -1747,7 +1842,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should stop at the first operation that fails", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const tree = syntaxTree(
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );
