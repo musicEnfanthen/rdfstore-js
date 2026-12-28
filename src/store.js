@@ -10,6 +10,9 @@ const { createStorePromises } = require("./store_promises");
 const Terms = require("./terms");
 const Utils = require("./utils");
 
+// The callback of a call without one
+const noop = () => {};
+
 // The error of quads with a node that _nodeToTerm can't convert, null if there is none
 const unknownNodeError = function (quads) {
     return quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)
@@ -44,11 +47,10 @@ const quadsOf = function (store, triples, graphTerm) {
 /**
  * Creates a new store.<br/>
  * <br/>
- * It accepts two optional arguments, a map of configuration
- * options for the store and a callback function.<br/>
+ * It takes an optional map of configuration options and a callback
+ * function; without the callback it throws a TypeError.<br/>
  *
  * @constructor
- * @param {Function} [callback] Callback that will be invoked when the store has been created
  * @param {Object} [params]
  * <ul>
  *  <li> persistent:  should the store use persistence? </li>
@@ -59,22 +61,14 @@ const quadsOf = function (store, triples, graphTerm) {
  *  <li> unionDefaultGraph: if true, a query that names no dataset reads the merge of all graphs as its default graph,
  *       and GRAPH ?g ranges over all named graphs. Updates are not affected.</li>
  * </ul>
+ * @param {Function} callback Callback that will be invoked when the store has been created
  */
 const Store = function (arg1, arg2) {
-    let callback = null;
-    let params = null;
-
-    if (arguments.length == 0) {
-        params = {};
-    } else if (arguments.length == 1) {
-        params = {};
-        callback = arg1;
-    } else if (arguments.length > 1) {
-        // a copy: the store adds treeOrder, backend and lexicon to its params
-        params = { ...arg1 };
-        callback = arg2;
-    } else {
-        throw new Error("An optional argument map and a callback must be provided");
+    // a single argument is the callback; params is a copy, as the store adds treeOrder, backend and lexicon to it
+    const [params, callback] = arguments.length == 1 ? [{}, arg1] : [{ ...arg1 }, arg2];
+    // without a callback the caller couldn't tell when the store is ready; checked before any step is deferred
+    if (typeof callback !== "function") {
+        throw new TypeError("Optional parameters and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -201,22 +195,12 @@ Store.prototype.registerCustomFunction = function (name, fn) {
  * @param {Function} [callback]
  */
 Store.prototype.execute = function () {
-    if (arguments.length === 3) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2]);
-    } else if (arguments.length === 4) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2], arguments[3]);
+    if (arguments.length === 3 || arguments.length === 4) {
+        this.executeWithEnvironment(...arguments);
+    } else if (arguments.length === 1 || arguments.length === 2) {
+        this.engine.execute(arguments[0], arguments[1] || noop);
     } else {
-        let queryString;
-        let callback;
-
-        if (arguments.length === 1) {
-            queryString = arguments[0];
-            callback = function () {};
-        } else if (arguments.length === 2) {
-            queryString = arguments[0];
-            callback = arguments[1];
-        }
-        this.engine.execute(queryString, callback);
+        throw new TypeError("A query, optional default and named graphs and an optional callback must be provided");
     }
 };
 
@@ -228,23 +212,32 @@ Store.prototype.execute = function () {
  *
  * @arguments:
  * @param {String} query
- * @param {String} URIs default namespaces
- * @param {String} URIs named namespaces
- * @param {Function} [callback]
+ * @param {String[]} defaultGraphs the IRIs of the default graphs
+ * @param {String[]} namedGraphs the IRIs of the named graphs
+ * @param {Function} [callback] gets a TypeError if a graph argument isn't an array
  */
 Store.prototype.executeWithEnvironment = function () {
     let queryString, defaultGraphs, namedGraphs, callback;
 
     if (arguments.length === 3) {
         queryString = arguments[0];
-        callback = function () {};
+        callback = noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
     } else if (arguments.length === 4) {
         queryString = arguments[0];
-        callback = arguments[3];
+        callback = arguments[3] || noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
+    } else {
+        throw new TypeError("A query, the default and named graphs and an optional callback must be provided");
+    }
+
+    // e.g. queries.map(execute) passes an index and the array: call back with an error instead of
+    // querying the wrong graphs (a string would give one graph per character)
+    if (!Array.isArray(defaultGraphs) || !Array.isArray(namedGraphs)) {
+        callback(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+        return;
     }
 
     defaultGraphs = Utils.map(defaultGraphs, Terms.iri);
@@ -272,13 +265,13 @@ Store.prototype.graph = function () {
     let graphUri = null;
     let callback = null;
     if (arguments.length === 1) {
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 2) {
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = arguments[0];
     } else {
-        throw new Error("An optional graph URI and a callback function must be provided");
+        throw new TypeError("An optional graph and a callback must be provided");
     }
 
     this.engine.tripleGraph(null, resolved(this, graphUri), callback);
@@ -310,14 +303,14 @@ Store.prototype.node = function () {
     let nodeUri = null;
     if (arguments.length === 2) {
         nodeUri = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 3) {
         nodeUri = arguments[0];
         graphUri = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("An optional graph URI, node URI and a callback function must be provided");
+        throw new TypeError("A node, an optional graph and a callback must be provided");
     }
 
     this.engine.tripleGraph(resolved(this, nodeUri), resolved(this, graphUri), callback);
@@ -353,12 +346,12 @@ Store.prototype.startObservingNode = function () {
     if (arguments.length === 2) {
         uri = arguments[0];
         callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, callback, noop);
     } else if (arguments.length === 3) {
         uri = arguments[0];
         graphUri = arguments[1];
         callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, noop);
     }
 };
 
@@ -459,7 +452,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         o,
         g,
         adapterCb,
-        typeof readyCallback === "function" ? readyCallback : () => {},
+        typeof readyCallback === "function" ? readyCallback : noop,
     );
 };
 
@@ -530,16 +523,16 @@ Store.prototype.insert = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("The triples to insert, an optional graph and callback must be provided");
+        throw new TypeError("The triples to insert and an optional callback, with a graph before it must be provided");
     }
 
     // the engine checks the terms of the quads (QueryEngineTerms.resolveTerms); the graph name is checked here, as
@@ -601,16 +594,16 @@ Store.prototype.delete = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("The triples to delete, an optional graph and callback must be provided");
+        throw new TypeError("The triples to delete and an optional callback, with a graph before it must be provided");
     }
 
     // a blank node is skipped: its label doesn't tell which store it is from
@@ -644,15 +637,15 @@ Store.prototype.clear = function () {
 
     if (arguments.length === 0) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 1) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
     } else if (arguments.length === 2) {
         graph = this.rdf.createNamedNode(arguments[0]);
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else {
-        throw new Error("The optional graph and a callback must be provided");
+        throw new TypeError("An optional callback, with a graph before it must be provided");
     }
 
     this.engine.clearGraph(this._nodeToTerm(graph), callback);
@@ -734,7 +727,7 @@ Store.prototype.load = function () {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
         mediaType = arguments[0];
         data = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else if (arguments.length === 4) {
         mediaType = arguments[0];
         data = arguments[1];
@@ -747,9 +740,9 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
             options = parseOptions;
         }
-        callback = arguments[3] || function () {};
-    } else if (arguments.length === 2) {
-        throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
+        callback = arguments[3] || noop;
+    } else {
+        throw new TypeError("A media type, the data, an optional graph and a callback must be provided");
     }
 
     const graphTerm = Terms.iri(graph.valueOf());
@@ -860,7 +853,7 @@ Store.prototype.setNetworkTransport = function (networkTransportImpl) {
  * store instance.
  */
 Store.prototype.close = function (cb) {
-    if (cb == null) cb = function () {};
+    if (cb == null) cb = noop;
     if (this.engine.close) this.engine.close(cb);
     else cb();
 };
@@ -908,8 +901,6 @@ const connect = function () {
 /**
  * Creates a new instance of the store.
  *
- * The function accepts two optional arguments.
- * <br/>
  * If only one argument is passed it must be a
  * callback function that will be invoked when the
  * store had been created.<br/>
@@ -918,11 +909,13 @@ const connect = function () {
  * be a map of configuration parameters for the
  * store, and the second one the callback function.<br/>
  * <br/>
+ * Without a callback it throws a TypeError.<br/>
+ * <br/>
  * Take a look at the Store constructor function for
  * a detailed list of possible configuration parameters.<br/>
  *
- * @param {Object[]} [args] Arguments to be passed to the store that will be created
- * @param {Function} [callback] Callback function that will be invoked with an error flag and the connection/store object.
+ * @param {Object} [params] configuration parameters of the store that will be created
+ * @param {Function} callback Callback function that will be invoked with an error flag and the connection/store object.
  */
 const create = function () {
     if (arguments.length == 1) {

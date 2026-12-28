@@ -54,11 +54,15 @@ const storedRows = async (store) => {
     return rows.sort();
 };
 
-// the callback methods that have no promise version or whose number of arguments is under test, as promises;
+// the callback methods that have no promise version or whose number of arguments or callback is under test, as promises;
 // startObservingQueryPromise and subscribePromise resolve once the listener is registered
 const executePromise = (store, ...args) =>
     new Promise((resolve, reject) => {
         store.execute(...args, settle(resolve, reject));
+    });
+const executeWithEnvironmentPromise = (store, query, defaultGraphs, namedGraphs) =>
+    new Promise((resolve, reject) => {
+        store.executeWithEnvironment(query, defaultGraphs, namedGraphs, settle(resolve, reject));
     });
 const startObservingQueryPromise = (store, query, listener) =>
     new Promise((resolve, reject) => {
@@ -160,6 +164,27 @@ describe("Store", () => {
                     expect(err).toBe(null);
                     expect(created).toBe(store);
                     expect(store.engine.backend.treeOrder).toBe(testCase.treeOrder);
+                });
+            });
+        });
+
+        // the check comes before the first step that may be deferred, so the error is thrown even then
+        describe("... should throw for no callback", () => {
+            afterEach(() => {
+                Utils.yieldFrequency(100);
+            });
+
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for options alone", args: [{ treeOrder: 4 }] },
+                { name: "for options and null", args: [{}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    Utils.yieldFrequency(1);
+
+                    const call = () => Store.create(...testCase.args);
+
+                    expect(call).toThrowError(TypeError, "Optional parameters and a callback must be provided");
                 });
             });
         });
@@ -296,6 +321,14 @@ describe("Store", () => {
                     expect(rows).toEqual(testCase.rows);
                 });
             });
+        });
+
+        it("... should throw for three arguments", async () => {
+            const store = await Store.promises.create();
+
+            const call = () => store.clear(NS.ex + "g", () => {}, null);
+
+            expect(call).toThrowError(TypeError, "An optional callback, with a graph before it must be provided");
         });
     });
 
@@ -521,7 +554,10 @@ describe("Store", () => {
 
             const call = () => store.delete();
 
-            expect(call).toThrowError("The triples to delete, an optional graph and callback must be provided");
+            expect(call).toThrowError(
+                TypeError,
+                "The triples to delete and an optional callback, with a graph before it must be provided",
+            );
         });
     });
 
@@ -551,7 +587,9 @@ describe("Store", () => {
         describe("... should run an update without a callback", () => {
             [
                 { name: "for the update alone", args: [] },
+                { name: "for null", args: [null] },
                 { name: "for default and named graphs", args: [[], []] },
+                { name: "for default and named graphs and undefined", args: [[], [], undefined] },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const store = await Store.promises.create();
@@ -563,6 +601,24 @@ describe("Store", () => {
                     const rows = await storedRows(store);
 
                     expect(rows).toEqual(["s=a o=1 g=-"]);
+                });
+            });
+        });
+
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for five arguments", args: ["ASK { ?s ?p ?o }", [], [], () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const call = () => store.execute(...testCase.args);
+
+                    expect(call).toThrowError(
+                        TypeError,
+                        "A query, optional default and named graphs and an optional callback must be provided",
+                    );
                 });
             });
         });
@@ -655,16 +711,67 @@ describe("Store", () => {
             });
         });
 
-        it("... should run an update without a callback", async () => {
-            const store = await Store.promises.create();
+        // args: the arguments after the update and the graphs
+        describe("... should run an update without a callback", () => {
+            [
+                { name: "for the graphs alone", args: [] },
+                { name: "for null", args: [null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
 
-            synchronously(() =>
-                store.executeWithEnvironment('INSERT DATA { <http://example/a> <http://example/p> "1" }', [], []),
-            );
+                    synchronously(() =>
+                        store.executeWithEnvironment(
+                            'INSERT DATA { <http://example/a> <http://example/p> "1" }',
+                            [],
+                            [],
+                            ...testCase.args,
+                        ),
+                    );
 
-            const rows = await storedRows(store);
+                    const rows = await storedRows(store);
 
-            expect(rows).toEqual(["s=a o=1 g=-"]);
+                    expect(rows).toEqual(["s=a o=1 g=-"]);
+                });
+            });
+        });
+
+        describe("... should pass on an error for graphs that are not arrays", () => {
+            [
+                { name: "for a string as default graph", graphs: [NS.ex + "g", []] },
+                { name: "for a string as named graph", graphs: [[], NS.ex + "g"] },
+                { name: "for null", graphs: [null, []] },
+                { name: "for undefined", graphs: [[], undefined] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await loadedStore();
+
+                    const err = await rejection(
+                        executeWithEnvironmentPromise(store, "ASK { ?s ?p ?o }", ...testCase.graphs),
+                    );
+
+                    expect(err).toEqual(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+                });
+            });
+        });
+
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for a query alone", args: ["ASK { ?s ?p ?o }"] },
+                { name: "for a query and a callback", args: ["ASK { ?s ?p ?o }", () => {}] },
+                { name: "for five arguments", args: ["ASK { ?s ?p ?o }", [], [], () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
+
+                    const call = () => store.executeWithEnvironment(...testCase.args);
+
+                    expect(call).toThrowError(
+                        TypeError,
+                        "A query, the default and named graphs and an optional callback must be provided",
+                    );
+                });
+            });
         });
     });
 
@@ -725,7 +832,7 @@ describe("Store", () => {
 
             const call = () => store.graph();
 
-            expect(call).toThrowError("An optional graph URI and a callback function must be provided");
+            expect(call).toThrowError(TypeError, "An optional graph and a callback must be provided");
         });
     });
 
@@ -955,7 +1062,10 @@ describe("Store", () => {
 
             const call = () => store.insert();
 
-            expect(call).toThrowError("The triples to insert, an optional graph and callback must be provided");
+            expect(call).toThrowError(
+                TypeError,
+                "The triples to insert and an optional callback, with a graph before it must be provided",
+            );
         });
     });
 
@@ -1455,14 +1565,24 @@ describe("Store", () => {
             expect(rows).toEqual([]);
         });
 
-        it("... should throw for two arguments", async () => {
-            const store = await Store.promises.create();
+        describe("... should throw for a wrong number of arguments", () => {
+            [
+                { name: "for no arguments", args: [] },
+                { name: "for a media type alone", args: ["text/turtle"] },
+                { name: "for two arguments", args: ["text/turtle", ""] },
+                { name: "for five arguments", args: ["text/turtle", "", NS.ex + "g", () => {}, null] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const store = await Store.promises.create();
 
-            const call = () => store.load("text/turtle", "");
+                    const call = () => store.load(...testCase.args);
 
-            expect(call).toThrowError(
-                "The mediaType of the parser, the data a callback and an optional graph must be provided",
-            );
+                    expect(call).toThrowError(
+                        TypeError,
+                        "A media type, the data, an optional graph and a callback must be provided",
+                    );
+                });
+            });
         });
 
         describe("via a query", () => {
@@ -1546,7 +1666,7 @@ describe("Store", () => {
 
             const call = () => store.node(NS.ex + "a");
 
-            expect(call).toThrowError("An optional graph URI, node URI and a callback function must be provided");
+            expect(call).toThrowError(TypeError, "A node, an optional graph and a callback must be provided");
         });
     });
 
