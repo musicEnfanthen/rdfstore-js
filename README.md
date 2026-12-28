@@ -138,6 +138,8 @@ Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, 
 
 SPARQL 1.1 functions not listed in this section (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
 
+XSD casts (`xsd:integer(…)`, `xsd:double(…)`, `xsd:date(…)`, …) check the lexical form of their argument and the range of the target type: an invalid or out-of-range cast (`xsd:integer("3abc")`, `xsd:byte(300)`, `xsd:date("2021-02-29")`) and a cast of a language-tagged literal are errors, so `BIND` leaves its variable unbound and `FILTER` drops the solution; use `STR()` first for a language-tagged literal. Dates and dateTimes without a time zone are read as UTC.
+
 *Since v0.9.18-alpha.28.*
 
 `MINUS` is supported: it removes the solutions that a solution of its pattern is compatible with and shares a variable with.
