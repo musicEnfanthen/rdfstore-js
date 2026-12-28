@@ -128,15 +128,15 @@ async function evaluate(test) {
  * expected results are ordered), or the triples of the graphs are the same (each triple compared as a solution), with
  * one bijective mapping of the blank nodes. Terms are compared by token, lexical
  * form (literals of the same numeric XSD datatype by value), language tag (case ignored) and datatype, where
- * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null.
+ * xsd:string is the same as none (RDF 1.1); a missing binding is the same as null. Solutions must also have the
+ * variables of the expected results as their keys, null for an unbound one, as the store gives them.
  *
  * known, for a test that doesn't pass yet, is {errorName, reason}: the name of the error the test fails with, or null
  * if it gives wrong results.
  */
 function evaluationOutcome(actual, expected, known) {
-    const passes = actual.error == null && sameResults(expected, actual.results);
-    const failure = actual.error == null ? "the results differ" : "the query is rejected with " + actual.error;
-    return knownOutcome(passes, failure, actual.error, known);
+    const failure = resultsFailure(actual, expected);
+    return knownOutcome(failure == null, failure, actual.error, known);
 }
 
 // The blank node mapping (expected label -> actual label, and its inverse) extended so that the two solutions match,
@@ -206,6 +206,22 @@ function localFile(manifestPath, fileIri) {
 // The IRI of the manifest at the W3C, which its relative IRIs resolve against: W3C_TESTS_BASE + "<folder>/<file>"
 function manifestIri(manifestPath) {
     return W3C_TESTS_BASE + path.basename(path.dirname(manifestPath)) + "/" + path.basename(manifestPath);
+}
+
+// Names sorted and joined by spaces, so that two sets of names compare as strings
+function nameList(names) {
+    return [...names].sort().join(" ");
+}
+
+// The keys of the first solution whose nameList is not names (a nameList); null if every solution has them, or if the
+// results are no list of solutions
+function otherKeys(names, results) {
+    if (!Array.isArray(results)) return null;
+    for (const solution of results) {
+        const keys = nameList(Object.keys(solution));
+        if (keys !== names) return keys;
+    }
+    return null;
 }
 
 // The tests in the mf:entries list of a manifest ([{ subject, type }]) and readers of its subjects, relative IRIs
@@ -400,6 +416,17 @@ function readSyntaxManifest(manifestPath) {
             queryText: fs.readFileSync(queryFile, "utf8"),
         };
     });
+}
+
+// Why what evaluate gives for a test is not the expected results (see evaluationOutcome), null if it is
+function resultsFailure(actual, expected) {
+    if (actual.error != null) return "the query is rejected with " + actual.error;
+    const names = expected.variables == null ? null : nameList(expected.variables);
+    const keys = names == null ? null : otherKeys(names, actual.results);
+    if (keys != null) {
+        return "the variables differ: " + (names || "none") + " expected, " + (keys || "none") + " given";
+    }
+    return sameResults(expected, actual.results) ? null : "the results differ";
 }
 
 // The term of an RDF/JS term (NamedNode, BlankNode, Literal), as the store gives it
