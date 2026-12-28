@@ -1,17 +1,14 @@
 "use strict";
 
-//imports
-const Utils = require("./utils");
-const Pattern = require("./storage/quad_index").Pattern;
 const RDFModel = require("./rdf/rdf_model");
-const AbstractQueryTree = require("./sparql/abstract_query_tree").AbstractQueryTree;
+const { AbstractQueryTree } = require("./sparql/abstract_query_tree");
+const { Pattern } = require("./storage/quad_index");
+const Terms = require("./terms");
+const Utils = require("./utils");
 
 const Callbacks = {};
 
-Callbacks.ANYTHING = {
-    token: "var",
-    value: "_",
-};
+Callbacks.ANYTHING = Terms.variable("_");
 
 Callbacks.added = "added";
 Callbacks.deleted = "deleted";
@@ -77,8 +74,25 @@ Callbacks.CallbacksBackend.prototype.startGraphModification = function () {
     }
 };
 
-Callbacks.CallbacksBackend.prototype.nextGraphModification = function (event, quad) {
-    this.updateInProgress[event].push(quad);
+// A quad with its literals as the lexicon gives them back (see Terms.canonicalLiteral), the quad itself if they are
+const storedForm = function (quad) {
+    let copy = null;
+    for (const component of ["subject", "predicate", "object", "graph"]) {
+        const term = quad[component];
+        if (term?.token === "literal") {
+            const canonical = Terms.canonicalLiteral(term);
+            if (canonical !== term) {
+                copy = copy ?? { ...quad };
+                copy[component] = canonical;
+            }
+        }
+    }
+    return copy ?? quad;
+};
+
+// quadPair: the quad's terms and their OIDs
+Callbacks.CallbacksBackend.prototype.nextGraphModification = function (event, quadPair) {
+    this.updateInProgress[event].push([storedForm(quadPair[0]), quadPair[1]]);
 };
 
 Callbacks.CallbacksBackend.prototype.endGraphModification = function (callback) {
@@ -207,7 +221,6 @@ Callbacks.CallbacksBackend.prototype.unsubscribeEmpty = function (event, callbac
 Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback, doneCallback) {
     const quad = this._tokenizeComponents(s, p, o, g);
     const queryEnv = { blanks: {}, outCache: {} };
-    this.engine.registerNsInEnvironment(null, queryEnv);
     const pending = { cancelled: false };
     this.pendingSubscriptions.set(callback, pending);
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
@@ -289,27 +302,27 @@ Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g)
     if (s == null) {
         pattern["subject"] = Callbacks.ANYTHING;
     } else if (s.startsWith("_:")) {
-        pattern["subject"] = { token: "blank", value: s };
+        pattern["subject"] = Terms.blank(s);
     } else {
-        pattern["subject"] = { token: "uri", value: s };
+        pattern["subject"] = Terms.iri(s);
     }
 
     if (p == null) {
         pattern["predicate"] = Callbacks.ANYTHING;
     } else {
-        pattern["predicate"] = { token: "uri", value: p };
+        pattern["predicate"] = Terms.iri(p);
     }
 
     if (o == null) {
         pattern["object"] = Callbacks.ANYTHING;
     } else {
-        pattern["object"] = { token: "uri", value: o };
+        pattern["object"] = Terms.iri(o);
     }
 
     if (g == null) {
         pattern["graph"] = Callbacks.ANYTHING;
     } else {
-        pattern["graph"] = { token: "uri", value: g };
+        pattern["graph"] = Terms.iri(g);
     }
 
     return pattern;
@@ -321,8 +334,8 @@ Callbacks.CallbacksBackend.prototype._indexForPattern = function (pattern) {
 
     for (const index of matchingIndices) {
         const indexComponents = this.componentOrders[index];
-        for (let j = 0; j < indexComponents.length; j++) {
-            if (Utils.include(indexKey, indexComponents[j]) === false) {
+        for (const [j, indexComponent] of indexComponents.entries()) {
+            if (Utils.include(indexKey, indexComponent) === false) {
                 break;
             }
             if (j == indexKey.length - 1) {
@@ -348,11 +361,8 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
         callback = arguments[1];
         doneCallback = arguments[2];
     }
-    const query = "CONSTRUCT { <" + uri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + uri + "> ?p ?o } }";
-    const queryEnv = { blanks: {}, outCache: {} };
-    this.engine.registerNsInEnvironment(null, queryEnv);
     const bindings = [];
-    this.engine.execute(query, (err, graph) => {
+    this.engine.tripleGraph(uri, graphUri, (err, graph) => {
         if (!err) {
             const node = graph;
             let mustFlush = false;
@@ -367,9 +377,9 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
                 } else if (event !== "eventsFlushed") {
                     mustFlush = true;
                     for (const quad of triples) {
-                        const s = RDFModel.buildRDFResource(quad.subject, bindings, this.engine, queryEnv);
-                        const p = RDFModel.buildRDFResource(quad.predicate, bindings, this.engine, queryEnv);
-                        const o = RDFModel.buildRDFResource(quad.object, bindings, this.engine, queryEnv);
+                        const s = RDFModel.buildRDFResource(quad.subject, bindings);
+                        const p = RDFModel.buildRDFResource(quad.predicate, bindings);
+                        const o = RDFModel.buildRDFResource(quad.object, bindings);
                         if (s != null && p != null && o != null) {
                             const triple = new RDFModel.Triple(s, p, o);
                             if (event === Callbacks["added"]) {
@@ -413,12 +423,14 @@ Callbacks.CallbacksBackend.prototype.stopObservingNode = function (callback) {
 // Queries
 
 Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, endCallback) {
-    // a query that does not parse, is not supported or is an update registers nothing; its error goes to
-    // endCallback, or is thrown without one
+    // a query that does not parse, has an undeclared prefix, is not supported or is an update registers nothing; its
+    // error goes to endCallback, or is thrown without one
     let queryParsed, parsedTree, patterns;
     try {
         queryParsed = this.aqt.parseQueryString(query, this.engine.customFns);
         if (queryParsed.kind !== "query") throw new Error("Only queries can be observed, not updates");
+        const termsError = this.engine.resolveTerms(queryParsed);
+        if (termsError != null) throw termsError;
         parsedTree = this.aqt.parseSelect(queryParsed.units[0]);
         patterns = this.aqt.collectBasicTriples(parsedTree);
     } catch (e) {
@@ -426,9 +438,8 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         endCallback(Utils.toError(e));
         return;
     }
+    // the patterns have their IRIs resolved
     const queryEnv = { blanks: {}, outCache: {} };
-    // the query's PREFIX and BASE, so that its patterns are registered under the IRIs that change
-    this.engine.registerNsInEnvironment(queryParsed.prologue, queryEnv);
     const counter = this.queryCounter;
     this.queryCounter++;
     this.queriesMap[counter] = query;
@@ -445,7 +456,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
         patterns,
         (quad, k) => {
             if (quad.graph == null) {
-                quad.graph = union ? { token: "var", value: "graph:union" } : this.engine.lexicon.defaultGraphUriTerm;
+                quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
             }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {

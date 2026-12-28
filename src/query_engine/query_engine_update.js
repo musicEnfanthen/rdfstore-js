@@ -1,39 +1,82 @@
 "use strict";
 
-const Callbacks = require("../graph_callbacks").CallbacksBackend;
+const { CallbacksBackend: Callbacks } = require("../graph_callbacks");
 const QuadIndex = require("../storage/quad_index");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineUpdate = {};
 
-QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
-    const prologue = syntaxTree.prologue;
-    const units = syntaxTree.units;
+// The syntax tree of an update with one operation, as the parser gives it for a request without PREFIX or BASE
+const updateTree = function (unit) {
+    const prologue = { token: "prologue", declarations: [] };
+    return { token: "query", kind: "update", prologue: prologue, units: [unit], prologues: [prologue] };
+};
 
-    // environment for the operation -> base ns, declared ns, etc.
-    const queryEnv = { blanks: {}, outCache: {} };
-    const prologues = syntaxTree.prologues || [prologue];
-    this.registerNsInEnvironment(prologues[0], queryEnv);
+// A new triple pattern ?s ?p ?o
+const anyTriple = function () {
+    return { subject: Terms.variable("s"), predicate: Terms.variable("p"), object: Terms.variable("o") };
+};
 
-    // first the terms of stopped subscriptions and observed queries, inside this update and not alongside it
-    this.callbacksBackend.releasePendingTerms(() => {
-        this._executeUpdateUnits(units, prologues, queryEnv, callback);
+// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> for a graph given as a term
+const deleteAllTree = function (graph) {
+    return updateTree({
+        kind: "modify",
+        with: graph,
+        delete: [{ ...anyTriple(), graph: null }],
+        insert: null,
+        pattern: {
+            token: "groupgraphpattern",
+            patterns: [{ token: "basicgraphpattern", triplesContext: [anyTriple()] }],
+            filters: [],
+        },
     });
 };
 
-// operations separated by ';' run one after the other; the first error stops the request
-QueryEngineUpdate._executeUpdateUnits = function (units, prologues, queryEnv, callback) {
-    let lastResult;
-    let index = 0;
+// Removes the triples of a graph, given as an IRI term, as CLEAR GRAPH does
+QueryEngineUpdate.clearGraph = function (graph, callback) {
+    this.executeTree(updateTree({ kind: "clear", token: "executableunit", destinyGraph: graph }), callback);
+};
+
+// Deletes quads given as terms (each with its graph term, null for the default graph), as DELETE DATA does
+QueryEngineUpdate.deleteQuads = function (quads, callback) {
+    this.executeTree(updateTree({ kind: "deletedata", token: "executableunit", quads: quads }), callback);
+};
+
+// Inserts quads given as terms (each with its graph term, null for the default graph), as INSERT DATA does
+QueryEngineUpdate.insertQuads = function (quads, callback) {
+    this.executeTree(updateTree({ kind: "insertdata", token: "executableunit", quads: quads }), callback);
+};
+
+// Loads the document at an IRI into a graph, both given as IRI terms (graph null: the default graph), as LOAD does;
+// its relative IRIs resolve against the baseURI of the options of store.load, if given, else against the source
+QueryEngineUpdate.loadInto = function (source, graph, options, callback) {
+    const unit = { kind: "load", token: "executableunit", sourceGraph: source };
+    if (graph != null) unit.destinyGraph = graph;
+    // not SPARQL, and a string only: resolveTerms walks the objects of the tree
+    if (options?.baseURI != null) unit.baseURI = options.baseURI;
+    this.executeTree(updateTree(unit), callback);
+};
+
+// Runs the operations of an update, its IRIs resolved (QueryEngineTerms.resolveTerms)
+QueryEngineUpdate.executeUpdate = function (syntaxTree, callback) {
+    // the blank nodes of the request and the terms read from the lexicon
+    const queryEnv = { blanks: {}, outCache: {} };
+
+    // first the terms of stopped subscriptions and observed queries, inside this update and not alongside it
+    this.callbacksBackend.releasePendingTerms(() => {
+        this._executeUpdateUnits(syntaxTree.units, queryEnv, callback);
+    });
+};
+
+// operations separated by ';' run one after the other; the first error stops the request. A request without operations
+// succeeds like any other update.
+QueryEngineUpdate._executeUpdateUnits = function (units, queryEnv, callback) {
+    let lastResult = true;
     Utils.eachSeries(
         units,
         (unit, k) => {
             let aqt;
-            if (index > 0) {
-                // the declarations before this operation
-                this.registerNsInEnvironment(prologues[index], queryEnv);
-            }
-            index++;
             try {
                 aqt = this.abstractQueryTree.parseExecutableUnit(unit);
             } catch (e) {
@@ -80,11 +123,9 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
         callback(null, true);
     } else if (aqt.kind === "load") {
         // without INTO GRAPH, LOAD adds to the default graph (SPARQL 1.1 Update 3.1.4)
-        let graph = { uri: this.lexicon.defaultGraphUri };
-        if (aqt.destinyGraph != null) {
-            graph = { uri: Utils.lexicalFormBaseUri(aqt.destinyGraph, queryEnv) };
-        }
-        this.rdfLoader.load(Utils.lexicalFormBaseUri(aqt.sourceGraph, queryEnv), graph, (err, result) => {
+        const graph = aqt.destinyGraph ?? Terms.iri(this.lexicon.defaultGraphUri);
+        const options = aqt.baseURI == null ? {} : { baseURI: aqt.baseURI };
+        this.rdfLoader.load(aqt.sourceGraph.value, graph, options, (err, result) => {
             if (err) {
                 callback(err);
             } else {
@@ -100,16 +141,29 @@ QueryEngineUpdate._executeUpdateUnit = function (aqt, queryEnv, callback) {
     }
 };
 
+// the terms of a quad
+const QUAD_COMPONENTS = ["subject", "predicate", "object", "graph"];
+
+// What makes a quad of a parser unfit to store, or null: no object, a missing term, a graph that is no IRI
+const quadProblem = function (quad) {
+    if (quad == null || typeof quad !== "object") return "Cannot load a quad that is no object";
+    for (const component of QUAD_COMPONENTS) {
+        if (quad[component] == null || typeof quad[component] !== "object") {
+            return "Cannot load a quad without a " + component;
+        }
+    }
+    const iri = quad.graph.token === "uri" ? quad.graph.value : quad.graph.uri;
+    if (typeof iri !== "string") return "Cannot load a quad whose graph is no IRI";
+    return null;
+};
+
 // Stores parsed quads; calls back (err) or (null, number of new quads).
 QueryEngineUpdate.batchLoad = function (quads, callback) {
+    if (!Array.isArray(quads)) return callback(new Error("A parser must call back with a list of quads"));
     // check every quad first, so that a broken one does not leave the batch half stored
-    const components = ["subject", "predicate", "object", "graph"];
     for (const quad of quads) {
-        for (const component of components) {
-            if (quad[component] == null || typeof quad[component] !== "object") {
-                return callback(new Error("Cannot load a quad without a " + component));
-            }
-        }
+        const problem = quadProblem(quad);
+        if (problem !== null) return callback(new Error(problem));
     }
     // first the terms of stopped subscriptions and observed queries, inside this load and not alongside it
     this.callbacksBackend.releasePendingTerms(() => {
@@ -120,7 +174,6 @@ QueryEngineUpdate.batchLoad = function (quads, callback) {
 QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
     let counter = 0;
     const blanks = {};
-    const components = ["subject", "predicate", "object", "graph"];
 
     if (this.eventsOnBatchLoad) this.callbacksBackend.startGraphModification();
 
@@ -133,8 +186,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
             this.lexicon.registerUri(uriValue, (oid) => {
                 const returnUriComponent = function () {
                     if (quad[component].uri != null) {
-                        quad[component] = { token: "uri", value: quad[component].uri };
-                        delete quad[component]["uri"];
+                        quad[component] = Terms.iri(quad[component].uri);
                     }
                     newQuad[component] = oid;
                     k();
@@ -149,11 +201,11 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
                 }
             });
         } else if (quad[component]["literal"] || quad[component].token === "literal") {
-            if (quad[component].literal != null) {
-                quad[component] = this.lexicon.parseLiteral(quad[component].literal);
-            }
-            // the same key as for a literal in a query (lower-case language tag, hexBinary normalization)
-            this.lexicon.registerLiteral(Utils.lexicalFormLiteral(quad[component], {}), (oid) => {
+            // the literal as the lexicon gives it back, also for the events of the load
+            quad[component] = Terms.canonicalLiteral(
+                quad[component].literal == null ? quad[component] : Terms.literalFromString(quad[component].literal),
+            );
+            this.lexicon.registerLiteral(Terms.canonicalLiteralKey(quad[component]), (oid) => {
                 newQuad[component] = oid;
                 k();
             });
@@ -188,7 +240,7 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
         (quad, k) => {
             const newQuad = {};
             Utils.eachSeries(
-                components,
+                QUAD_COMPONENTS,
                 (component, kk) => {
                     registerComponent(quad, component, newQuad, kk);
                 },
@@ -239,8 +291,8 @@ QueryEngineUpdate._batchLoadQuads = function (quads, callback) {
 // Low level operations for update queries
 
 QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
-    let querySuccess = true;
-    let error = new Error("Error executing modify query");
+    // the first error, which ends the operation
+    let error = null;
     let solutions = null;
     let bindings = null;
     // blank nodes of deleted quads and of the insert template: released at the end unless a quad uses them
@@ -249,19 +301,29 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
     aqt.insert = aqt.insert == null ? [] : aqt.insert;
     aqt.delete = aqt.delete == null ? [] : aqt.delete;
 
+    // deletes or inserts the quads of a template for the solutions, up to the first error
+    const runTemplate = (template, newBlanks, runQuad, k) => {
+        if (error != null) return k();
+        this.instantiateTemplate(template, solutions, bindings, aqt.with, newBlanks, queryEnv, (instances) => {
+            Utils.eachSeries(instances, runQuad, (err) => {
+                error = err ?? null;
+                k();
+            });
+        });
+    };
+
     Utils.seq(
         (k) => {
             // select query
 
+            // the dataset of WHERE: the USING and USING NAMED graphs if there are any, else the WITH graph
+            // (SPARQL 1.1 Update 3.1.3); WITH still names the graph of the templates
             const defaultGraph = [];
-            let namedGraph = [];
+            const namedGraph = [];
 
-            if (aqt.with != null) {
-                defaultGraph.push(aqt.with);
-            }
-
-            if (aqt.using != null) {
-                namedGraph = [];
+            if (aqt.using == null) {
+                if (aqt.with != null) defaultGraph.push(aqt.with);
+            } else {
                 for (const usingGraph of aqt.using) {
                     if (usingGraph.kind === "named") {
                         namedGraph.push(usingGraph.uri);
@@ -272,13 +334,11 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             }
 
             aqt.dataset = {};
-            aqt.projection = [{ token: "variable", kind: "*" }];
 
             this.executeSelect(aqt, queryEnv, defaultGraph, namedGraph, (err, result) => {
-                if (err) {
+                if (err != null) {
                     error = err;
-                    querySuccess = false;
-                    return k();
+                    k();
                 } else {
                     // keeps the OIDs in result: the data blank nodes of a solution are found by them
                     solutions = result;
@@ -290,44 +350,20 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             });
         },
         (k) => {
-            // delete query
-            if (querySuccess) {
-                this.instantiateTemplate(aqt.delete, solutions, bindings, aqt.with, null, queryEnv, (instances) => {
-                    Utils.eachSeries(
-                        instances,
-                        (instance, kk) => {
-                            this._executeQuadDelete(instance.quad, instance.env, blanks, () => {
-                                kk();
-                            });
-                        },
-                        () => {
-                            k();
-                        },
-                    );
-                });
-            } else {
-                k();
-            }
+            runTemplate(
+                aqt.delete,
+                null,
+                (instance, kk) => this._executeQuadDelete(instance.quad, instance.env, blanks, kk),
+                k,
+            );
         },
         (k) => {
-            // insert query
-            if (querySuccess) {
-                this.instantiateTemplate(aqt.insert, solutions, bindings, aqt.with, blanks, queryEnv, (instances) => {
-                    Utils.eachSeries(
-                        instances,
-                        (instance, kk) => {
-                            this._executeQuadInsert(instance.quad, instance.env, () => {
-                                kk();
-                            });
-                        },
-                        () => {
-                            k();
-                        },
-                    );
-                });
-            } else {
-                k();
-            }
+            runTemplate(
+                aqt.insert,
+                blanks,
+                (instance, kk) => this._executeQuadInsert(instance.quad, instance.env, kk),
+                k,
+            );
         },
         (k) => {
             this._releaseBlanks(blanks, () => {
@@ -335,7 +371,7 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
             });
         },
     )(() => {
-        if (querySuccess) callback(null, true);
+        if (error == null) callback(null, true);
         else callback(error);
     });
 };
@@ -344,8 +380,9 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
  * Builds the quads of an INSERT or DELETE template for every solution (SPARQL 1.1 Update 3.1.3) and calls back
  * with [{quad, env}]. A quad with an unbound variable is skipped. Each solution gets its own blank node map in
  * env: a data blank node it binds keeps its OID, and a blank node of the template or one from BNODE() becomes a
- * new blank node per solution, its OID added to newBlanks. Without newBlanks (DELETE) such a quad is skipped: a
- * DELETE template must not contain blank nodes, and a new blank node is in no quad.
+ * new blank node per solution (templateTerms), its OID added to newBlanks. Without newBlanks (DELETE) such a quad is
+ * skipped: a new blank node is in no quad. The parser rejects blank nodes in a DELETE template, but BNODE() can give
+ * one.
  */
 QueryEngineUpdate.instantiateTemplate = function (
     template,
@@ -356,84 +393,57 @@ QueryEngineUpdate.instantiateTemplate = function (
     queryEnv,
     callback,
 ) {
-    const components = ["subject", "predicate", "object", "graph"];
     const instances = [];
-    let index = 0;
+    const quadTerms = template.map((src) => [src.subject, src.predicate, src.object, src.graph ?? defaultGraph]);
     Utils.eachSeries(
-        bindings,
-        (binding, k) => {
-            const solution = solutions[index++];
-            const env = {
-                blanks: {},
-                outCache: queryEnv.outCache,
-                namespaces: queryEnv.namespaces,
-                base: queryEnv.base,
-            };
-            for (const variable in solution) {
-                if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
-                    env.blanks[binding[variable].value] = solution[variable];
+        [...bindings.entries()],
+        ([index, binding], k) => {
+            const env = { blanks: dataBlanks(solutions[index], binding), outCache: queryEnv.outCache };
+            // the new blank nodes of the solution's quads, labelled below with the OID the lexicon gives them
+            const created = [];
+            const newBlank =
+                newBlanks == null
+                    ? () => null
+                    : () => {
+                          const node = Terms.blank(null);
+                          created.push(node);
+                          return node;
+                      };
+            const isNew = (value) => env.blanks[value.value] == null;
+            const fresh = new Map();
+            for (const terms of quadTerms) {
+                const instance = this.templateTerms(terms, binding, fresh, newBlank, isNew);
+                if (instance != null) {
+                    const [subject, predicate, object, graph] = instance;
+                    instances.push({ quad: { subject, predicate, object, graph }, env: env });
                 }
             }
-            // template label or BNODE() label -> blank node of this solution, with the label the lexicon gives its OID
-            const fresh = {};
             Utils.eachSeries(
-                template,
-                (src, kk) => {
-                    const quad = {};
-                    // [component, key in fresh]
-                    const newTerms = [];
-                    for (const component of components) {
-                        const term = src[component];
-                        if (component === "graph" && term == null) {
-                            quad.graph = defaultGraph;
-                        } else if (term.token === "var") {
-                            const value = binding[term.value];
-                            if (value == null) return kk();
-                            if (value.token === "blank" && env.blanks[value.value] == null) {
-                                if (newBlanks == null) return kk();
-                                newTerms.push([component, "v" + value.value]);
-                            }
-                            quad[component] = value;
-                        } else if (term.token === "blank") {
-                            if (newBlanks == null) return kk();
-                            newTerms.push([component, "t" + term.value]);
-                            quad[component] = term;
-                        } else {
-                            quad[component] = term;
-                        }
-                    }
-                    Utils.eachSeries(
-                        newTerms,
-                        (newTerm, kkk) => {
-                            const component = newTerm[0],
-                                key = newTerm[1];
-                            if (fresh[key] != null) {
-                                quad[component] = fresh[key];
-                                return kkk();
-                            }
-                            this.lexicon.registerBlank((oid) => {
-                                fresh[key] = { token: "blank", value: "_:" + oid };
-                                env.blanks[fresh[key].value] = oid;
-                                newBlanks.push(oid);
-                                quad[component] = fresh[key];
-                                kkk();
-                            });
-                        },
-                        () => {
-                            instances.push({ quad: quad, env: env });
-                            kk();
-                        },
-                    );
+                created,
+                (node, kk) => {
+                    this.lexicon.registerBlank((oid) => {
+                        node.value = "_:" + oid;
+                        env.blanks[node.value] = oid;
+                        newBlanks.push(oid);
+                        kk();
+                    });
                 },
-                () => {
-                    k();
-                },
+                () => k(),
             );
         },
-        () => {
-            callback(instances);
-        },
+        () => callback(instances),
     );
+};
+
+// The blank nodes of the data that a solution binds, label -> OID: the solution holds their OIDs, binding their terms
+const dataBlanks = function (solution, binding) {
+    const blanks = {};
+    for (const variable in solution) {
+        if (typeof solution[variable] === "number" && binding[variable]?.token === "blank") {
+            blanks[binding[variable].value] = solution[variable];
+        }
+    }
+    return blanks;
 };
 
 QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
@@ -468,8 +478,7 @@ QueryEngineUpdate._executeQuadInsert = function (quad, queryEnv, callback) {
                                 k();
                             };
                             if (quad.graph?.token === "uri") {
-                                const graphUri = Utils.lexicalFormBaseUri(quad.graph, queryEnv);
-                                this.lexicon.registerGraph(normalized.graph, graphUri, announce);
+                                this.lexicon.registerGraph(normalized.graph, quad.graph.value, announce);
                             } else {
                                 announce();
                             }
@@ -595,16 +604,11 @@ QueryEngineUpdate._releaseBlanks = function (oids, callback) {
     );
 };
 
-// Runs an update inside the update that is already in progress: unlike execute(), it neither starts
-// nor ends a graph modification, so its changes are announced together with the surrounding update.
-QueryEngineUpdate._executeNestedUpdate = function (queryString, callback) {
-    let syntaxTree;
-    try {
-        syntaxTree = this.abstractQueryTree.parseQueryString(queryString, this.customFns);
-    } catch (e) {
-        return callback(Utils.toError(e));
-    }
-    this.executeUpdate(syntaxTree, callback);
+// Deletes the triples of a graph, given as a term (null: the default graph), inside the update that is already in
+// progress: unlike execute(), it neither starts nor ends a graph modification, so its changes are announced together
+// with the surrounding update.
+QueryEngineUpdate._deleteGraphTriples = function (graph, callback) {
+    this.executeUpdate(deleteAllTree(graph), callback);
 };
 
 QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callback) {
@@ -613,7 +617,7 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
         else callback(null, true);
     };
     if (destinyGraph === "default") {
-        this._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", finish);
+        this._deleteGraphTriples(null, finish);
     } else if (destinyGraph === "named") {
         this.lexicon.registeredGraphs(true, (graphs) => {
             if (graphs != null) {
@@ -622,30 +626,23 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
                     graphs,
                     (graph, k) => {
                         if (foundErrorDeleting == null) {
-                            this._executeNestedUpdate(
-                                "DELETE { GRAPH <" +
-                                    graph +
-                                    "> { ?s ?p ?o } } WHERE { GRAPH <" +
-                                    graph +
-                                    "> { ?s ?p ?o } }",
-                                (err) => {
-                                    if (!err) {
-                                        this.lexicon.resolveUri(graph, (oid) => {
-                                            if (oid != -1) {
-                                                this.lexicon.knownGraphs.delete(oid, () => {
-                                                    k();
-                                                });
-                                            } else {
-                                                // its last quad took the IRI, and the known graph, out of the lexicon
+                            this._deleteGraphTriples(Terms.iri(graph), (err) => {
+                                if (!err) {
+                                    this.lexicon.resolveUri(graph, (oid) => {
+                                        if (oid != -1) {
+                                            this.lexicon.knownGraphs.delete(oid, () => {
                                                 k();
-                                            }
-                                        });
-                                    } else {
-                                        foundErrorDeleting = err;
-                                        k();
-                                    }
-                                },
-                            );
+                                            });
+                                        } else {
+                                            // its last quad took the IRI, and the known graph, out of the lexicon
+                                            k();
+                                        }
+                                    });
+                                } else {
+                                    foundErrorDeleting = err;
+                                    k();
+                                }
+                            });
                         } else {
                             k();
                         }
@@ -667,12 +664,9 @@ QueryEngineUpdate._executeClearGraph = function (destinyGraph, queryEnv, callbac
             }
         });
     } else if (destinyGraph.token == "uri") {
-        const graphUri = Utils.lexicalFormBaseUri(destinyGraph, queryEnv);
+        const graphUri = destinyGraph.value;
         if (graphUri != null) {
-            this._executeNestedUpdate(
-                "DELETE { GRAPH <" + graphUri + "> { ?s ?p ?o } } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }",
-                finish,
-            );
+            this._deleteGraphTriples(Terms.iri(graphUri), finish);
         } else {
             finish(new Error("wrong graph URI"));
         }

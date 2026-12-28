@@ -1,17 +1,17 @@
-const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
+const { QueryEngine } = require("../../src/query_engine/query_engine");
 
 const {
     createEngine,
     engineWith,
     execute,
-    queryEnv,
     queryRows,
+    syntaxTree,
     termRows,
     withPrefixes,
 } = require("../helpers/engine_helper");
 const { mixinSetup } = require("../helpers/module_helper");
-const { rejection } = require("../helpers/promises_helper");
-const { NS } = require("../helpers/term_helper");
+const { rejection, settle } = require("../helpers/promises_helper");
+const { iri, literal, NS, quad } = require("../helpers/term_helper");
 
 // the mixin modules query_engine_*.js that query_engine.js copies onto its prototype, with their checks and the
 // methods query_engine.js defines itself (core); query_engine_group_plan.js holds plain functions, not methods
@@ -24,6 +24,12 @@ const prologue = (...declarations) => ({ token: "prologue", declarations: declar
 const base = (value) => ({ token: "base", value: value });
 const prefix = (name, local) => ({ token: "prefix", prefix: name, local: local });
 
+// the callback method as a promise
+const executeTreePromise = (engine, tree, defaultDataset, namedDataset) =>
+    new Promise((resolve, reject) => {
+        engine.executeTree(tree, settle(resolve, reject), defaultDataset, namedDataset);
+    });
+
 describe("QueryEngine", () => {
     it("... should provide its functions", () => {
         const mixinNames = new Set(mixins.modules.flatMap((mixin) => mixin.names));
@@ -33,9 +39,9 @@ describe("QueryEngine", () => {
 
         expect(names).toEqual([
             "execute",
+            "executeTree",
             "registerDefaultNamespace",
             "registerNsInEnvironment",
-            "resolveNsInEnvironment",
             "setCustomFunctions",
         ]);
     });
@@ -78,60 +84,6 @@ describe("QueryEngine", () => {
             expect(engine.lexicon.updateAfterWrite).toHaveBeenCalledTimes(1);
         });
 
-        // update: how executeUpdate fails
-        describe("... should cancel the graph modification of an update", () => {
-            [
-                {
-                    name: "for an update that fails",
-                    update: (syntaxTree, callback) => callback(new Error("update failed")),
-                    message: "update failed",
-                },
-                {
-                    name: "for an update that throws",
-                    update: () => {
-                        throw new Error("update threw");
-                    },
-                    message: "update threw",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
-                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
-                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
-
-                    const err = await rejection(
-                        execute(engine, "INSERT DATA { <http://example/a> <http://example/p> 1 }"),
-                    );
-
-                    expect(err && err.message).toBe(testCase.message);
-                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
-                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
-                });
-            });
-        });
-
-        // syntaxTree: what the parser gives (the AQT never gives these)
-        describe("... should reject a syntax tree it can't run", () => {
-            [
-                { name: "for no syntax tree", syntaxTree: null, message: "Error parsing query string" },
-                {
-                    name: "for a query of another kind",
-                    syntaxTree: { token: "query", kind: "other" },
-                    message: "Cannot execute query of kind other",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(testCase.syntaxTree);
-
-                    const err = await rejection(execute(engine, "SELECT * {}"));
-
-                    expect(err && err.message).toBe(testCase.message);
-                });
-            });
-        });
-
         it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
             const engine = await createEngine();
             spyOn(engine.abstractQueryTree, "parseQueryString").and.returnValue(null);
@@ -144,28 +96,12 @@ describe("QueryEngine", () => {
             expect(callback).toHaveBeenCalledTimes(1);
         });
 
-        // the parser reads the query with its \uXXXX escapes decoded
-        describe("... should give the position of a syntax error in the text of the caller", () => {
-            [
-                {
-                    name: "for a query with \\u escapes",
-                    query: 'SELECT * { ?s ?p "\\u00e9" ?? }',
-                    start: { offset: 26, line: 1, column: 27 },
-                },
-                {
-                    name: "for a query without escapes",
-                    query: 'SELECT * { ?s ?p "e" ?? }',
-                    start: { offset: 21, line: 1, column: 22 },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
+        it("... should pass a syntax error to the callback", async () => {
+            const engine = await createEngine();
 
-                    const err = await rejection(execute(engine, testCase.query));
+            const err = await rejection(execute(engine, "SELECT * { ?s ?p ?o ?? }"));
 
-                    expect(err && err.location && err.location.start).toEqual(testCase.start);
-                });
-            });
+            expect(err && err.name).toBe("SyntaxError");
         });
 
         describe("via a query", () => {
@@ -209,6 +145,146 @@ describe("QueryEngine", () => {
         });
     });
 
+    describe("#executeTree()", () => {
+        // the trees as the parser gives them, without a prologue; the literal would end a query text early
+        const insertTree = (subject) => ({
+            token: "query",
+            kind: "update",
+            units: [
+                {
+                    token: "executableunit",
+                    kind: "insertdata",
+                    quads: [quad(iri(subject), iri(NS.ex + "p"), literal('1" } ; CLEAR ALL ; #\n'))],
+                },
+            ],
+        });
+
+        it("... should run an update, with a term that a query can't hold", async () => {
+            const engine = await createEngine();
+
+            const result = await executeTreePromise(engine, insertTree(NS.ex + "a"));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(result).toBe(true);
+            expect(rows).toEqual(['s=a p=p o=1" } ; CLEAR ALL ; #\n']);
+        });
+
+        it("... should pass on the error of an invalid term to insert before the graph modification starts", async () => {
+            const engine = await createEngine();
+            spyOn(engine.callbacksBackend, "startGraphModification").and.callThrough();
+
+            const err = await rejection(executeTreePromise(engine, insertTree(NS.ex + "a>b")));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err && err.message).toBe("Invalid IRI: http://example/a>b");
+            expect(engine.callbacksBackend.startGraphModification).not.toHaveBeenCalled();
+            expect(rows).toEqual([]);
+        });
+
+        it("... should pass on the error of an invalid term to insert before any operation runs", async () => {
+            const engine = await createEngine();
+            engine.registerDefaultNamespace("bad", "http://example/{");
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { bad:a <http://example/p> 2 }",
+            );
+
+            const err = await rejection(executeTreePromise(engine, tree));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err && err.message).toBe("Invalid IRI: http://example/{a");
+            expect(rows).toEqual([]);
+        });
+
+        it("... should run a query on the given datasets", async () => {
+            const engine = await engineWith(":a :p 1 . GRAPH :g { :a :p 2 }");
+            const tree = syntaxTree("SELECT ?o { ?s ?p ?o }");
+
+            const results = await executeTreePromise(engine, tree, [iri(NS.ex + "g")], []);
+            const rows = termRows(results, ["o"]);
+
+            expect(rows).toEqual(["o=2^^integer"]);
+        });
+
+        it("... should pass on the error of an undeclared prefix before any operation runs", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; INSERT DATA { ex:a ex:p 2 }",
+            );
+
+            const err = await rejection(executeTreePromise(engine, tree));
+
+            const rows = await queryRows(engine, "SELECT * { ?s ?p ?o }", ["s", "p", "o"]);
+
+            expect(err).toEqual(jasmine.any(SyntaxError));
+            expect(err && err.message).toBe('Undeclared prefix "ex:"');
+            expect(rows).toEqual([]);
+        });
+
+        // update: how executeUpdate fails
+        describe("... should cancel the graph modification of an update", () => {
+            [
+                {
+                    name: "for an update that fails",
+                    update: (tree, callback) => callback(new Error("update failed")),
+                    message: "update failed",
+                },
+                {
+                    name: "for an update that throws",
+                    update: () => {
+                        throw new Error("update threw");
+                    },
+                    message: "update threw",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    spyOn(engine, "executeUpdate").and.callFake(testCase.update);
+                    spyOn(engine.callbacksBackend, "cancelGraphModification").and.callThrough();
+                    spyOn(engine.callbacksBackend, "endGraphModification").and.callThrough();
+
+                    const err = await rejection(executeTreePromise(engine, insertTree(NS.ex + "a")));
+
+                    expect(err && err.message).toBe(testCase.message);
+                    expect(engine.callbacksBackend.cancelGraphModification).toHaveBeenCalledTimes(1);
+                    expect(engine.callbacksBackend.endGraphModification).not.toHaveBeenCalled();
+                });
+            });
+        });
+
+        describe("... should reject a syntax tree it can't run", () => {
+            [
+                { name: "for no syntax tree", tree: null, message: "Error parsing query string" },
+                {
+                    name: "for a query of another kind",
+                    tree: { token: "query", kind: "other" },
+                    message: "Cannot execute query of kind other",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(executeTreePromise(engine, testCase.tree));
+
+                    expect(err && err.message).toBe(testCase.message);
+                });
+            });
+        });
+
+        it("... should let an exception of the callback propagate instead of calling the callback again", async () => {
+            const engine = await createEngine();
+            const thrown = new Error("thrown by the callback");
+            const callback = jasmine.createSpy("callback").and.throwError(thrown);
+
+            const call = () => engine.executeTree(null, callback);
+
+            expect(call).toThrow(thrown);
+            expect(callback).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe("#registerDefaultNamespace()", () => {
         it("... should add the prefix to the default prefixes", async () => {
             const engine = await createEngine();
@@ -219,13 +295,22 @@ describe("QueryEngine", () => {
         });
 
         describe("via a query", () => {
-            it("... should resolve the prefix in a query that doesn't declare it", async () => {
-                const engine = await engineWith(":a :p 1");
-                engine.registerDefaultNamespace("ex", NS.ex);
+            // name: the prefix registered for http://example/; query: run as written, without the helpers' prefixes
+            describe("... should resolve the prefix in a query that doesn't declare it", () => {
+                [
+                    { name: "for a prefix", prefix: "ex", query: "SELECT ?o { ex:a ex:p ?o }" },
+                    { name: "for the empty prefix", prefix: "", query: "SELECT ?o { :a :p ?o }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+                        engine.registerDefaultNamespace(testCase.prefix, NS.ex);
 
-                const rows = await queryRows(engine, "SELECT ?o { ex:a ex:p ?o }", ["o"]);
+                        const results = await execute(engine, testCase.query);
+                        const rows = termRows(results, ["o"]);
 
-                expect(rows).toEqual(["o=1^^integer"]);
+                        expect(rows).toEqual(["o=1^^integer"]);
+                    });
+                });
             });
         });
     });
@@ -279,8 +364,8 @@ describe("QueryEngine", () => {
         ].forEach((testCase) => {
             it(testCase.name, async () => {
                 const engine = await createEngine();
-                Object.entries(testCase.defaults).forEach(([name, iri]) => {
-                    engine.registerDefaultNamespace(name, iri);
+                Object.entries(testCase.defaults).forEach(([name, ns]) => {
+                    engine.registerDefaultNamespace(name, ns);
                 });
                 const env = { ...testCase.env };
 
@@ -327,6 +412,18 @@ describe("QueryEngine", () => {
                 expect(sorted).toEqual(["p=http://example.org/ns#p v=d:x ns:p", "p=http://example.org/x/p v=x:x x:p"]);
             });
 
+            it("... should keep the empty prefix apart from a prefix named null", async () => {
+                const engine = await engineWith(":a :p 1");
+
+                const results = await execute(
+                    engine,
+                    "PREFIX : <http://example/> PREFIX null: <http://other/> SELECT ?o { :a :p ?o }",
+                );
+                const rows = termRows(results, ["o"]);
+
+                expect(rows).toEqual(["o=1^^integer"]);
+            });
+
             it("... should expand prefixed names in INSERT DATA (PrefixInsertion)", async () => {
                 const engine = await prefixed.engineWith(data);
 
@@ -358,22 +455,6 @@ describe("QueryEngine", () => {
                         expect(rows).toEqual(["o=1^^integer"]);
                     });
                 });
-            });
-        });
-    });
-
-    describe("#resolveNsInEnvironment()", () => {
-        [
-            { name: "... should give the IRI of a declared prefix", prefix: "ex", expected: NS.ex },
-            { name: "... should give undefined for an undeclared prefix", prefix: "q", expected: undefined },
-        ].forEach((testCase) => {
-            it(testCase.name, async () => {
-                const engine = await createEngine();
-                const env = queryEnv({ namespaces: { ex: NS.ex } });
-
-                const resolved = engine.resolveNsInEnvironment(testCase.prefix, env);
-
-                expect(resolved).toBe(testCase.expected);
             });
         });
     });

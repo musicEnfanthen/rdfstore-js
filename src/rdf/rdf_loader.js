@@ -1,18 +1,26 @@
 "use strict";
 
 /* global RDFXMLParser */ // optional, defined by a separately loaded RDF/XML parser
-const NetworkTransport = require("./network_transport").NetworkTransport;
-const RVN3Parser = require("./rvn3_parser").RVN3Parser;
-const JSONLDParser = require("./jsonld_parser").JSONLDParser;
 const Utils = require("../utils");
+
+const { JSONLDParser } = require("./jsonld_parser");
+const { N3Parser } = require("./n3_parser");
+const { NetworkTransport } = require("./network_transport");
 
 const RDFLoader = function (params) {
     // per store, replaced by Store#setNetworkTransport; undefined in a worker
     this.networkTransport = NetworkTransport;
-    this.precedences = ["text/turtle", "text/n3", "application/ld+json", "application/json"];
+    this.precedences = [
+        "text/turtle",
+        "application/trig",
+        "application/n-quads",
+        "application/n-triples",
+        "text/n3",
+        "application/ld+json",
+        "application/json",
+    ];
     this.parsers = {
-        "text/turtle": RVN3Parser.parser,
-        "text/n3": RVN3Parser.parser,
+        ...N3Parser.parsers,
         "application/ld+json": JSONLDParser.parser,
         "application/json": JSONLDParser.parser,
     };
@@ -23,86 +31,80 @@ const RDFLoader = function (params) {
         this.parsers["application/rdf+xml"] = RDFXMLParser.parser;
     }
 
-    if (params != null) {
-        for (const mime in params["parsers"]) {
-            this.parsers[mime] = params["parsers"][mime];
-        }
-    }
+    Object.assign(this.parsers, params?.parsers);
 
     if (params?.precedences != null) {
-        this.precedences = params["precedences"];
-        for (const mime in params["parsers"]) {
-            if (!Utils.include(this.precedences, mime)) {
+        this.precedences = params.precedences;
+        for (const mime of Object.keys(params.parsers ?? {})) {
+            if (!this.precedences.includes(mime)) {
                 this.precedences.push(mime);
             }
         }
     }
-
-    this.acceptHeaderValue = "";
-    for (let i = 0; i < this.precedences.length; i++) {
-        if (i != 0) {
-            this.acceptHeaderValue = this.acceptHeaderValue + "," + this.precedences[i];
-        } else {
-            this.acceptHeaderValue = this.acceptHeaderValue + this.precedences[i];
-        }
-    }
 };
+
+// other names of the media types of the built-in parsers
+const MEDIA_TYPE_ALIASES = {
+    "application/x-turtle": "text/turtle",
+    "text/rdf+n3": "text/n3",
+    "text/x-nquads": "application/n-quads",
+};
+
+// whether a parser registered as type/* or as a name without a slash reads the media type mime: its type, or its
+// subtype or the suffix of its subtype after "+" (json for application/ld+json)
+const matchesMediaType = function (registered, mime) {
+    const [type, subtype = ""] = mime.split("/");
+    if (registered.includes("/")) return registered === type + "/*";
+    return subtype === registered || subtype.endsWith("+" + registered);
+};
+
+// The media type of the parser for the media type mime (lower case, without parameters): a parser registered for
+// mime or for the media type mime is an alias of, else the first one registered as type/* or as a name that matches
+// it (matchesMediaType); undefined if none
+const parserMediaType = function (parsers, mime) {
+    const registered = Object.keys(parsers);
+    const targets = [mime, MEDIA_TYPE_ALIASES[mime]];
+    return (
+        targets.map((target) => registered.find((candidate) => candidate.toLowerCase() === target)).find(Boolean) ??
+        registered.find((candidate) => matchesMediaType(candidate, mime))
+    );
+};
+
+// the options of a parser for the document at uri: those of the caller, with uri as baseURI unless they give one
+const withBase = (options, uri) => ({ ...options, baseURI: options?.baseURI ?? uri });
 
 RDFLoader.prototype.registerParser = function (mediaType, parser) {
     this.parsers[mediaType] = parser;
-    this.precedences.push(mediaType);
+    if (!this.precedences.includes(mediaType)) this.precedences.push(mediaType);
 };
 
 RDFLoader.prototype.unregisterParser = function (mediaType) {
     delete this.parsers[mediaType];
-    const mediaTypes = [];
-    for (const precedence of this.precedences) {
-        if (precedence != mediaType) {
-            mediaTypes.push(precedence);
-        }
-    }
-
-    this.precedences = mediaTypes;
+    this.precedences = this.precedences.filter((precedence) => precedence !== mediaType);
 };
 
 RDFLoader.prototype.setAcceptHeaderPrecedence = function (mediaTypes) {
     this.precedences = mediaTypes;
 };
 
-RDFLoader.prototype.load = function (uri, graph, callback) {
+// Loads the document at uri with the network transport, parsed by the parser for its media type with options, whose
+// baseURI defaults to the non-empty URI the transport gives (the target of a redirect), else to uri
+RDFLoader.prototype.load = function (uri, graph, options, callback) {
     if (this.networkTransport == null) {
         return callback(new Error("No network transport to load " + uri + ": set one with store.setNetworkTransport"));
     }
-    this.networkTransport.load(uri, this.acceptHeaderValue, (err, results) => {
-        if (err) {
-            callback(err);
-        } else {
-            const headers = results?.headers || {};
-            let mime = headers["Content-Type"] || headers["content-type"];
-            const data = results?.data;
-            if (mime != null) {
-                mime = mime.split(";")[0];
-                for (const m in this.parsers) {
-                    if (m.includes("/")) {
-                        const mimeParts = m.split("/");
-                        if (mimeParts[1] === "*") {
-                            if (mime.includes(mimeParts[0])) {
-                                return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                            }
-                        } else if (mime.includes(mimeParts[1])) {
-                            // any media type containing the subtype matches: application/x-turtle,
-                            // but also application/sparql-results+json for application/json
-                            return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                        }
-                    } else if (mime.includes(m)) {
-                        return this.tryToParse(this.parsers[m], graph, data, { documentURI: uri }, callback);
-                    }
-                }
-                callback(new Error("Unknown media type : " + mime));
-            } else {
-                callback(new Error("Unknown media type: no Content-Type header for " + uri));
-            }
+    // the media types as they are when the request is sent
+    this.networkTransport.load(uri, this.precedences.join(","), (err, results) => {
+        if (err) return callback(err);
+        const headers = results?.headers || {};
+        const contentType = headers["Content-Type"] || headers["content-type"];
+        if (contentType == null) {
+            return callback(new Error("Unknown media type: no Content-Type header for " + uri));
         }
+        const mime = contentType.split(";")[0].trim().toLowerCase();
+        const mediaType = parserMediaType(this.parsers, mime);
+        if (mediaType === undefined) return callback(new Error("Unknown media type : " + mime));
+        this.tryToParse(this.parsers[mediaType], graph, results.data, withBase(options, results.uri || uri), callback);
     });
 };
 
@@ -110,10 +112,7 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
     try {
         const fs = require("node:fs");
         const url = require("node:url");
-        const parseOptions = { documentURI: uri };
-        for (const option in options) {
-            parseOptions[option] = options[option];
-        }
+        const parseOptions = withBase(options, uri);
         // throws on an invalid file URL, which the catch reports
         fs.readFile(url.fileURLToPath(uri), (err, data) => {
             if (err) {
@@ -131,7 +130,7 @@ RDFLoader.prototype.loadFromFile = function (parser, graph, uri, options, callba
 RDFLoader.prototype.tryToParse = function (parser, graph, input, options, callback) {
     const done = Utils.once(callback);
     try {
-        // no \uXXXX pre-pass as for queries: the parsers decode escapes inside their tokens,
+        // no codepoint-escape pre-pass as for queries: the parsers decode escapes inside their tokens,
         // decoding them first turns e.g. an escaped quote into syntax
         parser.parse(input, graph, options, done);
     } catch (e) {

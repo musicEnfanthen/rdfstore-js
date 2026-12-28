@@ -1,6 +1,7 @@
 const SparqlParser = require("../../src/sparql/parser");
 
 const { moduleNames } = require("../helpers/module_helper");
+const { thrown } = require("../helpers/promises_helper");
 const { blank, NS, parsedIri, quad, variable, variableExpression } = require("../helpers/term_helper");
 
 // an integer in an expression, as the parser gives it
@@ -102,6 +103,31 @@ describe("SparqlParser", () => {
             ]);
         });
 
+        it("... should parse a comparison in brackets as an operand of another", () => {
+            const query = "SELECT * { ?s ?p ?o FILTER((?o < 5) = ?v) }";
+
+            const result = SparqlParser.parse(query).units[0];
+
+            expect(result.pattern.filters).toEqual([
+                {
+                    token: "filter",
+                    value: {
+                        token: "expression",
+                        expressionType: "relationalexpression",
+                        operator: "=",
+                        op1: {
+                            token: "expression",
+                            expressionType: "relationalexpression",
+                            operator: "<",
+                            op1: variableExpression("o"),
+                            op2: integerExpression("5"),
+                        },
+                        op2: variableExpression("v"),
+                    },
+                },
+            ]);
+        });
+
         // number: the literal in the query, kept as its value
         describe("... should parse a numeric literal", () => {
             [
@@ -155,6 +181,64 @@ describe("SparqlParser", () => {
             });
         });
 
+        // string: the literal in the query; value: its value
+        describe("... should keep the quotes inside a long string", () => {
+            [
+                { name: "for one double quote", string: '"""a"b"""', value: 'a"b' },
+                { name: "for two double quotes in a row", string: '"""a""b"""', value: 'a""b' },
+                { name: "for a double quote at the start", string: '""""a"""', value: '"a' },
+                { name: "for single quotes between double ones", string: '"""a\'\'\'b"""', value: "a'''b" },
+                { name: "for one single quote", string: "'''a'b'''", value: "a'b" },
+                { name: "for two single quotes in a row", string: "'''a''b'''", value: "a''b" },
+                { name: "for a single quote at the start", string: "''''a'''", value: "'a" },
+                { name: "for double quotes between single ones", string: "'''a\"\"\"b'''", value: 'a"""b' },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: testCase.value, lang: null, type: null });
+                });
+            });
+        });
+
+        // string: the literal in the query; value: its value
+        describe("... should decode the escape sequences of a string", () => {
+            [
+                { name: "for a tab", string: '"a\\tb"', value: "a\tb" },
+                { name: "for a backspace", string: '"a\\bb"', value: "a\bb" },
+                { name: "for a line feed", string: '"a\\nb"', value: "a\nb" },
+                { name: "for a carriage return", string: '"a\\rb"', value: "a\rb" },
+                { name: "for a form feed", string: '"a\\fb"', value: "a\fb" },
+                { name: "for a double quote", string: '"a\\"b"', value: 'a"b' },
+                { name: "for a single quote", string: "'a\\'b'", value: "a'b" },
+                { name: "for a backslash", string: '"a\\\\b"', value: "a\\b" },
+                { name: "for a backslash before an n, which is no line feed", string: '"a\\\\nb"', value: "a\\nb" },
+                { name: "for a backslash at the end", string: '"a\\\\"', value: "a\\" },
+                {
+                    name: "for a quote at the end of a long string of double quotes",
+                    string: '"""a\\""""',
+                    value: 'a"',
+                },
+                {
+                    name: "for a quote at the end of a long string of single quotes",
+                    string: "'''a\\''''",
+                    value: "a'",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { ?s ?p " + testCase.string + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual({ token: "literal", value: testCase.value, lang: null, type: null });
+                });
+            });
+        });
+
         it("... should parse a variable with $ as one with ?", () => {
             const result = SparqlParser.parse("SELECT ?s { ?s ?p $o }").units[0];
             const object = result.pattern.patterns[0].triplesContext[0].object;
@@ -166,7 +250,7 @@ describe("SparqlParser", () => {
         describe("... should parse a prefixed name without a local part", () => {
             [
                 { name: "for a prefix", term: "ex:", prefix: "ex" },
-                { name: "for the empty prefix", term: ":", prefix: null },
+                { name: "for the empty prefix", term: ":", prefix: "" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const query = "SELECT ?s { ?s ?p " + testCase.term + " }";
@@ -175,6 +259,71 @@ describe("SparqlParser", () => {
                     const object = result.pattern.patterns[0].triplesContext[0].object;
 
                     expect(object).toEqual({ token: "uri", prefix: testCase.prefix, suffix: "", value: null });
+                });
+            });
+        });
+
+        // pattern: the pattern in the query; object: the object of its first triple in the syntax tree
+        describe("... should parse the name of an IRI or blank node", () => {
+            [
+                {
+                    name: "for a dot inside a local name",
+                    pattern: "?s ?p ex:a.b",
+                    object: { token: "uri", prefix: "ex", suffix: "a.b", value: null },
+                },
+                {
+                    name: "for a dot after a local name, which ends the triple",
+                    pattern: "?s ?p ex:a.",
+                    object: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                },
+                {
+                    name: "for a dot after a local name, before another triple",
+                    pattern: "?s ?p ex:a. ?s ?q ?o",
+                    object: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                },
+                {
+                    name: "for an escaped character, without the backslash",
+                    pattern: "?s ?p ex:a\\.b\\~c",
+                    object: { token: "uri", prefix: "ex", suffix: "a.b~c", value: null },
+                },
+                {
+                    name: "for a colon inside a local name",
+                    pattern: "?s ?p ex:a:b",
+                    object: { token: "uri", prefix: "ex", suffix: "a:b", value: null },
+                },
+                {
+                    name: "for an escaped dot at the end of a local name",
+                    pattern: "?s ?p ex:a\\.",
+                    object: { token: "uri", prefix: "ex", suffix: "a.", value: null },
+                },
+                {
+                    name: "for a percent escape, as written",
+                    pattern: "?s ?p ex:a%20b",
+                    object: { token: "uri", prefix: "ex", suffix: "a%20b", value: null },
+                },
+                {
+                    name: "for a dot inside a prefix",
+                    pattern: "?s ?p ex.a:b",
+                    object: { token: "uri", prefix: "ex.a", suffix: "b", value: null },
+                },
+                {
+                    name: "for a dot inside a blank node label",
+                    pattern: "?s ?p _:a.b",
+                    object: blank("a.b"),
+                },
+                {
+                    name: "for a dot after a blank node label, before another triple",
+                    pattern: "?s ?p _:b. ?s ?q ?o",
+                    object: blank("b"),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT ?s { " + testCase.pattern + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const object = result.pattern.patterns[0].triplesContext[0].object;
+
+                    expect(object).toEqual(testCase.object);
                 });
             });
         });
@@ -318,6 +467,25 @@ describe("SparqlParser", () => {
                     const expected = SparqlParser.parse(testCase.upper);
 
                     expect(result).toEqual(expected);
+                });
+            });
+        });
+
+        // pattern: what follows the triple pattern; token: its kind in the syntax tree
+        describe("... should parse a pattern after an OPTIONAL and a triple pattern with a dot", () => {
+            [
+                { name: "for a group", pattern: "{ ?s ex:r ?x }", token: "groupgraphpattern" },
+                { name: "for a UNION", pattern: "{ ?s ex:r ?x } UNION { ?s ex:t ?x }", token: "graphunionpattern" },
+                { name: "for MINUS", pattern: "MINUS { ?s ex:r ?x }", token: "minusgraphpattern" },
+                { name: "for SERVICE", pattern: "SERVICE ex:g { ?s ex:r ?x }", token: "servicegraphpattern" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const query = "SELECT * { OPTIONAL { ?s ex:p ?o } ?s ex:q ?r . " + testCase.pattern + " }";
+
+                    const result = SparqlParser.parse(query).units[0];
+                    const tokens = result.pattern.patterns.map((pattern) => pattern.token);
+
+                    expect(tokens).toEqual(["optionalgraphpattern", "basicgraphpattern", testCase.token]);
                 });
             });
         });
@@ -483,7 +651,7 @@ describe("SparqlParser", () => {
             const triple = (subject, predicate, object) => ({ subject: subject, predicate: predicate, object: object });
 
             // data: the triples in the query; triples: the same in the syntax tree, in order. The labels of blank nodes
-            // are numbered from _:1 in each query. Each place has a grammar rule of its own.
+            // are numbered from _:1 in each query. WHERE has grammar rules of its own, with property paths.
             describe("... should parse a list of triples", () => {
                 [
                     {
@@ -563,6 +731,107 @@ describe("SparqlParser", () => {
                             triple(blank("_:1"), Q, X),
                         ],
                     },
+                    {
+                        name: "for a collection as subject and object",
+                        data: "(<http://example/o>) <http://example/q> (<http://example/x>)",
+                        triples: [
+                            triple(blank("_:1"), FIRST, O),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:2"), FIRST, X),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(blank("_:1"), Q, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list as subject and object",
+                        data: "[ <http://example/p> <http://example/o> ] <http://example/q> [ <http://example/p> <http://example/x> ]",
+                        triples: [
+                            triple(blank("_:1"), P, O),
+                            triple(blank("_:2"), P, X),
+                            triple(blank("_:1"), Q, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for a predicate list with a final semicolon",
+                        data: "<http://example/s> <http://example/p> <http://example/o> ;",
+                        triples: [triple(S, P, O)],
+                    },
+                    {
+                        name: "for a predicate list with two semicolons in a row",
+                        data: "<http://example/s> <http://example/p> <http://example/o> ; ; <http://example/q> <http://example/x>",
+                        triples: [triple(S, P, O), triple(S, Q, X)],
+                    },
+                    {
+                        name: "for a collection after a semicolon",
+                        data: `<http://example/s> <http://example/p> <http://example/o> ;
+                            <http://example/q> (<http://example/x>)`,
+                        triples: [
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(S, P, O),
+                            triple(S, Q, blank("_:1")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list alone",
+                        data: "[ <http://example/p> <http://example/o> ]",
+                        triples: [triple(blank("_:1"), P, O)],
+                    },
+                    {
+                        name: "for a blank node property list with a final semicolon",
+                        data: "[ <http://example/p> <http://example/o> ; ]",
+                        triples: [triple(blank("_:1"), P, O)],
+                    },
+                    {
+                        name: "for a collection alone, before another triple",
+                        data: "(<http://example/o>) . <http://example/s> <http://example/p> <http://example/o>",
+                        triples: [triple(blank("_:1"), FIRST, O), triple(blank("_:1"), REST, NIL), triple(S, P, O)],
+                    },
+                    {
+                        name: "for a collection at the end of a collection",
+                        data: "<http://example/s> <http://example/p> (<http://example/o> (<http://example/x>))",
+                        triples: [
+                            triple(blank("_:2"), FIRST, O),
+                            triple(blank("_:2"), REST, blank("_:3")),
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:3"), FIRST, blank("_:1")),
+                            triple(blank("_:3"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for a collection at the start of a collection",
+                        data: "<http://example/s> <http://example/p> ((<http://example/x>) <http://example/o>)",
+                        triples: [
+                            triple(blank("_:1"), FIRST, X),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(blank("_:2"), FIRST, blank("_:1")),
+                            triple(blank("_:2"), REST, blank("_:3")),
+                            triple(blank("_:3"), FIRST, O),
+                            triple(blank("_:3"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
+                    {
+                        name: "for an empty collection in a collection",
+                        data: "<http://example/s> <http://example/p> (())",
+                        triples: [
+                            triple(blank("_:1"), FIRST, NIL),
+                            triple(blank("_:1"), REST, NIL),
+                            triple(S, P, blank("_:1")),
+                        ],
+                    },
+                    {
+                        name: "for a blank node property list in a collection",
+                        data: "<http://example/s> <http://example/p> ([ <http://example/q> <http://example/x> ])",
+                        triples: [
+                            triple(blank("_:1"), Q, X),
+                            triple(blank("_:2"), FIRST, blank("_:1")),
+                            triple(blank("_:2"), REST, NIL),
+                            triple(S, P, blank("_:2")),
+                        ],
+                    },
                 ].forEach((testCase) => {
                     describe(testCase.name, () => {
                         it("in WHERE", () => {
@@ -590,6 +859,46 @@ describe("SparqlParser", () => {
                             });
                         });
                     });
+                });
+            });
+
+            // as the W3C erratum errata-query-3 allows
+            it("... should parse a property path in a blank node property list after a semicolon", () => {
+                const query = `SELECT * {
+                    ?s <http://example/p> ?o ; <http://example/q> [ <http://example/p>/<http://example/q> ?x ]
+                }`;
+
+                const result = SparqlParser.parse(query).units[0].pattern.patterns[0].triplesContext;
+
+                expect(result).toEqual([
+                    triple(blank("_:1"), jasmine.objectContaining({ token: "path", kind: "sequence" }), variable("x")),
+                    triple(variable("s"), P, variable("o")),
+                    triple(variable("s"), Q, blank("_:1")),
+                ]);
+            });
+
+            describe("... should parse 20000 triples without a stack overflow", () => {
+                const data = Array.from(
+                    { length: 20000 },
+                    (_, i) => "<http://example/s" + i + "> <http://example/p> <http://example/o>",
+                ).join(" . ");
+
+                it("in WHERE", () => {
+                    const result = SparqlParser.parse("SELECT * { " + data + " }").units[0];
+
+                    expect(result.pattern.patterns[0].triplesContext.length).toBe(20000);
+                });
+
+                it("in INSERT DATA", () => {
+                    const result = SparqlParser.parse("INSERT DATA { " + data + " }").units[0];
+
+                    expect(result.quads.length).toBe(20000);
+                });
+
+                it("in a CONSTRUCT template", () => {
+                    const result = SparqlParser.parse("CONSTRUCT { " + data + " } WHERE {}").units[0];
+
+                    expect(result.template.triplesContext.length).toBe(20000);
                 });
             });
 
@@ -649,6 +958,20 @@ describe("SparqlParser", () => {
 
                 expect(result.template).toEqual({ token: "triplestemplate", triplesContext: triples });
                 expect(result.pattern).toEqual({ token: "basicgraphpattern", triplesContext: triples });
+            });
+
+            describe("... should give CONSTRUCT an empty template and pattern", () => {
+                [
+                    { name: "for an empty template and WHERE", query: "CONSTRUCT {} WHERE {}" },
+                    { name: "for an empty CONSTRUCT WHERE", query: "CONSTRUCT WHERE { }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const result = SparqlParser.parse(testCase.query).units[0];
+
+                        expect(result.template).toEqual({ token: "triplestemplate", triplesContext: [] });
+                        expect(result.pattern).toEqual({ token: "groupgraphpattern", patterns: [], filters: [] });
+                    });
+                });
             });
 
             it("... should join the triple patterns around a FILTER into one basic graph pattern", () => {
@@ -773,17 +1096,154 @@ describe("SparqlParser", () => {
             });
         });
 
-        describe("syntax errors", () => {
-            // the error SparqlParser.parse throws, or null
-            const syntaxError = function (query) {
-                try {
-                    SparqlParser.parse(query);
-                    return null;
-                } catch (e) {
-                    return e;
-                }
-            };
+        // declarations: those of the prologue
+        describe("... should parse an update without operations", () => {
+            [
+                { name: "for an empty text", query: "", declarations: [] },
+                { name: "for whitespace", query: " \n", declarations: [] },
+                { name: "for a comment", query: "# comment", declarations: [] },
+                {
+                    name: "for a BASE and a comment",
+                    query: "BASE <http://example/>\n# comment\n",
+                    declarations: [{ token: "base", value: NS.ex }],
+                },
+                {
+                    name: "for a PREFIX",
+                    query: "PREFIX ex: <http://example/>",
+                    declarations: [{ token: "prefix", prefix: "ex", local: NS.ex }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const prologue = { token: "prologue", declarations: testCase.declarations };
 
+                    const result = SparqlParser.parse(testCase.query);
+
+                    expect(result).toEqual({
+                        token: "query",
+                        kind: "update",
+                        prologue: prologue,
+                        units: [],
+                        prologues: [prologue],
+                    });
+                });
+            });
+        });
+
+        // kinds: the kind of each operation; prefixes: the prefixes declared before each operation
+        describe("... should give each operation of an update its prologue", () => {
+            [
+                {
+                    name: "for a prologue before the first and the last of three operations",
+                    query: `PREFIX a: <http://example/a/>
+                        CREATE GRAPH a:g ;
+                        CLEAR DEFAULT ;
+                        PREFIX b: <http://example/b/> PREFIX c: <http://example/c/>
+                        DROP GRAPH b:g`,
+                    kinds: ["create", "clear", "drop"],
+                    prefixes: [["a"], [], ["b", "c"]],
+                },
+                {
+                    name: "for a prologue after the last operation, which applies to none",
+                    query: "CLEAR DEFAULT ; PREFIX a: <http://example/a/>",
+                    kinds: ["clear"],
+                    prefixes: [[]],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const kinds = result.units.map((unit) => unit.kind);
+                    const prefixes = result.prologues.map((prologue) =>
+                        prologue.declarations.map((declaration) => declaration.prefix),
+                    );
+
+                    expect(kinds).toEqual(testCase.kinds);
+                    expect(prefixes).toEqual(testCase.prefixes);
+                });
+            });
+        });
+
+        // pattern: where the VALUES block is, inside the pattern or after the query; values: the parsed block
+        describe("... should parse a VALUES block as variables and rows, UNDEF as null", () => {
+            const one = { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" };
+            [
+                {
+                    name: "for one variable inside a pattern",
+                    query: "SELECT * { VALUES ?x { 1 <http://example/a> UNDEF } }",
+                    values: {
+                        token: "inlineData",
+                        variables: [variable("x")],
+                        rows: [[one], [parsedIri(NS.ex + "a")], [null]],
+                    },
+                },
+                {
+                    name: "for one variable without values",
+                    query: "SELECT * { VALUES ?x { } }",
+                    values: { token: "inlineData", variables: [variable("x")], rows: [] },
+                },
+                {
+                    name: "for a list of variables, undef in lower case",
+                    query: "SELECT * { VALUES (?a ?b) { (1 UNDEF) (undef <http://example/b>) } }",
+                    values: {
+                        token: "inlineData",
+                        variables: [variable("a"), variable("b")],
+                        rows: [
+                            [one, null],
+                            [null, parsedIri(NS.ex + "b")],
+                        ],
+                    },
+                },
+                {
+                    name: "for no variables after the query",
+                    query: "SELECT * { } VALUES () { () ( ) }",
+                    after: true,
+                    values: { token: "inlineData", variables: [], rows: [[], []] },
+                },
+                {
+                    name: "for one variable after the query",
+                    query: "SELECT * { } VALUES ?x { 1 }",
+                    after: true,
+                    values: { token: "inlineData", variables: [variable("x")], rows: [[one]] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = SparqlParser.parse(testCase.query).units[0];
+                    const values = testCase.after ? unit.values : unit.pattern.patterns[0];
+
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should give a subquery the VALUES block after it", () => {
+            const result = SparqlParser.parse("SELECT * { { SELECT * { } VALUES ?x { 1 } } }");
+            const subquery = result.units[0].pattern.patterns[0];
+
+            expect(subquery.token).toBe("subselect");
+            expect(subquery.values).toEqual({
+                token: "inlineData",
+                variables: [variable("x")],
+                rows: [[{ token: "literal", value: "1", lang: null, type: NS.xsd + "integer" }]],
+            });
+        });
+
+        it("... should give a query without VALUES after it no values", () => {
+            const result = SparqlParser.parse("SELECT * { }");
+            const keys = Object.keys(result);
+
+            expect(result.units[0].values).toBe(undefined);
+            expect(keys).toEqual(["token", "kind", "prologue", "units"]);
+        });
+
+        it("... should parse 20000 update operations without a stack overflow", () => {
+            const query = Array.from({ length: 20000 }, () => "CLEAR DEFAULT").join(" ; ");
+
+            const result = SparqlParser.parse(query);
+
+            expect(result.units.length).toBe(20000);
+            expect(result.prologues.length).toBe(20000);
+        });
+
+        describe("syntax errors", () => {
             // start: the position the error reports
             describe("... should report the position of a syntax error", () => {
                 [
@@ -833,9 +1293,40 @@ describe("SparqlParser", () => {
                         query: "INSERT DATA { <http://example/s> <http://example/p> ",
                         start: { line: 1, column: 53 },
                     },
+                    {
+                        name: "for a semicolon before the first operation, at its start",
+                        query: "; CLEAR DEFAULT",
+                        start: { line: 1, column: 1 },
+                    },
+                    {
+                        name: "for a second semicolon after an operation, at its start",
+                        query: "CLEAR DEFAULT ; ; CLEAR DEFAULT",
+                        start: { line: 1, column: 17 },
+                    },
+                    {
+                        name: "for an error in a later operation, at the wrong term",
+                        query: "CLEAR DEFAULT ;\nCREATE GRAPH 1",
+                        start: { line: 2, column: 14 },
+                    },
+                    {
+                        name: "for a DESCRIBE without a term, at the end of the input",
+                        query: "DESCRIBE ",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for a SERVICE without an endpoint, at the brace",
+                        query: "SELECT * { SERVICE { ?s ?p ?o } }",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
+                        // SPARQL 1.1 has VALUES instead
+                        name: "for the draft keyword BINDINGS, at its start",
+                        query: "SELECT * { ?s ?p ?o } BINDINGS ?o { (1) }",
+                        start: { line: 1, column: 23 },
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
-                        const error = syntaxError(testCase.query);
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
 
                         expect(error && error.name).toBe("SyntaxError");
                         expect(error && error.location && error.location.start).toEqual(
@@ -845,15 +1336,274 @@ describe("SparqlParser", () => {
                 });
             });
 
+            describe("... should reject a name that SPARQL doesn't allow", () => {
+                [
+                    { name: "for an escaped colon in a local name", query: "SELECT * { ?s ?p ex:a\\:b }" },
+                    { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
+                    { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
+                    { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                    });
+                });
+            });
+
+            describe("... should reject a string that SPARQL doesn't allow", () => {
+                [
+                    {
+                        name: "for a double quote right before the end of a long string",
+                        query: 'SELECT * { ?s ?p """a"""" }',
+                    },
+                    {
+                        name: "for a single quote right before the end of a long string",
+                        query: "SELECT * { ?s ?p '''a'''' }",
+                    },
+                    { name: "for a long string closed by two quotes", query: 'SELECT * { ?s ?p """a"" }' },
+                    { name: "for an unknown escape sequence", query: 'SELECT * { ?s ?p "a\\qb" }' },
+                    { name: "for a line break in a short string", query: 'SELECT * { ?s ?p "a\nb" }' },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                    });
+                });
+            });
+
+            // start: the position of the variable
+            describe("... should reject a variable in a DATA block", () => {
+                [
+                    {
+                        name: "for a subject in INSERT DATA",
+                        query: "INSERT DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a predicate in INSERT DATA",
+                        query: "INSERT DATA { ex:s ?p 1 }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 20 },
+                    },
+                    {
+                        name: "for an object with $ in a later triple of INSERT DATA",
+                        query: "INSERT DATA {\n  ex:s ex:p 1 .\n  ex:s ex:p $o\n}",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 3, column: 13 },
+                    },
+                    {
+                        name: "for an object inside [ … ] in INSERT DATA",
+                        query: "INSERT DATA { ex:s ex:p [ ex:q ?o ] }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 32 },
+                    },
+                    {
+                        name: "for a graph in INSERT DATA",
+                        query: "INSERT DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in INSERT DATA",
+                        start: { line: 1, column: 21 },
+                    },
+                    {
+                        name: "for a subject in DELETE DATA",
+                        query: "DELETE DATA { ?s ex:p 1 }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a graph in DELETE DATA after another operation",
+                        query: "CLEAR DEFAULT ; DELETE DATA { GRAPH ?g { ex:s ex:p 1 } }",
+                        message: "Variables are not allowed in DELETE DATA",
+                        start: { line: 1, column: 37 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            // start: the position of the blank node
+            describe("... should reject a blank node in DELETE", () => {
+                [
+                    {
+                        name: "for a label in DELETE DATA",
+                        query: "DELETE DATA { _:b ex:p 1 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for [] in a GRAPH block of DELETE DATA",
+                        query: "DELETE DATA { GRAPH ex:g { ex:s ex:p [] } }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE DATA",
+                        query: "DELETE DATA { [ ex:p 1 ] ex:q 2 }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 15 },
+                    },
+                    {
+                        name: "for a collection in DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p (1 2) }",
+                        message: "Blank nodes are not allowed in DELETE DATA",
+                        start: { line: 1, column: 25 },
+                    },
+                    {
+                        name: "for a label in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p _:b }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for [ … ] in DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p [ ex:q ?o ] }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 24 },
+                    },
+                    {
+                        name: "for a collection in a GRAPH block of DELETE WHERE",
+                        query: "DELETE WHERE { GRAPH ?g { (?x) ex:p ?o } }",
+                        message: "Blank nodes are not allowed in DELETE WHERE",
+                        start: { line: 1, column: 27 },
+                    },
+                    {
+                        name: "for a label in a DELETE template",
+                        query: "DELETE { _:b ex:p ?o } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 10 },
+                    },
+                    {
+                        name: "for [] in a DELETE template before an INSERT template",
+                        query: "WITH ex:g DELETE { ?s ex:p [] } INSERT { ?s ex:p 1 } WHERE { ?s ex:p ?o }",
+                        message: "Blank nodes are not allowed in DELETE",
+                        start: { line: 1, column: 28 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe(testCase.message);
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            describe("... should accept variables and blank nodes outside DATA blocks and DELETE", () => {
+                [
+                    {
+                        name: "for blank nodes in INSERT DATA",
+                        query: "INSERT DATA { _:b ex:p [], [ ex:q 1 ], (1 2) }",
+                    },
+                    {
+                        name: "for blank nodes in the INSERT template and WHERE after a DELETE template",
+                        query: "DELETE { ?s ex:p ?o } INSERT { ?s ex:p _:b, [], (1) } WHERE { ?s ex:p ?o . _:c ex:q [ ex:r (?o) ] }",
+                    },
+                    {
+                        name: "for variables and blank nodes in the operation after DELETE DATA",
+                        query: "DELETE DATA { ex:s ex:p 1 } ; INSERT { _:b ex:p ?o } WHERE { [] ex:p ?o }",
+                    },
+                    {
+                        name: "for blank nodes in the operation after DELETE WHERE",
+                        query: "DELETE WHERE { ?s ex:p ?o } ; INSERT DATA { _:b ex:p 1 }",
+                    },
+                    { name: "for the empty collection in DELETE DATA", query: "DELETE DATA { () ex:p ( ) }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error).toBe(null);
+                    });
+                });
+            });
+
+            // start: the position of the second operator
+            describe("... should reject a second comparison without brackets", () => {
+                [
+                    {
+                        name: "for = after <",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o < 5 = false) }",
+                        start: { line: 1, column: 35 },
+                    },
+                    {
+                        name: "for = after IN",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o IN (1) = true) }",
+                        start: { line: 1, column: 38 },
+                    },
+                    {
+                        name: "for = after NOT IN",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o NOT IN (1) = true) }",
+                        start: { line: 1, column: 42 },
+                    },
+                    {
+                        name: "for IN after =",
+                        query: "SELECT * { ?s ?p ?o FILTER(?o = 1 IN (1)) }",
+                        start: { line: 1, column: 35 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
+            // start: the position of the row
+            describe("... should reject a VALUES row without one value per variable", () => {
+                [
+                    {
+                        name: "for too few values (W3C syn-bad-values-too-few)",
+                        query: "SELECT * WHERE { VALUES (?a ?b) { (1) } }",
+                        start: { line: 1, column: 35 },
+                    },
+                    {
+                        name: "for too many values in a later row after the query",
+                        query: "SELECT * { } VALUES (?a) {\n  (1)\n  (1 2)\n}",
+                        start: { line: 3, column: 3 },
+                    },
+                    {
+                        name: "for a value without variables",
+                        query: "SELECT * { } VALUES () { (1) }",
+                        start: { line: 1, column: 26 },
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, () => {
+                        const error = thrown(() => SparqlParser.parse(testCase.query));
+
+                        expect(error && error.name).toBe("SyntaxError");
+                        expect(error && error.message).toBe("VALUES needs one value per variable in each row");
+                        expect(error && error.location && error.location.start).toEqual(
+                            jasmine.objectContaining(testCase.start),
+                        );
+                    });
+                });
+            });
+
             it("... should name the expected tokens, not the enclosing rule", () => {
-                const error = syntaxError("SELECT ?s WHERE { ?s ?p ?o");
+                const error = thrown(() => SparqlParser.parse("SELECT ?s WHERE { ?s ?p ?o"));
 
                 expect(error && error.message).toContain('"}"');
                 expect(error && error.message).not.toContain("QueryUnit");
             });
 
             it("... should name the expected terms for a missing object", () => {
-                const error = syntaxError("SELECT ?s WHERE { ?s ?p }");
+                const error = thrown(() => SparqlParser.parse("SELECT ?s WHERE { ?s ?p }"));
 
                 expect(error && error.message).toContain("[93] Var");
                 expect(error && error.message).toContain("[119] IRIref");

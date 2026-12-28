@@ -10,31 +10,16 @@
  * the dataset is evaluated on its own, and every solution binds the graph.
  */
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const PropertyPaths = {};
 
-// a Map/Set key for a node
-const nodeKey = function (node) {
-    return typeof node === "number" ? node : "t" + JSON.stringify(node);
-};
-
 const pairKey = function (pair) {
-    return nodeKey(pair[0]) + " " + nodeKey(pair[1]);
+    return Terms.termKey(pair[0]) + " " + Terms.termKey(pair[1]);
 };
 
-const distinctPairs = function (pairs) {
-    const seen = new Set();
-    const acum = [];
-    for (const pair of pairs) {
-        const key = pairKey(pair);
-        if (!seen.has(key)) {
-            seen.add(key);
-            acum.push(pair);
-        }
-    }
-    return acum;
-};
+const distinctPairs = (pairs) => Utils.distinctBy(pairs, pairKey);
 
 // applies fn to the pairs of every graph
 const mapRelation = function (relation, fn) {
@@ -56,16 +41,16 @@ const resolveEndpoint = function (ctx, term, callback) {
         if (term.oid == null) {
             callback({ variable: "blank:" + term.value });
         } else {
-            callback({ node: term.oid !== -1 ? term.oid : { token: "blank", value: term.value } });
+            callback({ node: term.oid !== -1 ? term.oid : Terms.blank(term.value) });
         }
     } else {
         ctx.engine.normalizeTerm(term, ctx.env, false, (oid) => {
             if (oid != null && oid !== -1) {
                 callback({ node: oid });
             } else if (term.token === "uri") {
-                callback({ node: { token: "uri", value: Utils.lexicalFormBaseUri(term, ctx.env) } });
+                callback({ node: Terms.iri(term.value) });
             } else {
-                callback({ node: ctx.engine.lexicon.parseLiteral(Utils.lexicalFormLiteral(term, ctx.env)) });
+                callback({ node: Terms.compactTerm(Terms.canonicalLiteral(term)) });
             }
         });
     }
@@ -94,9 +79,9 @@ const graphKeys = function (ctx, callback) {
 // the solutions of one triple pattern over the path's graph(s), as a relation of the subject and object
 const matchTriple = function (ctx, predicate, callback) {
     const triple = {
-        subject: { token: "var", value: "path:s" },
+        subject: Terms.variable("path:s"),
         predicate: predicate,
-        object: { token: "var", value: "path:o" },
+        object: Terms.variable("path:o"),
     };
     if (ctx.graph != null) {
         triple.graph = Utils.copyTerm(ctx.graph);
@@ -133,7 +118,7 @@ const graphNodes = function (ctx, callback) {
     if (ctx.nodes != null) {
         return callback(null, ctx.nodes);
     }
-    matchTriple(ctx, { token: "var", value: "path:p" }, (err, relation) => {
+    matchTriple(ctx, Terms.variable("path:p"), (err, relation) => {
         if (err != null) {
             return callback(err);
         }
@@ -193,15 +178,11 @@ const reachable = function (adjacency, start) {
 // the transitive closure of a relation (path+), distinct pairs; only from the start nodes or to the end nodes
 const closure = function (pairs, ends) {
     const backwards = ends.starts === undefined && ends.ends !== undefined;
-    const adjacency = new Map();
-    for (const [start, end] of pairs) {
-        const from = backwards ? end : start;
-        const to = backwards ? start : end;
-        if (!adjacency.has(from)) {
-            adjacency.set(from, []);
-        }
-        adjacency.get(from).push(to);
-    }
+    const adjacency = Utils.groupBy(
+        pairs,
+        ([start, end]) => (backwards ? end : start),
+        ([start, end]) => (backwards ? start : end),
+    );
     const starts = ends.starts || ends.ends || Array.from(adjacency.keys());
     const acum = [];
     for (const start of starts) {
@@ -214,17 +195,14 @@ const closure = function (pairs, ends) {
 
 // joins two relations on the end of the first and the start of the second
 const compose = function (left, right) {
-    const byStart = new Map();
-    for (const [start, end] of right) {
-        const key = nodeKey(start);
-        if (!byStart.has(key)) {
-            byStart.set(key, []);
-        }
-        byStart.get(key).push(end);
-    }
+    const byStart = Utils.groupBy(
+        right,
+        ([start]) => Terms.termKey(start),
+        ([, end]) => end,
+    );
     const acum = [];
     for (const [start, middle] of left) {
-        const ends = byStart.get(nodeKey(middle));
+        const ends = byStart.get(Terms.termKey(middle));
         if (ends != null) {
             for (const end of ends) {
                 acum.push([start, end]);
@@ -292,7 +270,7 @@ const evaluate = function (ctx, path, ends, callback) {
                         result.forEach((pairs) => {
                             pairs.forEach((pair) => {
                                 const node = backwards ? pair[0] : pair[1];
-                                nodes.set(nodeKey(node), node);
+                                nodes.set(Terms.termKey(node), node);
                             });
                         });
                         reached = Array.from(nodes.values());
@@ -330,7 +308,7 @@ const evaluate = function (ctx, path, ends, callback) {
 };
 
 const sameNode = function (a, b) {
-    return nodeKey(a) === nodeKey(b);
+    return Terms.termKey(a) === Terms.termKey(b);
 };
 
 /**

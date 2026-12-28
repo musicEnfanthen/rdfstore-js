@@ -51,9 +51,13 @@ export type QueryResult = SelectResult | Graph | boolean | number;
 export interface RDFNode {
     readonly interfaceName: "NamedNode" | "Literal" | "BlankNode";
     readonly nominalValue: string;
-    /** Compares interfaceName and nominalValue; a plain value is compared with `valueOf()`. */
+    /**
+     * Compares interfaceName, nominalValue, the language tag (case-insensitive) and the datatype (a plain
+     * literal equals its `xsd:string` form, as in RDF 1.1); a plain value is compared with `valueOf()`.
+     */
     equals(other: RDFNode | string): boolean;
     toString(): string;
+    /** The term in N-Triples syntax. Throws for a literal with an invalid language tag. */
     toNT(): string;
 }
 
@@ -157,16 +161,30 @@ export interface StoreOptions {
 }
 
 export interface LoadOptions {
-    /** Graph to load into; the default graph if missing. */
+    /** Graph to load into; the default graph if missing. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name. */
     graph?: string;
     /** Base IRI for relative IRIs in the data. */
     baseURI?: string;
     [key: string]: any;
 }
 
-/** A parser for `registerParser`. */
+/**
+ * A term of a parsed quad: a term object as SELECT results give it, or a string form (`{ literal: '"v"@lang' }`,
+ * `{ literal: '"v"^^<datatype>' }`, whose language tag and datatype can't hold a `"`).
+ */
+export type ParsedTerm = BindingValue | { uri: string } | { literal: string } | { blank: string };
+
+/** A quad a parser gives; `graph` is the graph `parse` received, or another one, always an IRI. */
+export interface ParsedQuad {
+    subject: ParsedTerm;
+    predicate: ParsedTerm;
+    object: ParsedTerm;
+    graph: UriValue | { uri: string };
+}
+
+/** A parser for `registerParser`: calls back with the quads; a return value is ignored. */
 export interface Parser {
-    parse(data: any, graph: any, options: any, callback: Callback<any[]>): void;
+    parse(data: any, graph: UriValue, options: any, callback: Callback<ParsedQuad[]>): void;
 }
 
 /** Graph modification event passed to `subscribe` listeners. */
@@ -223,9 +241,10 @@ export declare class Store {
     startObservingNode(nodeUri: string, listener: (node: Graph) => void): void;
     startObservingNode(nodeUri: string, graphUri: string, listener: (node: Graph) => void): void;
     stopObservingNode(listener: (node: Graph) => void): void;
-    startObservingQuery(
+    /** The listener gets the query's result as `execute` gives it: pass e.g. `boolean` as type argument for ASK. */
+    startObservingQuery<R = SelectResult>(
         query: string,
-        listener: (bindings: SelectResult) => void,
+        listener: (result: R) => void,
         ready?: (err: Error | null) => void,
     ): void;
     stopObservingQuery(query: string): void;

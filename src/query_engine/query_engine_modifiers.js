@@ -1,52 +1,16 @@
 "use strict";
 
-const QueryEngineGroupPlan = require("./query_engine_group_plan");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../query_filters/query_filters");
+const { AbstractQueryTree } = require("../sparql/abstract_query_tree");
+const GroupCheck = require("../sparql/group_check");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 const QueryEngineModifiers = {};
 
+// DISTINCT keeps the first of equal solutions, in their order
 QueryEngineModifiers.applyModifier = function (modifier, projectedBindings) {
-    if (modifier == "DISTINCT") {
-        const map = {};
-        const result = [];
-        for (const bindings of projectedBindings) {
-            let key = "";
-
-            // if no projection variables hash is passed, all the bound
-            // variable in the current bindings will be used.
-            for (const p in bindings) {
-                // hashing the object
-                const obj = bindings[p];
-                if (obj == null) {
-                    key = key + p + "null";
-                } else if (obj.token == "literal") {
-                    if (obj.value != null) {
-                        key = key + obj.value;
-                    }
-                    if (obj.lang != null) {
-                        key = key + obj.lang;
-                    }
-                    if (obj.type != null) {
-                        key = key + obj.type;
-                    }
-                } else if (obj.value) {
-                    key = key + p + obj.value;
-                } else {
-                    key = key + p + obj;
-                }
-            }
-
-            if (map[key] == null) {
-                // this will preserve the order in projectedBindings
-                result.push(bindings);
-                map[key] = true;
-            }
-        }
-        return result;
-    } else {
-        return projectedBindings;
-    }
+    return modifier == "DISTINCT" ? Utils.distinctBy(projectedBindings, Terms.solutionKey) : projectedBindings;
 };
 
 QueryEngineModifiers.applyLimitOffset = function (offset, limit, bindings) {
@@ -150,15 +114,16 @@ QueryEngineModifiers.compareFilteredBindings = function (a, b, order, env) {
     return 0;
 };
 
-// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY). Expressions are
-// evaluated on the terms of the variables they use, not on OIDs; an error leaves the alias unbound.
+// Adds the SELECT aliases to copies of the solutions (SPARQL 1.1 Extend, before ORDER BY), in order, so that an
+// expression sees the aliases before it. Expressions are evaluated on the terms of the variables they use, not on
+// OIDs; an error leaves the alias unbound.
 QueryEngineModifiers.extendBindings = function (projection, results, dataset, env, callback) {
     const aliased = [];
     const used = [];
     for (let j = 0; projection[0].kind !== "*" && j < projection.length; j++) {
         if (projection[j].kind === "aliased") {
             aliased.push(projection[j]);
-            QueryEngineGroupPlan.expressionVariables(projection[j].expression, used);
+            GroupCheck.expressionVariables(projection[j].expression, used);
         }
     }
     if (aliased.length === 0) {
@@ -172,16 +137,19 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
         return usedResult;
     });
     this.copyDenormalizedBindings(usedBindings, env.outCache, (denormResults) => {
-        const expressionEnv = { blanks: {}, outCache: {}, namespaces: env.namespaces, base: env.base };
+        const expressionEnv = { blanks: {}, outCache: {} };
         const extended = [];
-        for (let i = 0; i < results.length; i++) {
+        for (const [i, result] of results.entries()) {
             const extendedResult = {};
-            for (const p in results[i]) {
-                extendedResult[p] = results[i][p];
+            for (const p in result) {
+                extendedResult[p] = result[p];
             }
+            const scope = denormResults[i];
             for (const item of aliased) {
-                const ebv = QueryFilters.runFilter(item.expression, denormResults[i], this, dataset, expressionEnv);
-                extendedResult[item.alias.value] = QueryFilters.isEbvError(ebv) ? null : QueryFilters.resultTerm(ebv);
+                const ebv = QueryFilters.runFilter(item.expression, scope, this, dataset, expressionEnv);
+                const value = QueryFilters.isEbvError(ebv) ? null : Terms.resultTerm(ebv);
+                extendedResult[item.alias.value] = value;
+                scope[item.alias.value] = value;
             }
             extended.push(extendedResult);
         }
@@ -190,14 +158,19 @@ QueryEngineModifiers.extendBindings = function (projection, results, dataset, en
     });
 };
 
-QueryEngineModifiers.projectBindings = function (projection, results) {
-    if (projection[0].kind === "*") {
+/**
+ * The solutions of a SELECT unit with only the variables it projects (AbstractQueryTree.projectedVariables), in that
+ * order; a variable a solution doesn't bind is undefined, which the caller gets as null. The solutions of the other
+ * units (ASK, CONSTRUCT, the WHERE part of an update) stay as they are.
+ */
+QueryEngineModifiers.projectBindings = function (unit, results) {
+    if (unit.kind !== "select") {
         return results;
     }
+    const names = AbstractQueryTree.projectedVariables(unit);
     return results.map((result) => {
         const projected = {};
-        for (const item of projection) {
-            const name = item.kind === "aliased" ? item.alias.value : item.value.value;
+        for (const name of names) {
             projected[name] = result[name];
         }
         return projected;

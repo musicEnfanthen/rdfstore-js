@@ -1,9 +1,54 @@
 "use strict";
 
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../query_filters/query_filters");
+const { QueryPlan } = require("../query_plan/query_plan");
+const Terms = require("../terms");
 const Utils = require("../utils");
 
+const QueryEngineGroupPlan = require("./query_engine_group_plan");
+
 const QueryEngineGrouping = {};
+
+// The rows of a grouped SELECT (`group` from GroupCheck.implicitGroup; its projection checked by
+// AbstractQueryTree.parseSelect) over its solutions: one per group that passes HAVING, ordered, projected and
+// modified. Calls back with { bindings, denorm: true }, as the rows hold terms.
+QueryEngineGrouping.selectGroups = function (unit, group, solutions, dataset, env, callback) {
+    const plan = QueryEngineGroupPlan.planGroups(group, unit.projection, unit.having, unit.order);
+    this.groupSolution(solutions, group, dataset, env, (groups) => {
+        this.groupScopes(plan, groups, dataset, env, (scopes) => {
+            const joined = unit.values == null ? scopes : this.joinGroupValues(plan, scopes, unit.values, dataset, env);
+            this.applyOrderBy(plan.order, joined, dataset, env, (orderedScopes) => {
+                const rows = this.projectBindings(unit, orderedScopes);
+                const modifiedRows = this.applyModifier(unit.modifier, rows);
+                callback(null, {
+                    bindings: this.applyLimitOffset(unit.offset, unit.limit, modifiedRows),
+                    denorm: true,
+                });
+            });
+        });
+    });
+};
+
+// The scope of each group (groupScope), in order, without the groups that fail a HAVING condition.
+QueryEngineGrouping.groupScopes = function (plan, groups, dataset, env, callback) {
+    const scopes = [];
+    Utils.eachSeries(
+        groups,
+        (solutions, k) => {
+            this.copyDenormalizedBindings(solutions, env.outCache, (denormGroup) => {
+                const scope = this.groupScope(plan, denormGroup, dataset, env);
+                const passes = plan.having.every(
+                    (having) => QueryFilters.ebv(QueryFilters.runFilter(having, scope, this, dataset, env)) === true,
+                );
+                if (passes) {
+                    scopes.push(scope);
+                }
+                k();
+            });
+        },
+        () => callback(scopes),
+    );
+};
 
 QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv, callback) {
     const order = [];
@@ -59,7 +104,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                         );
                                         if (!QueryFilters.isEbvError(filterResultEbv)) {
                                             currentBindings[currentOrderClause.alias.value] =
-                                                QueryFilters.resultTerm(filterResultEbv);
+                                                Terms.resultTerm(filterResultEbv);
                                         } else {
                                             mustAddBindings = false;
                                         }
@@ -83,7 +128,7 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                                     queryEnv,
                                 );
                                 if (!QueryFilters.isEbvError(filterResultEbv)) {
-                                    currentBindings[orderVariable] = filterResultEbv;
+                                    currentBindings[orderVariable] = Terms.resultTerm(filterResultEbv);
                                 } else {
                                     mustAddBindings = false;
                                 }
@@ -109,27 +154,12 @@ QueryEngineGrouping.groupSolution = function (bindings, group, dataset, queryEnv
                  */
                 const dups = {};
                 for (const filteredBinding of filteredBindings) {
-                    // one entry per group clause, so ("a","bc") and ("ab","c") or 1 and "1" stay apart;
-                    // a single OID keeps its plain key and with it the previous (numeric) group order
-                    const keyParts = [];
-                    for (const groupVar of order) {
-                        const maybeObject = filteredBinding[groupVar];
-                        if (maybeObject == null) {
-                            keyParts.push(null);
-                        } else if (typeof maybeObject === "object") {
-                            keyParts.push([
-                                maybeObject.token,
-                                maybeObject.value,
-                                maybeObject.type || null,
-                                maybeObject.lang || null,
-                            ]);
-                        } else {
-                            keyParts.push(maybeObject);
-                        }
-                    }
+                    // one entry per group clause, so ("a","bc") and ("ab","c") stay apart; a single OID keeps its
+                    // plain key, so such groups come in the order of their OIDs
+                    const keyParts = order.map((groupVar) => Terms.termKey(filteredBinding[groupVar]));
                     const key =
-                        keyParts.length === 1 && typeof keyParts[0] !== "object"
-                            ? String(keyParts[0])
+                        keyParts.length === 1 && typeof filteredBinding[order[0]] === "number"
+                            ? keyParts[0]
                             : JSON.stringify(keyParts);
 
                     if (dups[key] == null) {
@@ -171,17 +201,44 @@ QueryEngineGrouping.groupScope = function (plan, denormGroup, dataset, env) {
             scope[aggregate.name] = value;
         }
     }
+    projectScope(this, plan, scope, denormGroup, dataset, env);
+    return scope;
+};
+
+/**
+ * Binds the projected names of the plan in a scope, in order; an error leaves a name unbound. A single aggregate is
+ * computed over denormGroup; without it (null) the aggregates are kept and only the expressions are evaluated. A
+ * projected variable that is no group variable is one of the VALUES after the query: only the join binds it.
+ */
+const projectScope = function (engine, plan, scope, denormGroup, dataset, env) {
     for (const projected of plan.projection) {
-        const value =
-            projected.expression == null
-                ? QueryFilters.runAggregator(projected.item, denormGroup, this, dataset, env)
-                : QueryFilters.runFilter(projected.expression, scope, this, dataset, env);
-        // an error leaves the variable unbound
-        if (!QueryFilters.isEbvError(value)) {
-            scope[projected.name] = QueryFilters.resultTerm(value);
+        let value;
+        if (projected.expression != null) {
+            value = QueryFilters.runFilter(projected.expression, scope, engine, dataset, env);
+        } else if (denormGroup != null && (projected.item.kind !== "var" || plan.groupVars.includes(projected.name))) {
+            value = QueryFilters.runAggregator(projected.item, denormGroup, engine, dataset, env);
+        } else {
+            continue;
+        }
+        if (QueryFilters.isEbvError(value)) {
+            delete scope[projected.name];
+        } else {
+            scope[projected.name] = Terms.resultTerm(value);
         }
     }
-    return scope;
+};
+
+/**
+ * The scopes of the groups joined with the rows of the VALUES after the query, which comes after HAVING and before the
+ * SELECT expressions (SPARQL 1.1 18.2.4.3): the expressions are evaluated again on the joined scopes. Both sides hold
+ * terms.
+ */
+QueryEngineGrouping.joinGroupValues = function (plan, scopes, values, dataset, env) {
+    const joined = QueryPlan.joinBindings(scopes, QueryPlan.valuesBindings(values));
+    for (const scope of joined) {
+        projectScope(this, plan, scope, null, dataset, env);
+    }
+    return joined;
 };
 
 module.exports = QueryEngineGrouping;

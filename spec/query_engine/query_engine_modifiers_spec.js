@@ -1,6 +1,14 @@
 const QueryEngineModifiers = require("../../src/query_engine/query_engine_modifiers");
 
-const { createEngine, engineWith, queryEnv, queryRows, selectUnit, withPrefixes } = require("../helpers/engine_helper");
+const {
+    createEngine,
+    engineWith,
+    executableUnit,
+    queryEnv,
+    queryRows,
+    selectUnit,
+    withPrefixes,
+} = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, iri, literal, NS } = require("../helpers/term_helper");
 
@@ -132,6 +140,41 @@ describe("QueryEngineModifiers", () => {
                 { name: "for an unbound and a bound value", solutions: [{ x: null }, { x: literal("a") }], count: 2 },
                 { name: "for equal stored term IDs", solutions: [{ x: 1 }, { x: 1 }], count: 1 },
                 { name: "for different stored term IDs", solutions: [{ x: 1 }, { x: 2 }], count: 2 },
+                {
+                    name: "for the same texts split differently between two variables",
+                    solutions: [
+                        { x: literal("ab"), y: literal("c") },
+                        { x: literal("a"), y: literal("bc") },
+                    ],
+                    count: 2,
+                },
+                {
+                    name: "for a literal with a language and one with the tag in its text",
+                    solutions: [{ x: literal("a", null, "en") }, { x: literal("aen") }],
+                    count: 2,
+                },
+                {
+                    name: "for the same value bound to different variables",
+                    solutions: [
+                        { x: literal("a"), y: null },
+                        { x: null, y: literal("a") },
+                    ],
+                    count: 2,
+                },
+                { name: "for different values that are no terms", solutions: [{ x: "a" }, { x: "b" }], count: 2 },
+                {
+                    name: "for a computed number and its stored form",
+                    solutions: [
+                        { x: literal(Number.POSITIVE_INFINITY, NS.xsd + "double") },
+                        { x: literal("INF", NS.xsd + "double") },
+                    ],
+                    count: 1,
+                },
+                {
+                    name: "for a simple literal and its xsd:string form",
+                    solutions: [{ x: literal("a") }, { x: literal("a", NS.xsd + "string") }],
+                    count: 1,
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = QueryEngineModifiers.applyModifier("DISTINCT", testCase.solutions);
@@ -166,6 +209,45 @@ describe("QueryEngineModifiers", () => {
                 const rows = await prefixed.queryRows(engine, query, ["name"]);
 
                 expect(rows).toEqual(["name=Alice"]);
+            });
+
+            // query: SELECT DISTINCT over expression aliases; rows: the solutions it keeps, sorted (a row has no
+            // language tag)
+            describe("... should keep different solutions of expression aliases apart with DISTINCT", () => {
+                [
+                    {
+                        name: "for the same texts split differently between two variables",
+                        query: "SELECT DISTINCT (STR(?a) AS ?x) (STR(?b) AS ?y) { ?s :p ?a ; :q ?b }",
+                        variables: ["x", "y"],
+                        rows: ["x=a y=bc", "x=ab y=c"],
+                    },
+                    {
+                        name: "for a literal with a language and one with the tag in its text",
+                        query: "SELECT DISTINCT (?a AS ?x) { ?s :r ?a }",
+                        variables: ["x"],
+                        rows: ["x=a", "x=aen"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(
+                            ':s1 :p "ab" ; :q "c" . :s2 :p "a" ; :q "bc" . :s3 :r "a"@en . :s4 :r "aen"',
+                        );
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        const sorted = [...rows].sort();
+
+                        expect(sorted).toEqual(testCase.rows);
+                    });
+                });
+            });
+
+            it("... should keep one of a simple literal and its xsd:string form with DISTINCT", async () => {
+                const engine = await createEngine();
+                const query = 'SELECT DISTINCT ?x { { BIND("a" AS ?x) } UNION { BIND("a"^^xsd:string AS ?x) } }';
+
+                const rows = await queryRows(engine, query, ["x"]);
+
+                expect(rows).toEqual(["x=a"]);
             });
         });
     });
@@ -443,13 +525,15 @@ describe("QueryEngineModifiers", () => {
         });
 
         describe("via a query", () => {
-            // query: orders the values of ?v; rows: the expected results, in order
+            // query: orders the values of ?v; rows: the expected results, in order. The store holds an xsd:string as a
+            // simple literal: a cast of a tagged literal gives the xsd:string form, which results give as a simple
+            // literal (sorted as a typed literal, it would come after "b").
             describe("... should order typed literals by value (OrderByTypedValues)", () => {
                 [
                     {
                         name: "for xsd:string together with simple literals, by value, not by lexical form",
-                        query: "SELECT ?v { :a :s ?v } ORDER BY ?v",
-                        rows: ["v=a^^string", "v=ab^^string", "v=b"],
+                        query: "SELECT ?v { { :a :s ?v } UNION { :a :c ?o BIND(xsd:string(STR(?o)) AS ?v) } } ORDER BY ?v",
+                        rows: ["v=a", "v=ab", "v=b"],
                     },
                     {
                         name: "for invalid dates by lexical form, whatever the input order",
@@ -469,7 +553,7 @@ describe("QueryEngineModifiers", () => {
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await engineWith(`
-                            :a :s "ab"^^xsd:string , "b" , "a"^^xsd:string .
+                            :a :s "b" ; :c "ab"@de , "a"@de .
                             :a :x "foo"^^xsd:date , "2020-01-01"^^xsd:date , "bar"^^xsd:date .
                             :a :b "1"^^xsd:boolean , "false"^^xsd:boolean .
                             :a :t "2020-01-01T10:00:00+05:00"^^xsd:dateTime , "2020-01-01T06:00:00Z"^^xsd:dateTime
@@ -482,7 +566,9 @@ describe("QueryEngineModifiers", () => {
                 });
             });
 
-            // unbound values and blank nodes are equal among themselves: the second key ?s decides
+            // unbound values and blank nodes are equal among themselves: the second key ?s decides. The xsd:string of
+            // :s3 comes from a cast of a tagged literal, as the store holds an xsd:string as a simple literal; results
+            // give it as a simple literal.
             describe("... should order unbound values, blank nodes, IRIs, simple literals, then typed literals (OrderByKinds)", () => {
                 [
                     {
@@ -494,7 +580,7 @@ describe("QueryEngineModifiers", () => {
                             "s=s5 o=_:",
                             "s=s8 o=_:",
                             "s=s4 o=iri",
-                            "s=s3 o=a^^string",
+                            "s=s3 o=a",
                             "s=s2 o=b",
                             "s=s9 o=c",
                             "s=s1 o=2^^integer",
@@ -507,7 +593,7 @@ describe("QueryEngineModifiers", () => {
                             "s=s1 o=2^^integer",
                             "s=s9 o=c",
                             "s=s2 o=b",
-                            "s=s3 o=a^^string",
+                            "s=s3 o=a",
                             "s=s4 o=iri",
                             "s=s5 o=_:",
                             "s=s8 o=_:",
@@ -520,7 +606,7 @@ describe("QueryEngineModifiers", () => {
                         const engine = await engineWith(`
                             :s1 :v 2 .
                             :s2 :v "b" .
-                            :s3 :v "a"^^xsd:string .
+                            :s3 :w "a"@de .
                             :s4 :v :iri .
                             :s5 :v _:b .
                             :s6 :p :x .
@@ -531,7 +617,8 @@ describe("QueryEngineModifiers", () => {
 
                         const rows = await queryRows(
                             engine,
-                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { ?s :v ?o } } ORDER BY " + testCase.order,
+                            "SELECT ?s ?o { ?s ?p ?any OPTIONAL { { ?s :v ?o } UNION { ?s :w ?a BIND(xsd:string(STR(?a)) AS ?o) } } } ORDER BY " +
+                                testCase.order,
                             ["s", "o"],
                         );
 
@@ -581,7 +668,71 @@ describe("QueryEngineModifiers", () => {
             expect(result).toEqual([{ x: iri(NS.ex + "a"), e: null }]);
         });
 
+        // query: a SELECT whose second expression uses the alias of the first; extended: the solution over x = 1
+        describe("... should evaluate an expression on the aliases before it", () => {
+            [
+                {
+                    name: "for an alias",
+                    query: "SELECT (STR(?x) AS ?k) (?k AS ?m) {}",
+                    extended: { x: literal("1", NS.xsd + "integer"), k: literal("1"), m: literal("1") },
+                },
+                {
+                    name: "for an expression over an alias",
+                    query: "SELECT (?x + 1 AS ?k) (?k + 1 AS ?m) {}",
+                    extended: {
+                        x: literal("1", NS.xsd + "integer"),
+                        k: literal("2", NS.xsd + "integer"),
+                        m: literal("3", NS.xsd + "integer"),
+                    },
+                },
+                {
+                    name: "for an alias left unbound by an error",
+                    query: "SELECT (LANG(<http://example/a>) AS ?k) (BOUND(?k) AS ?m) {}",
+                    extended: {
+                        x: literal("1", NS.xsd + "integer"),
+                        k: null,
+                        m: literal("false", NS.xsd + "boolean"),
+                    },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const projection = selectUnit(testCase.query).projection;
+
+                    const result = await extendBindingsPromise(engine, projection, [
+                        { x: literal("1", NS.xsd + "integer") },
+                    ]);
+
+                    expect(result).toEqual([testCase.extended]);
+                });
+            });
+        });
+
         describe("via a query", () => {
+            // rows: the results over :a :p 1 (#542)
+            describe("... should evaluate an expression on the aliases before it (projexp03)", () => {
+                [
+                    {
+                        name: "for an alias",
+                        query: "SELECT (STR(?o) AS ?k) (?k AS ?m) { ?s :p ?o }",
+                        rows: ["k=1 m=1"],
+                    },
+                    {
+                        name: "for an expression over an alias",
+                        query: "SELECT (?o + 1 AS ?k) (?k + 1 AS ?m) { ?s :p ?o }",
+                        rows: ["k=2^^integer m=3^^integer"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const rows = await queryRows(engine, testCase.query, ["k", "m"]);
+
+                        expect(rows).toEqual(testCase.rows);
+                    });
+                });
+            });
+
             it("... should order by a projected expression (OrderByProjectedExpression)", async () => {
                 const engine = await engineWith(":b :p 2 . :c :p 3 . :d :p :u");
 
@@ -623,18 +774,10 @@ describe("QueryEngineModifiers", () => {
     });
 
     describe("#projectBindings()", () => {
-        it("... should return the solutions unchanged for SELECT *", () => {
-            const solutions = [{ x: 1, y: 2 }];
-
-            const result = QueryEngineModifiers.projectBindings(selectUnit("SELECT * {}").projection, solutions);
-
-            expect(result).toBe(solutions);
-        });
-
         it("... should keep only the projected variables and aliases, in projection order", () => {
-            const projection = selectUnit("SELECT ?s ?x (STR(?x) AS ?a) {}").projection;
+            const unit = executableUnit("SELECT ?s ?x (STR(?x) AS ?a) {}");
 
-            const result = QueryEngineModifiers.projectBindings(projection, [{ x: 1, a: 2, other: 3, s: 4 }]);
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1, a: 2, other: 3, s: 4 }]);
             const names = Object.keys(result[0]);
 
             expect(result).toEqual([{ s: 4, x: 1, a: 2 }]);
@@ -642,13 +785,40 @@ describe("QueryEngineModifiers", () => {
         });
 
         it("... should project a variable missing from the solution as undefined", () => {
-            const projection = selectUnit("SELECT ?x ?missing {}").projection;
+            const unit = executableUnit("SELECT ?x ?missing {}");
 
-            const result = QueryEngineModifiers.projectBindings(projection, [{ x: 1 }]);
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1 }]);
             const names = Object.keys(result[0]);
 
             expect(names).toEqual(["x", "missing"]);
             expect(result[0].missing).toBe(undefined);
+        });
+
+        it("... should project the variables in scope of the pattern for SELECT *, in order, missing ones as undefined", () => {
+            const unit = executableUnit("SELECT * { ?s :p ?x OPTIONAL { ?s :q ?y } }");
+
+            const result = QueryEngineModifiers.projectBindings(unit, [{ x: 1, other: 2, s: 3 }]);
+            const names = Object.keys(result[0]);
+
+            expect(names).toEqual(["s", "x", "y"]);
+            expect(result[0].y).toBe(undefined);
+        });
+
+        describe("... should return the solutions of other units unchanged", () => {
+            [
+                { name: "for ASK", query: "ASK { ?s :p ?o }" },
+                { name: "for CONSTRUCT", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }" },
+                { name: "for the WHERE part of an update", query: "DELETE { ?s :p ?o } WHERE { ?s :p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = executableUnit(testCase.query);
+                    const solutions = [{ s: 1 }];
+
+                    const result = QueryEngineModifiers.projectBindings(unit, solutions);
+
+                    expect(result).toBe(solutions);
+                });
+            });
         });
     });
 });

@@ -1,4 +1,4 @@
-const QueryPlan = require("../../src/query_plan/query_plan").QueryPlan;
+const { QueryPlan } = require("../../src/query_plan/query_plan");
 const QueryPlanBgp = require("../../src/query_plan/query_plan_bgp");
 
 const { engineWith, patternInput, queryResults, solutionRows } = require("../helpers/engine_helper");
@@ -82,17 +82,6 @@ describe("QueryPlanBgp", () => {
             const bindings = QueryPlan.buildBindingsFromRange(null, bgp);
 
             expect(bindings).toEqual([]);
-        });
-
-        it("... should take the triple pattern from its value (a form no caller passes)", () => {
-            const bgp = { value: quad(variable("s"), iri(NS.ex + "p"), variable("o")) };
-
-            const bindings = QueryPlan.buildBindingsFromRange(RANGE, bgp);
-
-            expect(bindings).toEqual([
-                { s: 1, o: 3 },
-                { s: 4, o: 4 },
-            ]);
         });
 
         describe("via a query", () => {
@@ -223,6 +212,17 @@ describe("QueryPlanBgp", () => {
                     from: G2,
                     bgp: quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g1")),
                 },
+                // no query reaches these: the parser gives no term that the engine can't normalize
+                {
+                    name: "under a graph variable for a term it can't normalize",
+                    from: G1 + " " + G2,
+                    bgp: quad(variable("s"), unknownTerm(), variable("o"), variable("g")),
+                },
+                {
+                    name: "under a graph IRI for a term it can't normalize",
+                    from: G1 + " " + G2,
+                    bgp: quad(variable("s"), unknownTerm(), variable("o"), iri(NS.ex + "g1")),
+                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
@@ -235,20 +235,20 @@ describe("QueryPlanBgp", () => {
             });
         });
 
-        // no query reaches these: the parser gives no term that the engine can't normalize
-        describe("... should call back with null for a term it can't normalize", () => {
+        // from: the FROM clauses of the dataset; graph: the graph of the pattern
+        describe("... should leave the graph of the pattern unchanged", () => {
             [
-                { name: "for a pattern under a graph variable", graph: variable("g") },
-                { name: "for a pattern under a graph IRI", graph: iri(NS.ex + "g1") },
+                { name: "for the default graph", from: "FROM <http://example/g1>", graph: null },
+                { name: "for a graph variable", from: G1 + " " + G2, graph: variable("g") },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
-                    const input = await patternInput(engine, "SELECT * " + G1 + " " + G2 + " {}");
-                    const bgp = quad(variable("s"), unknownTerm(), variable("o"), testCase.graph);
+                    const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
+                    const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"), testCase.graph);
 
-                    const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
+                    await executeBGPDatasetsPromise(engine, bgp, input);
 
-                    expect(solutions).toBe(null);
+                    expect(bgp.graph).toEqual(testCase.graph);
                 });
             });
         });
@@ -307,14 +307,6 @@ describe("QueryPlanBgp", () => {
             const variables = QueryPlan.variablesInBGP(bgp);
 
             expect(variables).toEqual(["stored"]);
-        });
-
-        it("... should take the triple pattern from its value (a form no caller passes)", () => {
-            const bgp = { value: quad(variable("s"), iri(NS.ex + "p"), variable("o")) };
-
-            const variables = QueryPlan.variablesInBGP(bgp);
-
-            expect(variables).toEqual(["s", "o"]);
         });
     });
 });

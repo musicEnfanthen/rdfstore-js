@@ -1,7 +1,9 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
-const InMemoryLexicon = require("./lexicon").Lexicon;
+
+const { Lexicon: InMemoryLexicon } = require("./lexicon");
 
 /**
  * Temporal implementation of the lexicon
@@ -12,7 +14,7 @@ const PersistentLexicon = function (callback, dbName) {
 
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
     this.oidCounter = 1;
 
     this.dbName = dbName || "rdfstorejs";
@@ -236,21 +238,33 @@ PersistentLexicon.prototype.resolveLiteral = function (literal, callback) {
 };
 
 /**
- * Transforms a literal string into a token object.
- * @param literalString
- * @returns A token object with the parsed literal.
- */
-PersistentLexicon.prototype.parseLiteral = function (literalString) {
-    return InMemoryLexicon.prototype.parseLiteral(literalString);
-};
-
-/**
  * Parses a literal URI string into a token object
  * @param uriString
  * @returns A token object with the parsed URI.
  */
 PersistentLexicon.prototype.parseUri = function (uriString) {
     return InMemoryLexicon.prototype.parseUri(uriString);
+};
+
+// An error of retrieve, also as a warning: the callers take one argument, so the warning is its only trace
+const warnedError = function (message) {
+    console.warn(message);
+    return new Error(message);
+};
+
+// Calls back with the literal of a stored lexicon key (see Terms.canonicalLiteralKey, a JSON array); a key of an
+// earlier version (the quoted literal, '"x"@en') is an error
+const retrieveLiteral = function (key, callback) {
+    if (key.startsWith("[")) {
+        callback(Terms.canonicalLiteralFromKey(key));
+    } else {
+        callback(
+            null,
+            warnedError(
+                "A literal stored by an earlier version of the store: open it with overwrite: true and load its data again",
+            ),
+        );
+    }
 };
 
 /**
@@ -263,13 +277,7 @@ PersistentLexicon.prototype.parseUri = function (uriString) {
  */
 PersistentLexicon.prototype.retrieve = function (oid, callback) {
     if (oid === this.defaultGraphOid) {
-        callback({
-            token: "uri",
-            value: this.defaultGraphUri,
-            prefix: null,
-            suffix: null,
-            defaultGraph: true,
-        });
+        callback({ ...Terms.iri(this.defaultGraphUri), defaultGraph: true });
     } else {
         const transaction = this.db.transaction(["components"]);
         const request = transaction.objectStore("components").get(oid);
@@ -277,16 +285,13 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
             if (event.target.result != null) {
                 if (event.target.result.label != null) {
                     const label = "_:" + event.target.result.id;
-                    callback({ token: "blank", value: label });
+                    callback(Terms.blank(label));
                 } else if (event.target.result.uri != null) {
                     callback(this.parseUri(event.target.result.value.slice(3, event.target.result.value.length)));
                 } else if (event.target.result.literal != null) {
-                    callback(this.parseLiteral(event.target.result.value.slice(3, event.target.result.value.length)));
+                    retrieveLiteral(event.target.result.value.slice(3), callback);
                 } else {
-                    const error = new Error("Unknown type of component " + JSON.stringify(event.target.result));
-                    // the callers take one argument, so this warning is the only trace of the error
-                    console.warn(error.message);
-                    callback(null, error);
+                    callback(null, warnedError("Unknown type of component " + JSON.stringify(event.target.result)));
                 }
             } else {
                 callback(null, null);
@@ -305,7 +310,7 @@ PersistentLexicon.prototype.retrieve = function (oid, callback) {
 PersistentLexicon.prototype.clear = function (callback) {
     this.defaultGraphOid = 0;
     this.defaultGraphUri = "https://github.com/antoniogarrote/rdfstore-js#default_graph";
-    this.defaultGraphUriTerm = { token: "uri", prefix: null, suffix: null, value: this.defaultGraphUri };
+    this.defaultGraphUriTerm = Terms.iri(this.defaultGraphUri);
 
     const transaction = this.db.transaction(["components"], "readwrite");
     const components = transaction.objectStore("components");

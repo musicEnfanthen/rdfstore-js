@@ -6,7 +6,7 @@ const Utils = require("../src/utils");
 
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection } = require("./helpers/promises_helper");
-const { blank, errorTerm, iri, literal, NS, variable } = require("./helpers/term_helper");
+const { iri, literal, NS, variable } = require("./helpers/term_helper");
 
 const UTILS_FILE = require.resolve("../src/utils");
 
@@ -45,17 +45,16 @@ describe("Utils", () => {
             exported: [
                 "copyTerm",
                 "copyTree",
-                "each",
+                "distinctBy",
                 "eachSeries",
-                "forEach",
+                "groupBy",
                 "guid",
-                "hashTerm",
                 "include",
+                "isIri",
+                "isLanguageTag",
                 "isWorker",
                 "keys",
                 "lexicalFormBaseUri",
-                "lexicalFormLiteral",
-                "map",
                 "nextTick",
                 "normalizeUnicodeLiterals",
                 "once",
@@ -65,7 +64,6 @@ describe("Utils", () => {
                 "reject",
                 "remove",
                 "resolveIri",
-                "resultTerm",
                 "seq",
                 "splitISO8601",
                 "toError",
@@ -136,22 +134,23 @@ describe("Utils", () => {
         });
     });
 
-    describe("#each()", () => {
-        [
-            { name: "... should call the function with each element of an array", xs: ["a", "b"] },
-            {
-                name: "... should call the function with each element of an array-like object",
-                xs: { 0: "a", 1: "b", length: 2 },
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const f = jasmine.createSpy("f");
+    describe("#distinctBy()", () => {
+        it("... should keep the first item of each key, in the order of the items", () => {
+            const items = [{ k: "a" }, { k: "b" }, { k: "a" }, { k: "c" }, { k: "b" }];
 
-                Utils.each(testCase.xs, f);
-                const elements = f.calls.allArgs().map((args) => args[0]);
+            const result = Utils.distinctBy(items, (item) => item.k);
 
-                expect(elements).toEqual(["a", "b"]);
-            });
+            expect(result).toEqual([items[0], items[1], items[3]]);
+            expect(result[0]).toBe(items[0]);
+        });
+
+        it("... should give a new array and leave the items unchanged", () => {
+            const items = [1, 2];
+
+            const result = Utils.distinctBy(items, (item) => item);
+
+            expect(result).not.toBe(items);
+            expect(items).toEqual([1, 2]);
         });
     });
 
@@ -235,9 +234,45 @@ describe("Utils", () => {
         });
     });
 
-    describe("#forEach()", () => {
-        it("... should be the same function as each", () => {
-            expect(Utils.forEach).toBe(Utils.each);
+    describe("#groupBy()", () => {
+        it("... should group the items by their key, in the order of the items", () => {
+            const items = [{ k: "a" }, { k: "b" }, { k: "a" }];
+
+            const result = Utils.groupBy(items, (item) => item.k);
+
+            expect([...result.entries()]).toEqual([
+                ["a", [items[0], items[2]]],
+                ["b", [items[1]]],
+            ]);
+            expect(result.get("a")[0]).toBe(items[0]);
+        });
+
+        it("... should group what the value function gives for each item", () => {
+            const pairs = [
+                [1, "x"],
+                [2, "y"],
+                [1, "z"],
+            ];
+
+            const result = Utils.groupBy(
+                pairs,
+                ([key]) => key,
+                ([, value]) => value,
+            );
+
+            expect([...result.entries()]).toEqual([
+                [1, ["x", "z"]],
+                [2, ["y"]],
+            ]);
+        });
+
+        it("... should take any iterable", () => {
+            const result = Utils.groupBy(["a", "b", "c"].keys(), (index) => index % 2);
+
+            expect([...result.entries()]).toEqual([
+                [0, [0, 2]],
+                [1, [1]],
+            ]);
         });
     });
 
@@ -250,85 +285,6 @@ describe("Utils", () => {
             const second = Utils.guid();
 
             expect(second).not.toBe(first);
-        });
-    });
-
-    describe("#hashTerm()", () => {
-        describe("... should give the same key", () => {
-            [
-                { name: "for equal IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "a") },
-                { name: "for equal blank nodes", term: blank("_:1"), other: blank("_:1") },
-                {
-                    name: "for equal literals with a datatype",
-                    term: literal("1", NS.xsd + "integer"),
-                    other: literal("1", NS.xsd + "integer"),
-                },
-                {
-                    name: "for a literal with and without null fields",
-                    term: literal("a"),
-                    other: { token: "literal", value: "a", lang: null, type: null },
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-                    const otherKey = Utils.hashTerm(testCase.other);
-
-                    expect(key).not.toBe("");
-                    expect(key).toBe(otherKey);
-                });
-            });
-        });
-
-        describe("... should give different keys", () => {
-            [
-                { name: "for different IRIs", term: iri(NS.ex + "a"), other: iri(NS.ex + "b") },
-                { name: "for different blank nodes", term: blank("_:1"), other: blank("_:2") },
-                { name: "for different literals", term: literal("a"), other: literal("b") },
-                { name: "for an IRI and a blank node of the same value", term: iri("_:1"), other: blank("_:1") },
-                { name: "for an IRI and a literal of the same value", term: iri("a"), other: literal("a") },
-                { name: "for a blank node and a literal of the same value", term: blank("_:1"), other: literal("_:1") },
-                {
-                    name: "for a language tag and a value that ends with it",
-                    term: literal("chat", null, "en"),
-                    other: literal("chaten"),
-                },
-                {
-                    name: "for a literal with and without a datatype",
-                    term: literal("1", NS.xsd + "integer"),
-                    other: literal("1"),
-                },
-                {
-                    name: "for a literal with and without a language tag",
-                    term: literal("a", null, "en"),
-                    other: literal("a"),
-                },
-                {
-                    name: "for a datatype and a language tag of the same text",
-                    term: literal("a", "en"),
-                    other: literal("a", null, "en"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-                    const otherKey = Utils.hashTerm(testCase.other);
-
-                    expect(key).not.toBe(otherKey);
-                });
-            });
-        });
-
-        describe("... should give an empty key", () => {
-            [
-                { name: "for a variable", term: variable("a") },
-                { name: "for null", term: null },
-                { name: "for undefined", term: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const key = Utils.hashTerm(testCase.term);
-
-                    expect(key).toBe("");
-                });
-            });
         });
     });
 
@@ -347,6 +303,71 @@ describe("Utils", () => {
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const result = Utils.include(testCase.xs, testCase.value);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#isIri()", () => {
+        describe("... should accept an IRI", () => {
+            [
+                { name: "for an absolute IRI", iri: NS.ex + "a" },
+                { name: "for a relative IRI", iri: "a#b" },
+                { name: "for a space", iri: NS.ex + "a b" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isIri(testCase.iri);
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject other values", () => {
+            [
+                { name: "for angle brackets", iri: NS.ex + "a> <b" },
+                { name: "for a quote", iri: NS.ex + 'a"b' },
+                { name: "for braces", iri: NS.ex + "{a}" },
+                { name: "for a bar", iri: NS.ex + "a|b" },
+                { name: "for a caret", iri: NS.ex + "a^b" },
+                { name: "for a backtick", iri: NS.ex + "a`b" },
+                { name: "for a backslash", iri: NS.ex + "a\\b" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isIri(testCase.iri);
+
+                    expect(result).toBe(false);
+                });
+            });
+        });
+    });
+
+    describe("#isLanguageTag()", () => {
+        describe("... should accept a tag", () => {
+            [
+                { name: "for a language", tag: "en" },
+                { name: "for subtags with digits", tag: "de-CH-1996" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isLanguageTag(testCase.tag);
+
+                    expect(result).toBe(true);
+                });
+            });
+        });
+
+        describe("... should reject other values", () => {
+            [
+                { name: "for an empty string", tag: "" },
+                { name: "for a space", tag: "e n" },
+                { name: "for a line break at the end", tag: "en\n" },
+                { name: "for a digit in the language", tag: "e1" },
+                { name: "for an empty subtag", tag: "en-" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = Utils.isLanguageTag(testCase.tag);
 
                     expect(result).toBe(false);
                 });
@@ -426,10 +447,22 @@ describe("Utils", () => {
                 uri: "http://example/dir/sub/a",
             },
             {
-                name: "... should keep a name with an undeclared prefix as written",
+                name: "... should give null for an undeclared prefix",
                 term: { token: "uri", prefix: "ex", suffix: "a", value: null },
                 env: { base: "http://example/dir/q", namespaces: {} },
-                uri: "ex:a",
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefix named like a property of every object",
+                term: { token: "uri", prefix: "toString", suffix: "a", value: null },
+                env: { namespaces: {} },
+                uri: null,
+            },
+            {
+                name: "... should give null for a prefixed name without an environment",
+                term: { token: "uri", prefix: "ex", suffix: "a", value: null },
+                env: undefined,
+                uri: null,
             },
             {
                 name: "... should resolve a relative IRI against the base",
@@ -448,72 +481,6 @@ describe("Utils", () => {
                 const uri = Utils.lexicalFormBaseUri(testCase.term, testCase.env);
 
                 expect(uri).toBe(testCase.uri);
-            });
-        });
-    });
-
-    describe("#lexicalFormLiteral()", () => {
-        [
-            { name: "... should quote a plain literal", term: literal("A"), form: '"A"' },
-            {
-                name: "... should add the language tag in lower case",
-                term: literal("A", null, "EN-us"),
-                form: '"A"@en-us',
-            },
-            {
-                name: "... should add a datatype given as a string",
-                term: literal("AB", NS.xsd + "string"),
-                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should add a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "string")),
-                form: '"AB"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should prefer the datatype to the language tag",
-                term: literal("A", NS.xsd + "string", "en"),
-                form: '"A"^^<http://www.w3.org/2001/XMLSchema#string>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case for a datatype given as a string",
-                term: literal("AB", NS.xsd + "hexBinary"),
-                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-            {
-                name: "... should put a hexBinary value in lower case for a datatype given as a term",
-                term: literal("AB", iri(NS.xsd + "hexBinary")),
-                form: '"ab"^^<http://www.w3.org/2001/XMLSchema#hexBinary>',
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const form = Utils.lexicalFormLiteral(testCase.term, { namespaces: {} });
-
-                expect(form).toBe(testCase.form);
-            });
-        });
-
-        it("... should resolve a prefixed datatype", () => {
-            const term = literal("1", { token: "uri", prefix: "xsd", suffix: "integer", value: null });
-
-            const form = Utils.lexicalFormLiteral(term, { namespaces: { xsd: NS.xsd } });
-
-            expect(form).toBe('"1"^^<http://www.w3.org/2001/XMLSchema#integer>');
-        });
-    });
-
-    describe("#map()", () => {
-        [
-            { name: "... should give the results for the elements of an array", xs: ["a", "b"] },
-            {
-                name: "... should give the results for the elements of an array-like object",
-                xs: { 0: "a", 1: "b", length: 2 },
-            },
-        ].forEach((testCase) => {
-            it(testCase.name, () => {
-                const result = Utils.map(testCase.xs, (x) => x + x);
-
-                expect(result).toEqual(["aa", "bb"]);
             });
         });
     });
@@ -603,9 +570,34 @@ describe("Utils", () => {
                 normalized: "😀",
             },
             {
+                name: "... should replace \\UXXXXXXXX escapes in any case with their characters",
+                string: '"\\U0001F600" "\\U000000e9"',
+                normalized: '"😀" "é"',
+            },
+            {
+                name: "... should tell \\u and \\U escapes apart",
+                string: "\\U0001F600\\u0041",
+                normalized: "😀A",
+            },
+            {
+                name: "... should not decode an escape that a decoded backslash starts",
+                string: "\\u005cU00000031 \\U0000005cu0031",
+                normalized: "\\U00000031 \\u0031",
+            },
+            {
                 name: "... should leave incomplete escapes alone",
-                string: "\\u12 \\uZZZZ",
-                normalized: "\\u12 \\uZZZZ",
+                string: "\\u12 \\uZZZZ \\U0001F60",
+                normalized: "\\u12 \\uZZZZ \\U0001F60",
+            },
+            {
+                name: "... should leave escapes of lone surrogates alone",
+                string: "\\uD800 \\uDE00 \\uDE00\\uD83D \\U0000D800",
+                normalized: "\\uD800 \\uDE00 \\uDE00\\uD83D \\U0000D800",
+            },
+            {
+                name: "... should leave escapes above 10FFFF alone",
+                string: "\\U00110000",
+                normalized: "\\U00110000",
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
@@ -673,6 +665,25 @@ describe("Utils", () => {
                 string: "\\u0061\\u0062c",
                 offset: 1,
                 location: { offset: 6, line: 1, column: 7 },
+            },
+            {
+                // the character of \U0001F600 is a surrogate pair: two code units
+                name: "... should add the length of a \\U escape before the offset",
+                string: "\\U0001F600ab",
+                offset: 3,
+                location: { offset: 11, line: 1, column: 12 },
+            },
+            {
+                name: "... should add the length of the escapes of a surrogate pair before the offset",
+                string: "\\uD83D\\uDE00a",
+                offset: 2,
+                location: { offset: 12, line: 1, column: 13 },
+            },
+            {
+                name: "... should not add the length of an escape left in place",
+                string: "\\uD800\\u0061b",
+                offset: 7,
+                location: { offset: 12, line: 1, column: 13 },
             },
         ].forEach((testCase) => {
             it(testCase.name, () => {
@@ -998,76 +1009,6 @@ describe("Utils", () => {
                 const resolved = Utils.resolveIri(testCase.base, testCase.reference);
 
                 expect(resolved).toBe(testCase.resolved);
-            });
-        });
-    });
-
-    describe("#resultTerm()", () => {
-        // term: with null or undefined fields, as the parser and computed terms have them
-        describe("... should copy a term without its null and undefined fields", () => {
-            [
-                {
-                    name: "for a plain literal",
-                    term: { token: "literal", value: "x", lang: null, type: null },
-                    result: literal("x"),
-                },
-                {
-                    name: "for a literal with a language",
-                    term: { token: "literal", value: "x", lang: "de", type: null },
-                    result: literal("x", null, "de"),
-                },
-                {
-                    name: "for a literal with a datatype",
-                    term: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
-                    result: literal("1", NS.xsd + "integer"),
-                },
-                {
-                    name: "for a literal with an undefined language",
-                    term: { token: "literal", value: "x", lang: undefined },
-                    result: literal("x"),
-                },
-                {
-                    name: "for a literal with a null value, which stays",
-                    term: { token: "literal", value: null, lang: null, type: NS.xsd + "integer" },
-                    result: literal(null, NS.xsd + "integer"),
-                },
-                {
-                    name: "for an IRI",
-                    term: { token: "uri", value: NS.ex + "a", prefix: null, suffix: null },
-                    result: iri(NS.ex + "a"),
-                },
-                {
-                    name: "for a blank node",
-                    term: { token: "blank", value: "_:b1", label: null },
-                    result: blank("_:b1"),
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const before = { ...testCase.term };
-
-                    const result = Utils.resultTerm(testCase.term);
-
-                    expect(result).toEqual(testCase.result);
-                    expect(testCase.term).toEqual(before);
-                });
-            });
-        });
-
-        describe("... should return the same value", () => {
-            [
-                { name: "for a plain literal", term: literal("x") },
-                { name: "for the error literal with its null value", term: errorTerm() },
-                { name: "for an IRI", term: iri(NS.ex + "a") },
-                { name: "for a blank node", term: blank("_:b1") },
-                { name: "for another token with a null field", term: { token: "var", value: "a", lang: null } },
-                { name: "for null", term: null },
-                { name: "for undefined", term: undefined },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const result = Utils.resultTerm(testCase.term);
-
-                    expect(result).toBe(testCase.term);
-                });
             });
         });
     });

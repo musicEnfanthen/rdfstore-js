@@ -1,5 +1,5 @@
-const QueryEngine = require("../../src/query_engine/query_engine").QueryEngine;
-const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
+const { QueryEngine } = require("../../src/query_engine/query_engine");
+const { QueryFilters } = require("../../src/query_filters/query_filters");
 
 const ModuleHelper = require("./module_helper");
 
@@ -55,9 +55,9 @@ describe("ModuleHelper", () => {
                 expect(checks.core).toEqual([
                     "setCustomFunctions",
                     "registerNsInEnvironment",
-                    "resolveNsInEnvironment",
                     "registerDefaultNamespace",
                     "execute",
+                    "executeTree",
                 ]);
             });
 
@@ -167,6 +167,7 @@ describe("ModuleHelper", () => {
                 "query_filters_builtins.js",
                 "query_filters_functions.js",
                 "query_filters_operators.js",
+                "query_filters_strings.js",
                 "query_filters_values.js",
             ]);
             expect(values.functions.ebv).toBe(QueryFilters.ebv);

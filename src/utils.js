@@ -27,48 +27,61 @@ const nextTick = function (f) {
 };
 
 /**
- * Function that generates a hash key for a bound term.
- * @param term
- * @returns {string} the key; "" for null or a value that is no URI, blank node or literal
+ * The items once each by their key, the first of equal ones, in their order.
+ * @param items the array
+ * @param key the function giving an item's key
+ * @returns {Array} a new array
  */
-const hashTerm = function (term) {
-    if (term?.token === "uri") {
-        return "u" + term.value;
-    } else if (term?.token === "blank") {
-        return "b" + term.value;
-    } else if (term?.token === "literal") {
-        // value, datatype and language tag as separate parts: "chat"@en and "chaten" differ
-        return "l" + JSON.stringify(["" + term.value, term.type || "", term.lang || ""]);
-    }
-    return "";
+const distinctBy = function (items, key) {
+    const seen = new Set();
+    return items.filter((item) => {
+        const itemKey = key(item);
+        if (seen.has(itemKey)) {
+            return false;
+        }
+        seen.add(itemKey);
+        return true;
+    });
 };
 
 /**
- * Returns a String with the lexical representation of a URI term.
- * @param term the URI term to be transformed into a String representation.
- * @param env Repository of the prefixes where th prefix of the URI will be resolved.
- * @returns the lexical representation of the URI term.
+ * The items grouped by their key, each group in the order of the items.
+ * @param items an iterable
+ * @param key the function giving an item's key
+ * @param value the function giving what an item adds to its group, by default the item
+ * @returns {Map} key -> array
+ */
+const groupBy = function (items, key, value = (item) => item) {
+    const groups = new Map();
+    for (const item of items) {
+        const itemKey = key(item);
+        const group = groups.get(itemKey);
+        if (group === undefined) {
+            groups.set(itemKey, [value(item)]);
+        } else {
+            group.push(value(item));
+        }
+    }
+    return groups;
+};
+
+/**
+ * The IRI of a URI term: a prefixed name expanded with the prefixes of env (env.namespaces), resolved against
+ * env.base. Null for a prefix env doesn't declare.
+ * @param term the URI term, prefixed ({prefix, suffix}) or not ({value})
+ * @param env the PREFIX and BASE declarations in effect (QueryEngine.registerNsInEnvironment)
+ * @returns the IRI, or null
  */
 const lexicalFormBaseUri = function (term, env) {
-    let uri = null;
     env = env || {};
-    if (term.value == null) {
-        // URI has prefix and suffix, we'll try to resolve it.
-        const prefix = term.prefix;
-        const suffix = term.suffix;
-        const resolvedPrefix = env.namespaces[prefix];
-        if (resolvedPrefix != null) {
-            uri = resolvedPrefix + suffix;
-        } else {
-            // an undeclared prefix stays as written
-            return prefix + ":" + suffix;
-        }
-    } else {
-        // URI is not prefixed
-        uri = term.value;
+    let uri = term.value;
+    if (uri == null) {
+        // own properties only: a prefix toString is not Object.prototype.toString
+        const namespaces = env.namespaces || {};
+        if (!Object.hasOwn(namespaces, term.prefix)) return null;
+        uri = namespaces[term.prefix] + term.suffix;
     }
-
-    return uri === null ? null : resolveIri(env.base, uri);
+    return resolveIri(env.base, uri);
 };
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*:/;
@@ -189,84 +202,46 @@ const parseISO8601 = function (str) {
     return Date.parse(year + monthDay + (parts.time || "T00:00:00") + (parts.zone || "Z"));
 };
 
-// A term as SELECT results and custom functions get it: no null or undefined field, like a term from the
-// lexicon. Computed terms and query constants carry null fields and get a copy without them, since the term may
-// be shared (a node of the query or a cached value). `value` stays even when null (the error literal of
-// QueryFilters.ebvError). Runs for every result value: checks before it allocates.
-const resultTerm = function (term) {
-    if (term == null || (term.token !== "literal" && term.token !== "uri" && term.token !== "blank")) {
-        return term;
-    }
-    let needsCopy = false;
-    for (const p in term) {
-        if (p !== "value" && term[p] == null) {
-            needsCopy = true;
-            break;
-        }
-    }
-    if (!needsCopy) {
-        return term;
-    }
-    const copy = {};
-    for (const p in term) {
-        if (p === "value" || term[p] != null) {
-            copy[p] = term[p];
-        }
-    }
-    return copy;
+// SPARQL [128] LANGTAG without its @
+const isLanguageTag = function (tag) {
+    return /^[a-z]+(-[a-z0-9]+)*$/i.test(tag);
 };
 
-const lexicalFormLiteral = function (term, env) {
-    const value = term.value;
-    const lang = term.lang;
-    const type = term.type;
-
-    let indexedValue = null;
-    if (value != null && type != null && typeof type != "string") {
-        let typeValue = type.value;
-
-        if (typeValue == null) {
-            const typePrefix = type.prefix;
-            const typeSuffix = type.suffix;
-
-            const resolvedPrefix = env.namespaces[typePrefix];
-            term.type = resolvedPrefix + typeSuffix;
-            typeValue = resolvedPrefix + typeSuffix;
-        }
-        // normalization
-        if (typeValue.includes("hexBinary")) {
-            indexedValue = '"' + term.value.toLowerCase() + '"^^<' + typeValue + ">";
-        } else {
-            indexedValue = '"' + term.value + '"^^<' + typeValue + ">";
-        }
-    } else if (lang == null && type == null) {
-        indexedValue = '"' + value + '"';
-    } else if (type == null) {
-        // language tags are case-insensitive: one term per tag, in lower case like the query grammar
-        indexedValue = '"' + value + '"' + "@" + lang.toLowerCase();
-    } else if (type.includes("hexBinary")) {
-        // normalization: hexBinary values in lower case
-        indexedValue = '"' + term.value.toLowerCase() + '"^^<' + type + ">";
-    } else {
-        indexedValue = '"' + term.value + '"^^<' + type + ">";
-    }
-    return indexedValue;
+// Whether an IRI has none of the characters SPARQL [122] IRI_REF excludes but spaces and control characters, which the
+// parser accepts
+const isIri = function (iri) {
+    return !/[<>"{}|^`\\]/.test(iri);
 };
 
-// Replaces \uXXXX escapes with their characters, without eval (which a CSP without 'unsafe-eval' blocks).
+// The codepoint escapes of SPARQL (§19.2): a surrogate pair of two \uXXXX escapes, one \uXXXX, one \UXXXXXXXX
+const CODEPOINT_ESCAPE =
+    /\\u([dD][89abAB][0-9a-fA-F]{2})\\u([dD][c-fC-F][0-9a-fA-F]{2})|\\u([0-9a-fA-F]{4})|\\U([0-9a-fA-F]{8})/g;
+
+// The characters of a CODEPOINT_ESCAPE match, or the escape itself for a lone surrogate or a code point above 10FFFF:
+// the parser then rejects its backslash
+const decodeCodepointEscape = function (escape, high, low, short, long) {
+    if (high != null) return String.fromCodePoint(Number.parseInt(high, 16), Number.parseInt(low, 16));
+    const codePoint = Number.parseInt(short ?? long, 16);
+    const isCharacter = codePoint < 0xd800 || (codePoint > 0xdfff && codePoint <= 0x10ffff);
+    return isCharacter ? String.fromCodePoint(codePoint) : escape;
+};
+
+// Replaces the codepoint escapes with their characters in one pass, so that a decoded backslash starts no new escape;
+// without eval (which a CSP without 'unsafe-eval' blocks).
 const normalizeUnicodeLiterals = function (string) {
-    return string.replace(/\\u([0-9a-fA-F]{4})/g, (escape, hex) => String.fromCodePoint(Number.parseInt(hex, 16)));
+    return string.replaceAll(CODEPOINT_ESCAPE, decodeCodepointEscape);
 };
 
-// The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each \uXXXX escape
-// before it decodes to one character, five fewer
+// The {offset, line, column} in string of an offset in normalizeUnicodeLiterals(string): each escape before it
+// is longer than its characters
 const originalLocation = function (string, normalizedOffset) {
-    const escape = /\\u[0-9a-fA-F]{4}/g;
     let offset = normalizedOffset;
-    let match;
-    while ((match = escape.exec(string)) !== null && match.index < offset) offset += 5;
+    for (const match of string.matchAll(CODEPOINT_ESCAPE)) {
+        if (match.index >= offset) break;
+        offset += match[0].length - decodeCodepointEscape(...match).length;
+    }
     const lines = string.slice(0, offset).split("\n");
-    return { offset: offset, line: lines.length, column: lines[lines.length - 1].length + 1 };
+    return { offset: offset, line: lines.length, column: lines.at(-1).length + 1 };
 };
 
 // Persistence relies on the native IndexedDB of the runtime (browser window or worker).
@@ -331,25 +306,6 @@ const include = function (xs, p) {
     return false;
 };
 
-const each = function (xs, f) {
-    if (xs.forEach) {
-        xs.forEach(f);
-    } else {
-        for (let i = 0; i < xs.length; i++) f(xs[i]);
-    }
-};
-
-const map = function (xs, f) {
-    if (xs.map) {
-        return xs.map(f);
-    } else {
-        const acc = [];
-        for (let i = 0; i < xs.length; i++) acc[i] = f(xs[i]);
-
-        return acc;
-    }
-};
-
 const keys = function (xs) {
     const acc = [];
     for (const p in xs) acc.push(p);
@@ -370,7 +326,7 @@ const copyTerm = (term) =>
 // properties only; on these small trees, copied once per solution, structuredClone is about twice as slow
 const copyTree = (value) => {
     if (Array.isArray(value)) {
-        return value.map(copyTree);
+        return value.map((item) => copyTree(item));
     }
     if (value === null || typeof value !== "object") {
         return value;
@@ -513,6 +469,8 @@ const isWorker = function () {
 };
 
 module.exports = {
+    isIri: isIri,
+    isLanguageTag: isLanguageTag,
     isWorker: isWorker,
     nextTick: nextTick,
     lexicalFormBaseUri: lexicalFormBaseUri,
@@ -521,16 +479,12 @@ module.exports = {
     splitISO8601: splitISO8601,
     normalizeUnicodeLiterals: normalizeUnicodeLiterals,
     originalLocation: originalLocation,
-    lexicalFormLiteral: lexicalFormLiteral,
-    resultTerm: resultTerm,
     registerIndexedDB: registerIndexedDB,
     guid: guid,
-    hashTerm: hashTerm,
+    distinctBy: distinctBy,
+    groupBy: groupBy,
     keys: keys,
     values: values,
-    map: map,
-    each: each,
-    forEach: each,
     include: include,
     reject: reject,
     remove: remove,

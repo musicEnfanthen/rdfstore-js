@@ -1,8 +1,8 @@
 "use strict";
 
-// imports
-const QuadIndex = require("./quad_index").QuadIndex;
 const Utils = require("../utils");
+
+const { QuadIndex } = require("./quad_index");
 
 /*
  * "perfect" indices for RDF indexing
@@ -58,8 +58,8 @@ QuadBackend.prototype._indexForPattern = function (pattern) {
 
     for (const index of QuadBackend.allIndices) {
         const indexComponents = QuadBackend.componentOrders[index];
-        for (let j = 0; j < indexComponents.length; j++) {
-            if (Utils.include(indexKey, indexComponents[j]) === false) {
+        for (const [j, indexComponent] of indexComponents.entries()) {
+            if (Utils.include(indexKey, indexComponent) === false) {
                 break;
             }
             if (j == indexKey.length - 1) {

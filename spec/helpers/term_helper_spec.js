@@ -1,4 +1,4 @@
-const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../../src/query_filters/query_filters");
 
 const TermHelper = require("./term_helper");
 
@@ -148,7 +148,7 @@ describe("TermHelper", () => {
     });
 
     describe("#parsedIri()", () => {
-        it("... should give an IRI as the parsers give it", () => {
+        it("... should give an IRI as the SPARQL parser gives it", () => {
             const term = TermHelper.parsedIri(NS.ex + "a");
 
             expect(term).toEqual({ token: "uri", value: "http://example/a", prefix: null, suffix: null });
@@ -156,7 +156,7 @@ describe("TermHelper", () => {
     });
 
     describe("#parsedLiteral()", () => {
-        it("... should give a literal as the document parsers give it", () => {
+        it("... should give a literal in the string form of a custom parser", () => {
             const term = TermHelper.parsedLiteral('"a"@en');
 
             expect(term).toEqual({ literal: '"a"@en' });

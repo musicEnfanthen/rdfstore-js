@@ -1,7 +1,8 @@
 "use strict";
 
+const Terms = require("../terms");
+
 const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
-const Utils = require("../utils");
 
 const QueryFiltersValues = {};
 
@@ -23,15 +24,19 @@ QueryFiltersValues.isRDFTerm = function (val) {
  term1 and term2 are the same blank node as described in 6.6 Blank Nodes of [CONCEPTS].
 
  * Two different literals that both have a known value (isKnownLiteral) are different values, so FALSE.
+ * Literals compare in their canonical form, as the lexicon keeps them (Terms.canonicalLiteral): a simple literal
+ * and its xsd:string form are the same term (RDF 1.1), as are language tags in different case.
  */
 QueryFiltersValues.RDFTermEquality = function (v1, v2, queryEngine, env) {
     if (v1.token === "literal" && v2.token === "literal") {
-        if (v1.lang == v2.lang && v1.type == v2.type && v1.value == v2.value) {
+        const c1 = Terms.canonicalLiteral(v1);
+        const c2 = Terms.canonicalLiteral(v2);
+        if (c1.lang == c2.lang && c1.type == c2.type && c1.value == c2.value) {
             return true;
         }
         return QueryFilters.isKnownLiteral(v1) && QueryFilters.isKnownLiteral(v2) ? false : QueryFilters.ebvError();
     } else if (v1.token === "uri" && v2.token === "uri") {
-        return Utils.lexicalFormBaseUri(v1, env) == Utils.lexicalFormBaseUri(v2, env);
+        return v1.value == v2.value;
     } else if (v1.token === "blank" && v2.token === "blank") {
         return v1.value == v2.value;
     } else {
@@ -154,18 +159,15 @@ QueryFiltersValues.ebv = function (term) {
 QueryFiltersValues.effectiveBooleanValue = QueryFiltersValues.ebv;
 
 QueryFiltersValues.ebvTrue = function () {
-    const val = { token: "literal", type: xmlSchema + "boolean", value: true };
-    return val;
+    return Terms.literal(true, xmlSchema + "boolean");
 };
 
 QueryFiltersValues.ebvFalse = function () {
-    const val = { token: "literal", type: xmlSchema + "boolean", value: false };
-    return val;
+    return Terms.literal(false, xmlSchema + "boolean");
 };
 
 QueryFiltersValues.ebvError = function () {
-    const val = { token: "literal", type: "https://github.com/antoniogarrote/js-tools/types#error", value: null };
-    return val;
+    return Terms.literal(null, "https://github.com/antoniogarrote/js-tools/types#error");
 };
 
 QueryFiltersValues.isEbvError = function (term) {
@@ -200,45 +202,9 @@ QueryFiltersValues.numericValue = function (value) {
     return typeof value === "number" ? value : Number.parseFloat(value);
 };
 
-// The lexical form of a computed number: INF, -INF and NaN for infinite and undefined results, and no
-// exponent notation (which JavaScript uses from 1e21 and below 1e-6) except for xsd:double and xsd:float.
-QueryFiltersValues.lexicalForm = function (value, type) {
-    if (value === Number.POSITIVE_INFINITY) {
-        return "INF";
-    } else if (value === Number.NEGATIVE_INFINITY) {
-        return "-INF";
-    }
-    let lexical = "" + value;
-    if (
-        typeof value === "number" &&
-        lexical.includes("e") &&
-        type !== xmlSchema + "double" &&
-        type !== xmlSchema + "float"
-    ) {
-        lexical = Number.isInteger(value) ? BigInt(value).toString() : smallDecimal(lexical);
-    }
-    return lexical;
-};
-
-// The decimal form of a number below 1e-6 from its exponent notation, with the same digits: "1.5e-7" is "0.00000015".
-// A number with a fraction is below 2^53 in magnitude, far below 1e21, so its exponent is negative.
-const smallDecimal = function (lexical) {
-    const [mantissa, exponent] = lexical.split("e");
-    const sign = mantissa.startsWith("-") ? "-" : "";
-    const digits = mantissa.replace("-", "").replace(".", "");
-    return sign + "0." + "0".repeat(-Number(exponent) - 1) + digits;
-};
-
-// A computed literal as a value of a solution: expressions compute literals with a number or boolean
-// value, while stored literals carry their lexical form as a string.
-QueryFiltersValues.resultTerm = function (term) {
-    if (term?.value == null || typeof term.value === "string") {
-        return term;
-    }
-    const copy = Utils.copyTerm(term);
-    copy.value = QueryFilters.lexicalForm(term.value, term.type);
-    return copy;
-};
+// public for custom functions, which get QueryFilters
+QueryFiltersValues.lexicalForm = Terms.lexicalForm;
+QueryFiltersValues.resultTerm = Terms.resultTerm;
 
 QueryFiltersValues.effectiveTypeValue = function (val) {
     if (val.token == "literal") {

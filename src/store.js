@@ -1,23 +1,56 @@
 "use strict";
 
-// imports
-const QueryEngine = require("./query_engine/query_engine").QueryEngine;
-const InMemoryQuadBackend = require("./storage/quad_backend").QuadBackend;
-const PersistentBackend = require("./storage/persistent_quad_backend").PersistentQuadBackend;
-const InMemoryLexicon = require("./storage/lexicon").Lexicon;
-const PersistentLexicon = require("./storage/persistent_lexicon").PersistentLexicon;
+const { QueryEngine } = require("./query_engine/query_engine");
 const RDFModel = require("./rdf/rdf_model");
+const { Lexicon: InMemoryLexicon } = require("./storage/lexicon");
+const { PersistentLexicon } = require("./storage/persistent_lexicon");
+const { PersistentQuadBackend: PersistentBackend } = require("./storage/persistent_quad_backend");
+const { QuadBackend: InMemoryQuadBackend } = require("./storage/quad_backend");
+const { createStorePromises } = require("./store_promises");
+const Terms = require("./terms");
 const Utils = require("./utils");
-const createStorePromises = require("./store_promises").createStorePromises;
+
+// The callback of a call without one
+const noop = () => {};
+
+// The error of quads with a node that _nodeToTerm can't convert, null if there is none
+const unknownNodeError = function (quads) {
+    return quads.some((quad) => quad.subject == null || quad.predicate == null || quad.object == null)
+        ? new Error("A term must be a NamedNode, a Literal or a BlankNode")
+        : null;
+};
+
+// The IRI of a CURIE, an IRI unchanged
+const resolved = function (store, iri) {
+    return store.rdf.resolve(iri) ?? iri;
+};
+
+// The term of the engine for an optional graph (a NamedNode), null for the default graph
+const graphTermOf = function (store, graph) {
+    return graph == null ? null : store._nodeToTerm(graph);
+};
+
+// The triples of an RDF Interfaces graph as quads of the engine in a graph, given as its term, which they share
+const quadsOf = function (store, triples, graphTerm) {
+    const quads = [];
+    triples.forEach((triple) => {
+        quads.push({
+            subject: store._nodeToTerm(triple.subject),
+            predicate: store._nodeToTerm(triple.predicate),
+            object: store._nodeToTerm(triple.object),
+            graph: graphTerm,
+        });
+    });
+    return quads;
+};
 
 /**
  * Creates a new store.<br/>
  * <br/>
- * It accepts two optional arguments, a map of configuration
- * options for the store and a callback function.<br/>
+ * It takes an optional map of configuration options and a callback
+ * function; without the callback it throws a TypeError.<br/>
  *
  * @constructor
- * @param {Function} [callback] Callback that will be invoked when the store has been created
  * @param {Object} [params]
  * <ul>
  *  <li> persistent:  should the store use persistence? </li>
@@ -28,22 +61,14 @@ const createStorePromises = require("./store_promises").createStorePromises;
  *  <li> unionDefaultGraph: if true, a query that names no dataset reads the merge of all graphs as its default graph,
  *       and GRAPH ?g ranges over all named graphs. Updates are not affected.</li>
  * </ul>
+ * @param {Function} callback Callback that will be invoked when the store has been created
  */
 const Store = function (arg1, arg2) {
-    let callback = null;
-    let params = null;
-
-    if (arguments.length == 0) {
-        params = {};
-    } else if (arguments.length == 1) {
-        params = {};
-        callback = arg1;
-    } else if (arguments.length > 1) {
-        // a copy: the store adds treeOrder, backend and lexicon to its params
-        params = { ...arg1 };
-        callback = arg2;
-    } else {
-        throw new Error("An optional argument map and a callback must be provided");
+    // a single argument is the callback; params is a copy, as the store adds treeOrder, backend and lexicon to it
+    const [params, callback] = arguments.length == 1 ? [{}, arg1] : [{ ...arg1 }, arg2];
+    // without a callback the caller couldn't tell when the store is ready; checked before any step is deferred
+    if (typeof callback !== "function") {
+        throw new TypeError("Optional parameters and a callback must be provided");
     }
 
     if (params["treeOrder"] == null) {
@@ -170,22 +195,12 @@ Store.prototype.registerCustomFunction = function (name, fn) {
  * @param {Function} [callback]
  */
 Store.prototype.execute = function () {
-    if (arguments.length === 3) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2]);
-    } else if (arguments.length === 4) {
-        this.executeWithEnvironment(arguments[0], arguments[1], arguments[2], arguments[3]);
+    if (arguments.length === 3 || arguments.length === 4) {
+        this.executeWithEnvironment(...arguments);
+    } else if (arguments.length === 1 || arguments.length === 2) {
+        this.engine.execute(arguments[0], arguments[1] || noop);
     } else {
-        let queryString;
-        let callback;
-
-        if (arguments.length === 1) {
-            queryString = arguments[0];
-            callback = function () {};
-        } else if (arguments.length === 2) {
-            queryString = arguments[0];
-            callback = arguments[1];
-        }
-        this.engine.execute(queryString, callback);
+        throw new TypeError("A query, optional default and named graphs and an optional callback must be provided");
     }
 };
 
@@ -197,27 +212,36 @@ Store.prototype.execute = function () {
  *
  * @arguments:
  * @param {String} query
- * @param {String} URIs default namespaces
- * @param {String} URIs named namespaces
- * @param {Function} [callback]
+ * @param {String[]} defaultGraphs the IRIs of the default graphs
+ * @param {String[]} namedGraphs the IRIs of the named graphs
+ * @param {Function} [callback] gets a TypeError if a graph argument isn't an array
  */
 Store.prototype.executeWithEnvironment = function () {
     let queryString, defaultGraphs, namedGraphs, callback;
 
     if (arguments.length === 3) {
         queryString = arguments[0];
-        callback = function () {};
+        callback = noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
     } else if (arguments.length === 4) {
         queryString = arguments[0];
-        callback = arguments[3];
+        callback = arguments[3] || noop;
         defaultGraphs = arguments[1];
         namedGraphs = arguments[2];
+    } else {
+        throw new TypeError("A query, the default and named graphs and an optional callback must be provided");
     }
 
-    defaultGraphs = Utils.map(defaultGraphs, (graph) => ({ token: "uri", value: graph }));
-    namedGraphs = Utils.map(namedGraphs, (graph) => ({ token: "uri", value: graph }));
+    // e.g. queries.map(execute) passes an index and the array: call back with an error instead of
+    // querying the wrong graphs (a string would give one graph per character)
+    if (!Array.isArray(defaultGraphs) || !Array.isArray(namedGraphs)) {
+        callback(new TypeError("defaultGraphs and namedGraphs must be arrays of graph URIs"));
+        return;
+    }
+
+    defaultGraphs = defaultGraphs.map((graph) => Terms.iri(graph));
+    namedGraphs = namedGraphs.map((graph) => Terms.iri(graph));
 
     this.engine.execute(queryString, callback, defaultGraphs, namedGraphs);
 };
@@ -241,20 +265,16 @@ Store.prototype.graph = function () {
     let graphUri = null;
     let callback = null;
     if (arguments.length === 1) {
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 2) {
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = arguments[0];
     } else {
-        throw new Error("An optional graph URI and a callback function must be provided");
+        throw new TypeError("An optional graph and a callback must be provided");
     }
 
-    if (this.rdf.resolve(graphUri) != null) {
-        graphUri = this.rdf.resolve(graphUri);
-    }
-
-    this.engine.execute("CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <" + graphUri + "> { ?s ?p ?o } }", callback);
+    this.engine.tripleGraph(null, resolved(this, graphUri), callback);
 };
 
 /**
@@ -283,28 +303,17 @@ Store.prototype.node = function () {
     let nodeUri = null;
     if (arguments.length === 2) {
         nodeUri = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
         graphUri = this.engine.lexicon.defaultGraphUri;
     } else if (arguments.length === 3) {
         nodeUri = arguments[0];
         graphUri = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("An optional graph URI, node URI and a callback function must be provided");
+        throw new TypeError("A node, an optional graph and a callback must be provided");
     }
 
-    if (this.rdf.resolve(graphUri) != null) {
-        graphUri = this.rdf.resolve(graphUri);
-    }
-
-    if (this.rdf.resolve(nodeUri) != null) {
-        nodeUri = this.rdf.resolve(nodeUri);
-    }
-
-    this.engine.execute(
-        "CONSTRUCT { <" + nodeUri + "> ?p ?o } WHERE { GRAPH <" + graphUri + "> { <" + nodeUri + "> ?p ?o } }",
-        callback,
-    );
+    this.engine.tripleGraph(resolved(this, nodeUri), resolved(this, graphUri), callback);
 };
 
 /**
@@ -337,12 +346,12 @@ Store.prototype.startObservingNode = function () {
     if (arguments.length === 2) {
         uri = arguments[0];
         callback = arguments[1];
-        this.engine.callbacksBackend.observeNode(uri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, callback, noop);
     } else if (arguments.length === 3) {
         uri = arguments[0];
         graphUri = arguments[1];
         callback = arguments[2];
-        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, () => {});
+        this.engine.callbacksBackend.observeNode(uri, graphUri, callback, noop);
     }
 };
 
@@ -374,8 +383,8 @@ Store.prototype.stopObservingNode = function (callback) {
  * <code>stopObservingQuery</code> function.
  *
  * @arguments
- * @param {String} query SELECT or CONSTRUCT SPARQL query
- * @param {Function} eventListener the function that will receive the notifications
+ * @param {String} query SELECT, CONSTRUCT or ASK SPARQL query
+ * @param {Function} eventListener the function that will receive the notifications, with the query's result as <code>execute</code> gives it
  * @param {Function} [callback] optional function that will be invoked once the event listener is set up and the initial query has run (after the listener received its result), with the query's error or null. A query that does not parse, is not supported or is an update is passed to it at once and nothing is observed; without it, that error is thrown.
  */
 Store.prototype.startObservingQuery = function () {
@@ -422,13 +431,12 @@ Store.prototype.stopObservingQuery = function (query) {
 Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
     const adapterCb = (event, triples) => {
         const acum = [];
-        const queryEnv = { blanks: {}, outCache: {} };
         const bindings = [];
 
-        Utils.each(triples, (triple) => {
-            const subject = RDFModel.buildRDFResource(triple.subject, bindings, this.engine, queryEnv);
-            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings, this.engine, queryEnv);
-            const object = RDFModel.buildRDFResource(triple.object, bindings, this.engine, queryEnv);
+        triples.forEach((triple) => {
+            const subject = RDFModel.buildRDFResource(triple.subject, bindings);
+            const predicate = RDFModel.buildRDFResource(triple.predicate, bindings);
+            const object = RDFModel.buildRDFResource(triple.object, bindings);
             if (subject != null && predicate != null && object != null) {
                 triple = new RDFModel.Triple(subject, predicate, object);
                 acum.push(triple);
@@ -444,7 +452,7 @@ Store.prototype.subscribe = function (s, p, o, g, callback, readyCallback) {
         o,
         g,
         adapterCb,
-        typeof readyCallback === "function" ? readyCallback : () => {},
+        typeof readyCallback === "function" ? readyCallback : noop,
     );
 };
 
@@ -500,6 +508,9 @@ Store.prototype.setDefaultPrefix = function (uri) {
  * <br/>
  * If the callback function is specified, it will be invoked when all the
  * triples had been inserted into the store.<br/>
+ * <br/>
+ * If a term is invalid (an IRI with one of the characters <code>&lt;&gt;"{}|^`\</code>, a malformed language tag, a
+ * predicate that is no IRI), the callback gets an error and no triple is inserted.
  *
  * @arguments
  * @param {RDFModel.Graph} triples a RDF JS Interface <code>Graph</code> object
@@ -512,48 +523,50 @@ Store.prototype.insert = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("The triples to insert, an optional graph and callback must be provided");
+        throw new TypeError("The triples to insert and an optional callback, with a graph before it must be provided");
     }
 
-    let query = "";
-    triples.forEach((triple) => {
-        query =
-            query +
-            this._nodeToQuery(triple.subject) +
-            this._nodeToQuery(triple.predicate) +
-            this._nodeToQuery(triple.object) +
-            ".";
-    });
+    // the engine checks the terms of the quads (QueryEngineTerms.resolveTerms); the graph name is checked here, as
+    // without triples it reaches no quad
+    const graphTerm = graphTermOf(this, graph);
+    const graphProblem = graphTerm == null ? null : Terms.termProblem(graphTerm);
+    if (graphProblem != null) return callback(new Error(graphProblem));
+    const quads = quadsOf(this, triples, graphTerm);
+    const nodeError = unknownNodeError(quads);
+    if (nodeError != null) return callback(nodeError);
 
-    if (graph != null) {
-        query = "INSERT DATA { GRAPH " + this._nodeToQuery(graph) + " { " + query + " } }";
-    } else {
-        query = "INSERT DATA { " + query + " }";
-    }
-
-    this.engine.execute(query, callback);
+    this.engine.insertQuads(quads, callback);
 };
 
-Store.prototype._nodeToQuery = function (term) {
-    if (term.interfaceName === "NamedNode") {
-        const resolvedUri = this.rdf.resolve(term.valueOf());
-        if (resolvedUri != null) {
-            return "<" + resolvedUri + ">";
-        } else {
-            return "<" + term.valueOf() + ">";
+// The term of the engine for an RDF Interfaces node (a NamedNode with a CURIE resolved), null for anything else
+Store.prototype._nodeToTerm = function (node) {
+    if (node.interfaceName === "NamedNode") {
+        return Terms.iri(resolved(this, String(node.valueOf())));
+    } else if (node.interfaceName === "BlankNode") {
+        return Terms.blank(node.valueOf());
+    } else if (node.interfaceName === "Literal") {
+        const value = String(node.nominalValue);
+        const datatype = node.datatype || node.type;
+        if (node.language != null) {
+            return Terms.literal(value, null, String(node.language).toLowerCase());
+        } else if (datatype == null) {
+            return Terms.literal(value);
+        } else if (typeof datatype !== "string" && datatype.interfaceName !== "NamedNode") {
+            // neither an IRI nor a NamedNode (as createLiteral takes it): no RDF Interfaces datatype
+            return null;
         }
-    } else {
-        return term.toString();
+        return Terms.literal(value, String(datatype));
     }
+    return null;
 };
 
 /**
@@ -564,6 +577,8 @@ Store.prototype._nodeToQuery = function (term) {
  * <br/>
  * If no graph URI is specified, triples will be removed from the
  * default graph.<br/>
+ * <br/>
+ * Triples with a blank node are skipped: they stay in the store.<br/>
  * <br/>
  * If the callback function is specified, it will be invoked when all the
  * triples had been removed from the store.
@@ -579,35 +594,28 @@ Store.prototype.delete = function () {
     let callback;
     if (arguments.length === 1) {
         triples = arguments[0];
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 2) {
         triples = arguments[0];
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else if (arguments.length === 3) {
         triples = arguments[0];
         graph = this.rdf.createNamedNode(arguments[1]);
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else {
-        throw new Error("The triples to delete, an optional graph and callback must be provided");
+        throw new TypeError("The triples to delete and an optional callback, with a graph before it must be provided");
     }
 
-    let query = "";
-    triples.forEach((triple) => {
-        query =
-            query +
-            this._nodeToQuery(triple.subject) +
-            this._nodeToQuery(triple.predicate) +
-            this._nodeToQuery(triple.object) +
-            ".";
-    });
+    // a blank node is skipped: its label doesn't tell which store it is from
+    const isDeletable = (term) => term.token !== "blank";
+    const quads = quadsOf(this, triples, graphTermOf(this, graph));
+    const nodeError = unknownNodeError(quads);
+    if (nodeError != null) return callback(nodeError);
+    const deletable = quads.filter(
+        (quad) => isDeletable(quad.subject) && isDeletable(quad.predicate) && isDeletable(quad.object),
+    );
 
-    if (graph != null) {
-        query = "DELETE DATA { GRAPH " + this._nodeToQuery(graph) + " { " + query + " } }";
-    } else {
-        query = "DELETE DATA { " + query + " }";
-    }
-
-    this.engine.execute(query, callback);
+    this.engine.deleteQuads(deletable, callback);
 };
 
 /**
@@ -629,19 +637,18 @@ Store.prototype.clear = function () {
 
     if (arguments.length === 0) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = function () {};
+        callback = noop;
     } else if (arguments.length === 1) {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
-        callback = arguments[0] || function () {};
+        callback = arguments[0] || noop;
     } else if (arguments.length === 2) {
         graph = this.rdf.createNamedNode(arguments[0]);
-        callback = arguments[1] || function () {};
+        callback = arguments[1] || noop;
     } else {
-        throw new Error("The optional graph and a callback must be provided");
+        throw new TypeError("An optional callback, with a graph before it must be provided");
     }
 
-    const query = "CLEAR GRAPH " + this._nodeToQuery(graph);
-    this.engine.execute(query, callback);
+    this.engine.clearGraph(this._nodeToTerm(graph), callback);
 };
 
 /**
@@ -697,13 +704,14 @@ Store.prototype.registerDefaultProfileNamespaces = function () {
  *<br/>
  * An additional URI for the graph where the parsed data will be loaded and a callback function
  * can be also passed as parameters. If no graph is specified, triples will be loaded in the
- * default graph.<br/>
+ * default graph. The triples of a named graph in a TriG, N-Quads or JSON-LD document are loaded
+ * into the graph of that name.<br/>
  *<br/>
  * By default loading data will not trigger notification through the events API. If events needs to
  * be triggered, the function <code>setBatchLoadEvents</code> must be invoked with a true parameter.
  *
  * @arguments
- * @param {String} mediaType Media type (application/json, text/n3...) of the data to be parsed or the value <code>'remote'</code> if a URI for the data is passed instead
+ * @param {String} mediaType Media type of the data to be parsed (text/turtle, application/trig, application/n-quads, application/n-triples, text/n3, application/ld+json, application/json or that of a registered parser) or the value <code>'remote'</code> if a URI for the data is passed instead
  * @param {String} data RDF data to be parsed and loaded or an URI where the data will be retrieved after performing content negotiation
  * @param {String} [graph] Graph where the parsed triples will be inserted. If it is not specified, triples will be loaded in the default graph
  * @param {Function} callback that will be invoked with a success notification and the number of triples loaded.
@@ -719,7 +727,7 @@ Store.prototype.load = function () {
         graph = this.rdf.createNamedNode(this.engine.lexicon.defaultGraphUri);
         mediaType = arguments[0];
         data = arguments[1];
-        callback = arguments[2] || function () {};
+        callback = arguments[2] || noop;
     } else if (arguments.length === 4) {
         mediaType = arguments[0];
         data = arguments[1];
@@ -728,19 +736,19 @@ Store.prototype.load = function () {
             graph = this.rdf.createNamedNode(options);
             options = {};
         } else {
-            const { graph: graphUri, ...parseOptions } = options;
+            const { graph: graphUri, ...parseOptions } = options ?? {};
             graph = this.rdf.createNamedNode(graphUri || this.engine.lexicon.defaultGraphUri);
             options = parseOptions;
         }
-        callback = arguments[3] || function () {};
-    } else if (arguments.length === 2) {
-        throw new Error("The mediaType of the parser, the data a callback and an optional graph must be provided");
+        callback = arguments[3] || noop;
+    } else {
+        throw new TypeError("A media type, the data, an optional graph and a callback must be provided");
     }
 
+    const graphTerm = Terms.iri(graph.valueOf());
     if (mediaType === "remote") {
-        data = this.rdf.createNamedNode(data);
-        const query = "LOAD <" + data.valueOf() + "> INTO GRAPH <" + graph.valueOf() + ">";
-        this.engine.execute(query, callback);
+        const source = Terms.iri(resolved(this, data));
+        this.engine.loadInto(source, graphTerm, options, callback);
     } else {
         const parser = this.engine.rdfLoader.parsers[mediaType];
 
@@ -754,8 +762,6 @@ Store.prototype.load = function () {
             }
         };
 
-        const graphTerm = { token: "uri", value: graph.valueOf() };
-
         if (typeof data === "string" && data.startsWith("file://")) {
             this.engine.rdfLoader.loadFromFile(parser, graphTerm, data, options, cb);
         } else {
@@ -768,14 +774,22 @@ Store.prototype.load = function () {
  * Registers a new parser associated to the provided media type. If there is a parser already registered for
  * that media type, the new parser will replace the old one.<br/>
  *<br/>
- * Parsers must implement a function *parse* accepting the data to be parsed as the
- * first parameter and the destination graph URI as the second one.
- * They must return an array of objects with properties: 'subject', 'predicate', 'object'
- * and 'graph' containing lexical representations for these values:
+ * Parsers must implement a function <code>parse(data, graph, options, callback)</code>: the data to parse, the
+ * graph of the load as an IRI term, the options of <code>load</code> (<code>baseURI</code> among them) and a
+ * callback. A return value is ignored: the parser calls <code>callback(err)</code> or
+ * <code>callback(null, quads)</code> with an array of objects with properties 'subject', 'predicate', 'object'
+ * and 'graph' (an IRI), each a term object as SELECT results give it:
  *<br/>
  *<ul>
+ * <li><code>{token: 'uri', value: 'uri'}</code></li>
+ * <li><code>{token: 'literal', value: 'literal', type: 'datatype', lang: 'lang'}</code>, with <code>type</code>
+ * and <code>lang</code> only when set</li>
+ * <li><code>{token: 'blank', value: '_:label'}</code></li>
+ *</ul>
+ * or in a string form, whose language tag and datatype can't hold a <code>"</code>:
+ *<ul>
  * <li><code>{literal: '"literal"'}</code></li>
- * <li><code>{literal: ''"literal"^^<datatype>'}</code></li>
+ * <li><code>{literal: '"literal"^^&lt;datatype&gt;'}</code></li>
  * <li><code>{literal: '"literal"@lang'}</code></li>
  * <li><code>{uri: 'uri'}</code></li>
  * <li><code>{blank: '_:label'}</code></li>
@@ -801,7 +815,7 @@ Store.prototype.registerParser = function (mediaType, parser) {
  */
 Store.prototype.registeredGraphs = function (callback) {
     this.engine.lexicon.registeredGraphs(true, (graphs) => {
-        const graphNodes = Utils.map(graphs, (graph) => new RDFModel.NamedNode(graph));
+        const graphNodes = graphs.map((graph) => new RDFModel.NamedNode(graph));
 
         callback(null, graphNodes);
     });
@@ -823,7 +837,9 @@ Store.prototype.getNetworkTransport = function () {
  * A network transport is an object implementing the <code>load(uri, accept, callback)</code>
  * function. It receives the URI to load and the value of the HTTP 'Accept' header for the
  * store's registered parsers, and calls <code>callback(err)</code> on failure or
- * <code>callback(null, {headers: {'content-type': ...}, data: string})</code> on success.
+ * <code>callback(null, {headers: {'content-type': ...}, data: string, uri: string})</code> on success.
+ * <code>uri</code>, the URI it loaded (after redirects), is optional: relative IRIs of the document
+ * resolve against it, else against the requested URI.
  *
  * @arguments
  * @param networkTransportImpl object implementing the transport *load* function.
@@ -837,7 +853,7 @@ Store.prototype.setNetworkTransport = function (networkTransportImpl) {
  * store instance.
  */
 Store.prototype.close = function (cb) {
-    if (cb == null) cb = function () {};
+    if (cb == null) cb = noop;
     if (this.engine.close) this.engine.close(cb);
     else cb();
 };
@@ -845,7 +861,7 @@ Store.prototype.close = function (cb) {
 /**
  * Version of the store
  */
-Store.VERSION = "0.9.18-alpha.27";
+Store.VERSION = "0.9.18-alpha.28";
 
 /**
  * Create a new RDFStore instance that will be
@@ -885,8 +901,6 @@ const connect = function () {
 /**
  * Creates a new instance of the store.
  *
- * The function accepts two optional arguments.
- * <br/>
  * If only one argument is passed it must be a
  * callback function that will be invoked when the
  * store had been created.<br/>
@@ -895,11 +909,13 @@ const connect = function () {
  * be a map of configuration parameters for the
  * store, and the second one the callback function.<br/>
  * <br/>
+ * Without a callback it throws a TypeError.<br/>
+ * <br/>
  * Take a look at the Store constructor function for
  * a detailed list of possible configuration parameters.<br/>
  *
- * @param {Object[]} [args] Arguments to be passed to the store that will be created
- * @param {Function} [callback] Callback function that will be invoked with an error flag and the connection/store object.
+ * @param {Object} [params] configuration parameters of the store that will be created
+ * @param {Function} callback Callback function that will be invoked with an error flag and the connection/store object.
  */
 const create = function () {
     if (arguments.length == 1) {

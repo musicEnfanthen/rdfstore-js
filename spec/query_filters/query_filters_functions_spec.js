@@ -1,14 +1,12 @@
-const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../../src/query_filters/query_filters");
 const QueryFiltersFunctions = require("../../src/query_filters/query_filters_functions");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, errorTerm, iri, literal, NS, variable } = require("../helpers/term_helper");
 
-// a query environment with the prefixes ex: and xsd: and a base IRI, for IRIs of the query
-const iriEnv = () => queryEnv({ namespaces: { ex: NS.ex, xsd: NS.xsd }, base: NS.ex + "dir/" });
-
-// the IRI and the arguments of an IRI or a function call, as runIriRefOrFunction takes them
+// the IRI and the arguments of an IRI or a function call, as runIriRefOrFunction takes them; the IRIs are written in
+// full, as QueryEngineTerms.resolveTerms gives them
 const iriCall = (text) => {
     const call = expression(text);
     return [call.iriref, call.args];
@@ -86,6 +84,22 @@ describe("QueryFiltersFunctions", () => {
             expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("1", NS.xsd + "integer")]);
         });
 
+        it("... should pass an xsd:string as a simple literal, as results give it", () => {
+            const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
+            const engine = engineStub({ f });
+
+            QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(?x)").args,
+                { x: literal("a", NS.xsd + "string") },
+                engine,
+                null,
+                queryEnv(),
+            );
+
+            expect(f).toHaveBeenCalledOnceWith(QueryFilters, [literal("a")]);
+        });
+
         it("... should pass copies of the values, so that the function can't change the solution", () => {
             const bindings = { x: literal("a") };
             const engine = engineStub({
@@ -106,6 +120,21 @@ describe("QueryFiltersFunctions", () => {
 
             expect(result).toEqual(literal("changed"));
             expect(bindings.x).toEqual(literal("a"));
+        });
+
+        it("... should give a datatype the function returns as a term as its IRI", () => {
+            const engine = engineStub({ f: () => literal("1", iri(NS.xsd + "integer")) });
+
+            const result = QueryFilters.runCustomFunction(
+                "f",
+                expression("custom:f(1)").args,
+                {},
+                engine,
+                null,
+                queryEnv(),
+            );
+
+            expect(result).toEqual(literal("1", NS.xsd + "integer"));
         });
 
         it("... should give the error of an argument without calling the function", () => {
@@ -168,6 +197,16 @@ describe("QueryFiltersFunctions", () => {
                 ]);
             });
 
+            it("... should pass a cast to xsd:string as a simple literal", async () => {
+                const engine = await createEngine();
+                const record = jasmine.createSpy("record").and.callFake((filters, args) => args[0]);
+                engine.setCustomFunctions({ record });
+
+                await queryResults(engine, 'SELECT ?r { BIND(custom:record(xsd:string("x")) AS ?r) }');
+
+                expect(record).toHaveBeenCalledOnceWith(QueryFilters, [literal("x")]);
+            });
+
             it("... should keep the values of a solution when the function changes its arguments", async () => {
                 const engine = await engineWith(':a :p "x"');
                 engine.setCustomFunctions({
@@ -184,27 +223,29 @@ describe("QueryFiltersFunctions", () => {
 
                 expect(rows).toEqual(["o=x r=ok"]);
             });
+
+            it("... should bind a literal the function returns with its datatype as a term", async () => {
+                const engine = await createEngine();
+                engine.setCustomFunctions({ one: () => literal("1", iri(NS.xsd + "integer")) });
+
+                const rows = await queryRows(engine, "SELECT ?y { BIND(custom:one(1) AS ?y) }", ["y"]);
+
+                expect(rows).toEqual(["y=1^^integer"]);
+            });
         });
     });
 
     describe("#runIriRefOrFunction()", () => {
-        describe("... should return an IRI of the query", () => {
-            [
-                { name: "for a prefixed IRI", text: "ex:a", expected: iri(NS.ex + "a") },
-                { name: "for a relative IRI, resolved against the base", text: "<b>", expected: iri(NS.ex + "dir/b") },
-            ].forEach((testCase) => {
-                it(testCase.name, () => {
-                    const [iriref, args] = iriCall(testCase.text);
+        it("... should return an IRI of the query", () => {
+            const [iriref, args] = iriCall("<http://example/a>");
 
-                    const result = QueryFilters.runIriRefOrFunction(iriref, args, {}, engineStub({}), null, iriEnv());
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, {}, engineStub({}), null, queryEnv());
 
-                    expect(result).toEqual(testCase.expected);
-                });
-            });
+            expect(result).toEqual(iri(NS.ex + "a"));
         });
 
         it("... should cast the argument with the constructor function of an XSD type", () => {
-            const [iriref, args] = iriCall("xsd:integer(?x)");
+            const [iriref, args] = iriCall("<http://www.w3.org/2001/XMLSchema#integer>(?x)");
 
             const result = QueryFilters.runIriRefOrFunction(
                 iriref,
@@ -212,17 +253,17 @@ describe("QueryFiltersFunctions", () => {
                 { x: literal("true", NS.xsd + "boolean") },
                 engineStub({}),
                 null,
-                iriEnv(),
+                queryEnv(),
             );
 
             expect(result).toEqual(literal("1", NS.xsd + "integer"));
         });
 
         it("... should leave the argument of a cast unchanged", () => {
-            const [iriref, args] = iriCall("xsd:string(?x)");
+            const [iriref, args] = iriCall("<http://www.w3.org/2001/XMLSchema#string>(?x)");
             const bindings = { x: literal("3", NS.xsd + "integer") };
 
-            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engineStub({}), null, iriEnv());
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engineStub({}), null, queryEnv());
 
             expect(result).toEqual(literal("3", NS.xsd + "string"));
             expect(bindings.x).toEqual(literal("3", NS.xsd + "integer"));
@@ -230,9 +271,9 @@ describe("QueryFiltersFunctions", () => {
 
         describe("... should give an error", () => {
             [
-                { name: "for a cast without an argument", text: "xsd:integer()" },
-                { name: "for a cast with two arguments", text: "xsd:integer(?x, ?x)" },
-                { name: "for an unknown function", text: "ex:unknown(?x)" },
+                { name: "for a cast without an argument", text: "<http://www.w3.org/2001/XMLSchema#integer>()" },
+                { name: "for a cast with two arguments", text: "<http://www.w3.org/2001/XMLSchema#integer>(?x, ?x)" },
+                { name: "for an unknown function", text: "<http://example/unknown>(?x)" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const [iriref, args] = iriCall(testCase.text);
@@ -243,7 +284,7 @@ describe("QueryFiltersFunctions", () => {
                         { x: literal("1") },
                         engineStub({}),
                         null,
-                        iriEnv(),
+                        queryEnv(),
                     );
 
                     expect(result).toEqual(errorTerm());
@@ -258,22 +299,38 @@ describe("QueryFiltersFunctions", () => {
                 return literal("ok");
             });
             const engine = engineStub({ [NS.ex + "f"]: f });
-            const [iriref, args] = iriCall("ex:f(?x)");
+            const [iriref, args] = iriCall("<http://example/f>(?x)");
 
-            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engine, null, iriEnv());
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, bindings, engine, null, queryEnv());
 
             expect(result).toEqual(literal("ok"));
             expect(f).toHaveBeenCalledOnceWith(QueryFilters, jasmine.any(Array));
             expect(bindings.x).toEqual(literal("a"));
         });
 
+        it("... should give a datatype a custom function returns as a term as its IRI", () => {
+            const engine = engineStub({ [NS.ex + "f"]: () => literal("1", iri(NS.xsd + "integer")) });
+            const [iriref, args] = iriCall("<http://example/f>(1)");
+
+            const result = QueryFilters.runIriRefOrFunction(iriref, args, {}, engine, null, queryEnv());
+
+            expect(result).toEqual(literal("1", NS.xsd + "integer"));
+        });
+
         // runCustomFunction gives the error instead (#477)
         it("... should pass the error of an argument on to a custom function", () => {
             const f = jasmine.createSpy("f").and.returnValue(literal("ok"));
             const engine = engineStub({ [NS.ex + "f"]: f });
-            const [iriref, args] = iriCall("ex:f(-?x)");
+            const [iriref, args] = iriCall("<http://example/f>(-?x)");
 
-            const result = QueryFilters.runIriRefOrFunction(iriref, args, { x: literal("a") }, engine, null, iriEnv());
+            const result = QueryFilters.runIriRefOrFunction(
+                iriref,
+                args,
+                { x: literal("a") },
+                engine,
+                null,
+                queryEnv(),
+            );
 
             expect(result).toEqual(literal("ok"));
             expect(f).toHaveBeenCalledOnceWith(QueryFilters, [errorTerm()]);
@@ -299,7 +356,7 @@ describe("QueryFiltersFunctions", () => {
                 const values = results.map((result) => result.v);
 
                 expect(objects).toEqual([literal("3", NS.xsd + "integer"), literal("3", NS.xsd + "integer")]);
-                expect(values).toEqual([literal("3", NS.xsd + "string"), literal("3", NS.xsd + "string")]);
+                expect(values).toEqual([literal("3"), literal("3")]);
             });
 
             it("... should pass the arguments to a custom function without null fields", async () => {
@@ -855,12 +912,12 @@ describe("QueryFiltersFunctions", () => {
                     {
                         name: "for INF to xsd:string, in its XSD form",
                         call: 'xsd:string(xsd:double("INF"))',
-                        expected: literal("INF", NS.xsd + "string"),
+                        expected: literal("INF"),
                     },
                     {
                         name: "for the boolean 1 to xsd:string, in canonical form",
                         call: 'xsd:string("1"^^xsd:boolean)',
-                        expected: literal("true", NS.xsd + "string"),
+                        expected: literal("true"),
                     },
                     {
                         name: "for a string with whitespace to xsd:boolean",
@@ -880,17 +937,17 @@ describe("QueryFiltersFunctions", () => {
                     {
                         name: "for an integer to xsd:string, in canonical form",
                         call: 'xsd:string("+007"^^xsd:integer)',
-                        expected: literal("7", NS.xsd + "string"),
+                        expected: literal("7"),
                     },
                     {
                         name: "for a decimal to xsd:string, in canonical form",
                         call: 'xsd:string("1.50"^^xsd:decimal)',
-                        expected: literal("1.5", NS.xsd + "string"),
+                        expected: literal("1.5"),
                     },
                     {
                         name: "for a decimal without a fraction to xsd:string, as an integer",
                         call: 'xsd:string("1.0"^^xsd:decimal)',
-                        expected: literal("1", NS.xsd + "string"),
+                        expected: literal("1"),
                     },
                     {
                         name: "for a dateTime at 24:00:00 to xsd:date, as the next day",
@@ -911,6 +968,15 @@ describe("QueryFiltersFunctions", () => {
                         expect(results).toEqual([{ v: testCase.expected }]);
                     });
                 });
+            });
+
+            // results give an xsd:string as a simple literal; inside the query the cast keeps its datatype
+            it("... should keep xsd:string as the datatype of a cast inside the query", async () => {
+                const engine = await createEngine();
+
+                const results = await queryResults(engine, bindQuery("DATATYPE(xsd:string(1))"));
+
+                expect(results).toEqual([{ v: iri(NS.xsd + "string") }]);
             });
 
             // call: the cast

@@ -7,7 +7,6 @@ const {
     queryRows,
     solutionRows,
     tripleRows,
-    withPrefixes,
 } = require("../helpers/engine_helper");
 const { blankOids, resolveUri } = require("../helpers/lexicon_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -27,9 +26,6 @@ const zeroOrOne = (path) => ({ type: "zeroOrOne", path: path });
 
 // a path of :p from :x1 to :x4
 const CHAIN = ":x1 :p :x2 . :x2 :p :x3 . :x3 :p :x4";
-
-// queryResults with ex: for the IRIs of a CONSTRUCT template, where the engine doesn't resolve the empty prefix (#508)
-const prefixed = withPrefixes("ex");
 
 // the callback method as a promise: evaluates the pattern { subject, path, object[, graph] } over the dataset of the
 // query (its FROM clauses, else the default graph)
@@ -840,6 +836,16 @@ describe("PropertyPaths", () => {
                 expect(rows).toEqual([]);
             });
 
+            // the path between two variables gives the nodes of the graph only, then joins with the BIND (W3C
+            // property-path test values_and_path, with BIND for its VALUES)
+            it("... should not reach a value bound before the path by a path of no steps", async () => {
+                const engine = await engineWith(CHAIN);
+
+                const results = await queryResults(engine, "SELECT * { BIND(1 AS ?v) ?v :p? ?v }");
+
+                expect(results).toEqual([]);
+            });
+
             // data: two ways from :a to :b; rows: the expected results, sorted
             describe("... should keep the duplicates of an alternative, but not of a closure", () => {
                 [
@@ -959,7 +965,7 @@ describe("PropertyPaths", () => {
             it("... should give the solutions for a CONSTRUCT", async () => {
                 const engine = await engineWith(":a :p :b . :b :p :c");
 
-                const graph = await prefixed.queryResults(engine, "CONSTRUCT { ?a ex:r ?b } WHERE { ?a :p+ ?b }");
+                const graph = await queryResults(engine, "CONSTRUCT { ?a :r ?b } WHERE { ?a :p+ ?b }");
                 const triples = tripleRows(graph).sort();
 
                 expect(triples).toEqual(["<a> <r> <b>", "<a> <r> <c>", "<b> <r> <c>"]);
@@ -1037,16 +1043,8 @@ describe("PropertyPaths", () => {
             // Several queries in one spec, as the chain takes most of its time. The joined paths start only at the values
             // the triple pattern binds; from every node they would take quadratic time in the length of the chain.
             it("... should follow a chain of 20000 steps without a stack overflow, also joined", async () => {
-                const steps = 20000;
-                const engine = await engineWith(":start :q :n0 . :i a :n0", { treeOrder: 15 });
-                // in portions, as the parser overflows the stack on a single INSERT DATA of this size
-                for (let first = 0; first < steps; first += 1000) {
-                    const triples = Array.from({ length: 1000 }, (_, i) => {
-                        const n = first + i;
-                        return ":n" + n + " :p :n" + (n + 1);
-                    });
-                    await queryResults(engine, "INSERT DATA { " + triples.join(" . ") + " }");
-                }
+                const steps = Array.from({ length: 20000 }, (_, n) => ":n" + n + " :p :n" + (n + 1));
+                const engine = await engineWith(":start :q :n0 . :i a :n0 . " + steps.join(" . "), { treeOrder: 15 });
 
                 const backwards = await queryRows(engine, "SELECT (COUNT(*) AS ?n) { ?a :p+ :n20000 }", ["n"]);
                 expect(backwards).toEqual(["n=20000^^integer"]);

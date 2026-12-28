@@ -1,5 +1,6 @@
 "use strict";
 
+const Terms = require("../terms");
 const Utils = require("../utils");
 
 // The QueryFilters object, which query_filters.js fills with its own functions and those of the query_filters_*
@@ -7,19 +8,7 @@ const Utils = require("../utils");
 // a module works only once query_filters.js has filled it: require query_filters.js, never a module alone.
 const QueryFilters = {};
 
-const xmlSchema = "http://www.w3.org/2001/XMLSchema#";
-
-// A key for a whole solution, for COUNT(DISTINCT *) and the results of EXISTS per solution
-const solutionKey = function (bindings) {
-    const names = Object.keys(bindings).sort();
-    const key = [];
-    for (const name of names) {
-        if (bindings[name] != null) {
-            key.push(name, Utils.hashTerm(bindings[name]));
-        }
-    }
-    return JSON.stringify(key);
-};
+const xmlSchema = Terms.xmlSchema;
 
 // true or false for a boolean value or lexical form (true, false, 1, 0), null for any other
 const booleanValue = function (value) {
@@ -41,10 +30,32 @@ const dateValue = function (value, type) {
         : Utils.parseISO8601(lexical);
 };
 
+// A string literal: simple, xsd:string or language-tagged, as REGEX and the string functions take it (SPARQL 1.1, 17.4.3)
+const isStringLiteral = function (term) {
+    return term?.token === "literal" && (term.type == null || term.type === xmlSchema + "string");
+};
+
+// A simple or xsd:string literal, the same in RDF 1.1: a string literal without a language tag
+const isUntaggedStringLiteral = function (term) {
+    return isStringLiteral(term) && term.lang == null;
+};
+
+// The regular expression of a pattern and its flags, both evaluated; null if either is no literal. Flags of an
+// unbound variable count as none. global adds the flag g, to find every match. Throws for an invalid pattern or flag.
+// Without the flag u the pattern matches UTF-16 code units: u would reject XPath escapes such as \-.
+const regexFrom = function (pattern, flags, global = false) {
+    if (pattern?.token !== "literal" || (flags != null && flags.token !== "literal")) {
+        return null;
+    }
+    return new RegExp(pattern.value, (flags?.value.toLowerCase() ?? "") + (global ? "g" : ""));
+};
+
 module.exports = {
     QueryFilters: QueryFilters,
     booleanValue: booleanValue,
     dateValue: dateValue,
-    solutionKey: solutionKey,
+    isStringLiteral: isStringLiteral,
+    isUntaggedStringLiteral: isUntaggedStringLiteral,
+    regexFrom: regexFrom,
     xmlSchema: xmlSchema,
 };

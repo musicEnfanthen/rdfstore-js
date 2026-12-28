@@ -1,8 +1,8 @@
 "use strict";
 
-// imports
+const { QueryFilters } = require("../query_filters/query_filters");
+const Terms = require("../terms");
 const Utils = require("../utils");
-const QueryFilters = require("../query_filters/query_filters").QueryFilters;
 
 const RDFModel = {};
 
@@ -322,21 +322,44 @@ RDFModel.RDFEnvironment.prototype.createPrefixMap = function (empty) {
 
 RDFModel.RDFNode = function (interfaceName) {
     this.interfaceName = interfaceName;
-    this.attributes = ["interfaceName", "nominalValue"];
+};
+
+// the node as a string that is the same for equal nodes: kind and value, for a literal the key of its canonical form,
+// so literals are one node where the lexicon keeps them as one term
+const termKey = function (node) {
+    if (node.interfaceName !== "Literal") {
+        return JSON.stringify([node.interfaceName, String(node.nominalValue)]);
+    }
+    const type = node.datatype || node.type;
+    const literal = Terms.literal(
+        String(node.nominalValue),
+        type ? String(type) : null,
+        node.language == null ? null : String(node.language),
+    );
+    return JSON.stringify([node.interfaceName, Terms.canonicalLiteralKey(literal)]);
+};
+
+// the keys of the terms in lines; JSON has no line breaks in its strings
+const tripleKey = function (triple) {
+    return termKey(triple.subject) + "\n" + termKey(triple.predicate) + "\n" + termKey(triple.object);
 };
 
 RDFModel.RDFNode.prototype.equals = function (otherNode) {
     if (otherNode.interfaceName == null) {
         return this.valueOf() == otherNode;
-    } else {
-        for (const attribute of this.attributes) {
-            if (this[attribute] != otherNode[attribute]) {
-                return false;
-            }
-        }
-
-        return true;
     }
+
+    // most nodes differ in kind or value: only the others need their keys, for language and datatype (a hexBinary
+    // value may differ in case from its canonical form)
+    const value = String(this.nominalValue);
+    const otherValue = String(otherNode.nominalValue);
+    if (
+        this.interfaceName !== otherNode.interfaceName ||
+        (value !== otherValue && value.toLowerCase() !== otherValue.toLowerCase())
+    ) {
+        return false;
+    }
+    return termKey(this) === termKey(otherNode);
 };
 
 // Blank node
@@ -379,28 +402,48 @@ RDFModel.Literal.prototype = Object.create(RDFModel.RDFNode.prototype, {
     constructor: { value: RDFModel.Literal, writable: true, configurable: true },
 });
 
-RDFModel.Literal.prototype.toString = function () {
-    let tmp = '"' + this.nominalValue + '"';
-    if (this.language != null) {
-        tmp = tmp + "@" + this.language;
-    } else if (this.datatype != null || this.type) {
-        tmp = tmp + "^^<" + (this.datatype || this.type) + ">";
+// value in quotes, with the language tag or the datatype, which is given in angle brackets
+const quotedLiteral = function (value, language, datatype) {
+    const quoted = '"' + value + '"';
+    if (language != null) {
+        return quoted + "@" + language;
+    } else if (datatype) {
+        return quoted + "^^" + datatype;
     }
 
-    return tmp;
+    return quoted;
 };
 
+// the characters N-Triples doesn't allow in a string, with their escapes
+const NT_ESCAPES = { "\\": String.raw`\\`, '"': String.raw`\"`, "\n": String.raw`\n`, "\r": String.raw`\r` };
+
+// an IRI in N-Triples; the characters it doesn't allow there (up to the space, and <>"{}|^`\) as \uXXXX
+const iriToNT = function (iri) {
+    const escaped = String(iri).replaceAll(
+        /[^!-\uFFFF]|[<>"{}|^`\\]/g,
+        (char) => String.raw`\u` + char.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"),
+    );
+    return "<" + escaped + ">";
+};
+
+// the value as it is, for reading; toNT() escapes it
+RDFModel.Literal.prototype.toString = function () {
+    const datatype = this.datatype || this.type;
+    return quotedLiteral(this.nominalValue, this.language, datatype && "<" + datatype + ">");
+};
+
+// throws for an invalid language tag, which N-Triples has no escape for
 RDFModel.Literal.prototype.toNT = function () {
-    return this.toString();
+    if (this.language != null && !Utils.isLanguageTag(this.language)) {
+        throw new Error("Invalid language tag: " + this.language);
+    }
+    const escaped = String(this.nominalValue).replaceAll(/[\\"\n\r]/g, (char) => NT_ESCAPES[char]);
+    const datatype = this.datatype || this.type;
+    return quotedLiteral(escaped, this.language, datatype && iriToNT(datatype));
 };
 
 RDFModel.Literal.prototype.valueOf = function () {
-    return QueryFilters.effectiveTypeValue({
-        token: "literal",
-        type: this.type || this.datatype,
-        value: this.nominalValue,
-        language: this.language,
-    });
+    return QueryFilters.effectiveTypeValue(Terms.literal(this.nominalValue, this.type || this.datatype, this.language));
 };
 
 // NamedNode node
@@ -423,7 +466,7 @@ RDFModel.NamedNode.prototype.toString = function () {
 };
 
 RDFModel.NamedNode.prototype.toNT = function () {
-    return "<" + this.toString() + ">";
+    return iriToNT(this.nominalValue);
 };
 
 RDFModel.NamedNode.prototype.valueOf = function () {
@@ -453,9 +496,20 @@ RDFModel.Triple.prototype.toString = function () {
 
 RDFModel.Graph = function () {
     this.triples = [];
-    this.duplicates = {};
+    this.duplicates = new Set();
     this.actions = [];
     this.length = 0;
+};
+
+// adds the triple unless the graph has an equal one
+const addOnce = function (graph, triple) {
+    const key = tripleKey(triple);
+    if (!graph.duplicates.has(key)) {
+        graph.duplicates.add(key);
+        graph.triples.push(triple);
+    }
+
+    graph.length = graph.triples.length;
 };
 
 RDFModel.Graph.prototype.add = function (triple) {
@@ -463,24 +517,24 @@ RDFModel.Graph.prototype.add = function (triple) {
         triple = action(triple);
     }
 
-    const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
-    if (!this.duplicates[id]) {
-        this.duplicates[id] = true;
-        this.triples.push(triple);
-    }
-
-    this.length = this.triples.length;
+    addOnce(this, triple);
     return this;
 };
 
+// with run, the action changes the triples of the graph too; of the triples it makes equal, the first stays
 RDFModel.Graph.prototype.addAction = function (tripleAction, run) {
-    this.actions.push(tripleAction);
     if (run) {
-        for (let i = 0; i < this.triples.length; i++) {
-            this.triples[i] = tripleAction(this.triples[i]);
+        // a new graph first, so that the graph stays as it is if the action throws or gives no triple
+        const changed = new RDFModel.Graph();
+        for (const triple of this.triples) {
+            addOnce(changed, tripleAction(triple));
         }
+        this.triples = changed.triples;
+        this.duplicates = changed.duplicates;
+        this.length = changed.length;
     }
 
+    this.actions.push(tripleAction);
     return this;
 };
 
@@ -490,7 +544,6 @@ RDFModel.Graph.prototype.addAll = function (graph) {
         this.add(triple);
     }
 
-    this.length = this.triples.length;
     return this;
 };
 
@@ -498,8 +551,7 @@ RDFModel.Graph.prototype.remove = function (triple) {
     let toRemove = null;
     for (let i = 0; i < this.triples.length; i++) {
         if (this.triples[i].equals(triple)) {
-            const id = triple.subject.toString() + triple.predicate.toString() + triple.object.toString();
-            delete this.duplicates[id];
+            this.duplicates.delete(tripleKey(this.triples[i]));
             toRemove = i;
             break;
         }
@@ -555,29 +607,27 @@ RDFModel.Graph.prototype.forEach = function (f) {
     }
 };
 
+// a new graph, without actions, with the triples of both graphs, each once
 RDFModel.Graph.prototype.merge = function (g) {
-    const newGraph = new RDFModel.Graph();
-    for (const triple of this.triples) newGraph.add(triple);
+    return new RDFModel.Graph().addAll(this).addAll(g);
+};
 
-    return newGraph;
+// whether the triple matches the pattern of match and removeMatches: each given component equals its own
+const matchesPattern = function (triple, subject, predicate, object) {
+    return (
+        (subject == null || triple.subject.equals(subject)) &&
+        (predicate == null || triple.predicate.equals(predicate)) &&
+        (object == null || triple.object.equals(object))
+    );
 };
 
 RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
     const graph = new RDFModel.Graph();
 
-    let matched = 0;
     for (const triple of this.triples) {
-        if (subject == null || triple.subject.equals(subject)) {
-            if (predicate == null || triple.predicate.equals(predicate)) {
-                if (object == null || triple.object.equals(object)) {
-                    if (limit == null || matched < limit) {
-                        matched++;
-                        graph.add(triple);
-                    } else {
-                        return graph;
-                    }
-                }
-            }
+        if (matchesPattern(triple, subject, predicate, object)) {
+            if (limit != null && graph.length >= limit) return graph;
+            graph.add(triple);
         }
     }
 
@@ -585,16 +635,7 @@ RDFModel.Graph.prototype.match = function (subject, predicate, object, limit) {
 };
 
 RDFModel.Graph.prototype.removeMatches = function (subject, predicate, object) {
-    const toRemove = [];
-    for (const triple of this.triples) {
-        if (subject == null || triple.subject.equals(subject)) {
-            if (predicate == null || triple.predicate.equals(predicate)) {
-                if (object == null || triple.object.equals(object)) {
-                    toRemove.push(triple);
-                }
-            }
-        }
-    }
+    const toRemove = this.triples.filter((triple) => matchesPattern(triple, subject, predicate, object));
 
     for (const triple of toRemove) {
         this.remove(triple);
@@ -615,17 +656,19 @@ RDFModel.Graph.prototype.toNT = function () {
 
 // Builders for the query engine
 
-RDFModel.buildRDFResource = function (value, bindings, engine, env) {
+// The node of a term of a CONSTRUCT template or an update event, its IRIs resolved (QueryEngineTerms.resolveTerms); a
+// variable gives the node of its value in bindings
+RDFModel.buildRDFResource = function (value, bindings) {
     if (value.token === "blank") {
-        return RDFModel.buildBlankNode(value, bindings, engine, env);
+        return RDFModel.buildBlankNode(value);
     } else if (value.token === "literal") {
-        return RDFModel.buildLiteral(value, bindings, engine, env);
+        return RDFModel.buildLiteral(value);
     } else if (value.token === "uri") {
-        return RDFModel.buildNamedNode(value, bindings, engine, env);
+        return RDFModel.buildNamedNode(value);
     } else if (value.token === "var") {
         const result = bindings[value.value];
         if (result != null) {
-            return RDFModel.buildRDFResource(result, bindings, engine, env);
+            return RDFModel.buildRDFResource(result, bindings);
         } else {
             return null;
         }
@@ -634,30 +677,19 @@ RDFModel.buildRDFResource = function (value, bindings, engine, env) {
     }
 };
 
-RDFModel.buildBlankNode = function (value, bindings, engine, env) {
-    if (value.valuetmp != null) {
-        value.value = value.valuetmp;
-    }
-    if (value.value.startsWith("_:")) {
-        value.value = value.value.split("_:")[1];
-    }
-    return new RDFModel.BlankNode(value.value);
+// The node of a blank node term, its label with or without _:; the term stays as it is
+RDFModel.buildBlankNode = function (value) {
+    return new RDFModel.BlankNode(value.value.startsWith("_:") ? value.value.slice(2) : value.value);
 };
 
-RDFModel.buildLiteral = function (value, bindings, engine, env) {
-    return new RDFModel.Literal(value.value, value.lang, value.type);
+// The literal node of a term, in the form results give it (Terms.outputTerm: no xsd:string)
+RDFModel.buildLiteral = function (value) {
+    const term = Terms.outputTerm(value);
+    return new RDFModel.Literal(term.value, term.lang, term.type);
 };
 
-RDFModel.buildNamedNode = function (value, bindings, engine, env) {
-    if (value.value != null) {
-        return new RDFModel.NamedNode(value);
-    } else if (value.prefix != null) {
-        const prefix = engine.resolveNsInEnvironment(value.prefix, env);
-        value.value = prefix + value.suffix;
-        return new RDFModel.NamedNode(value);
-    } else {
-        return new RDFModel.NamedNode(value);
-    }
+RDFModel.buildNamedNode = function (value) {
+    return new RDFModel.NamedNode(value);
 };
 
 RDFModel.rdf = new RDFModel.RDFEnvironment();

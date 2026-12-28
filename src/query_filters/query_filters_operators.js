@@ -1,6 +1,8 @@
 "use strict";
 
-const { QueryFilters, xmlSchema } = require("./query_filters_base");
+const Terms = require("../terms");
+
+const { QueryFilters, isUntaggedStringLiteral, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersOperators = {};
 
@@ -32,29 +34,17 @@ QueryFiltersOperators.runRelationalFilter = function (filterExpr, op1, op2, bind
 /*
  A logical-or that encounters an error on only one branch will return TRUE if the other branch is TRUE and an error if the other branch is FALSE.
  A logical-or or logical-and that encounters errors on both branches will produce either of the errors.
+ Without operands (IN ()) the result is false. Every operand is evaluated, also after a true one.
  */
 QueryFiltersOperators.runOrFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
-    let acum = null;
+    let acum = false;
 
     for (const operand of filterExpr.operands) {
-        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-        if (!QueryFilters.isEbvError(ebv)) {
-            ebv = QueryFilters.ebv(ebv);
-        }
-        if (acum == null) {
-            acum = ebv;
-        } else if (QueryFilters.isEbvError(ebv)) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            } else if (acum === true) {
-                acum = true;
-            } else {
-                acum = QueryFilters.ebvError();
-            }
-        } else if (ebv === true) {
+        const ebv = QueryFilters.ebv(QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env));
+        if (ebv === true) {
             acum = true;
-        } else if (QueryFilters.isEbvError(acum)) {
-            acum = QueryFilters.ebvError();
+        } else if (ebv !== false && acum !== true) {
+            acum = ebv;
         }
     }
 
@@ -64,33 +54,17 @@ QueryFiltersOperators.runOrFunction = function (filterExpr, bindings, queryEngin
 /*
  A logical-and that encounters an error on only one branch will return an error if the other branch is TRUE and FALSE if the other branch is FALSE.
  A logical-or or logical-and that encounters errors on both branches will produce either of the errors.
+ Without operands (NOT IN ()) the result is true. Every operand is evaluated, also after a false one.
  */
 QueryFiltersOperators.runAndFunction = function (filterExpr, bindings, queryEngine, dataset, env) {
-    let acum = null;
+    let acum = true;
 
     for (const operand of filterExpr.operands) {
-        let ebv = QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env);
-
-        if (!QueryFilters.isEbvError(ebv)) {
-            ebv = QueryFilters.ebv(ebv);
-        }
-
-        if (acum == null) {
-            acum = ebv;
-        } else if (QueryFilters.isEbvError(ebv)) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            } else if (acum === true) {
-                acum = QueryFilters.ebvError();
-            } else {
-                acum = false;
-            }
-        } else if (ebv === true) {
-            if (QueryFilters.isEbvError(acum)) {
-                acum = QueryFilters.ebvError();
-            }
-        } else {
+        const ebv = QueryFilters.ebv(QueryFilters.runFilter(operand, bindings, queryEngine, dataset, env));
+        if (ebv === false) {
             acum = false;
+        } else if (ebv !== true && acum !== false) {
+            acum = ebv;
         }
     }
 
@@ -100,12 +74,9 @@ QueryFiltersOperators.runAndFunction = function (filterExpr, bindings, queryEngi
 // The kind of value by which two terms compare (SPARQL operator mapping), or null if they can't be compared.
 // Simple literals and xsd:string compare as strings, as RDF 1.1 makes them the same.
 QueryFiltersOperators.comparisonKind = function (op1, op2) {
-    const isString = function (op) {
-        return QueryFilters.isSimpleLiteral(op) || QueryFilters.isXsdType("string", op);
-    };
     if (QueryFilters.isNumeric(op1) && QueryFilters.isNumeric(op2)) {
         return "numeric";
-    } else if (isString(op1) && isString(op2)) {
+    } else if (isUntaggedStringLiteral(op1) && isUntaggedStringLiteral(op2)) {
         return "string";
     }
     const types = ["boolean", "dateTime", "date"];
@@ -244,13 +215,13 @@ QueryFiltersOperators.runSumFunction = function (suma, sumb) {
     const val = QueryFilters.effectiveTypeValue(suma) + QueryFilters.effectiveTypeValue(sumb);
 
     if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(suma) || QueryFilters.isDecimal(sumb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -261,13 +232,13 @@ QueryFiltersOperators.runSubFunction = function (suma, sumb) {
     const val = QueryFilters.effectiveTypeValue(suma) - QueryFilters.effectiveTypeValue(sumb);
 
     if (QueryFilters.isDouble(suma) || QueryFilters.isDouble(sumb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(suma) || QueryFilters.isFloat(sumb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(suma) || QueryFilters.isDecimal(sumb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -305,13 +276,13 @@ QueryFiltersOperators.runMulFunction = function (faca, facb) {
     const val = QueryFilters.effectiveTypeValue(faca) * QueryFilters.effectiveTypeValue(facb);
 
     if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (QueryFilters.isDecimal(faca) || QueryFilters.isDecimal(facb)) {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     } else {
-        return { token: "literal", type: xmlSchema + "integer", value: val };
+        return Terms.literal(val, xmlSchema + "integer");
     }
 };
 
@@ -325,13 +296,13 @@ QueryFiltersOperators.runDivFunction = function (faca, facb) {
     const val = QueryFilters.effectiveTypeValue(faca) / divisor;
 
     if (QueryFilters.isDouble(faca) || QueryFilters.isDouble(facb)) {
-        return { token: "literal", type: xmlSchema + "double", value: val };
+        return Terms.literal(val, xmlSchema + "double");
     } else if (QueryFilters.isFloat(faca) || QueryFilters.isFloat(facb)) {
-        return { token: "literal", type: xmlSchema + "float", value: val };
+        return Terms.literal(val, xmlSchema + "float");
     } else if (divisor == 0) {
         return QueryFilters.ebvError();
     } else {
-        return { token: "literal", type: xmlSchema + "decimal", value: val };
+        return Terms.literal(val, xmlSchema + "decimal");
     }
 };
 

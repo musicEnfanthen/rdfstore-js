@@ -1,0 +1,128 @@
+const path = require("node:path");
+
+const {
+    checkQuery,
+    evaluate,
+    evaluationOutcome,
+    readEvaluationManifest,
+    readResults,
+    syntaxOutcome,
+} = require("../helpers/w3c_helper");
+
+const UNSUPPORTED = "NonSupportedSparqlFeatureError";
+
+// The suites to run, each with the tests the store does not pass yet, by entry name. Such a test runs as pending while
+// it fails as described, and fails once it passes, so that it is removed from this list.
+// errorName: the name of the error the test fails with; null if an evaluation test gives wrong results or a syntax
+// test's query is accepted
+const KNOWN_FAILURES = {
+    aggregates: {
+        "agg-sum-01": { errorName: null, reason: "the SUM of decimals is a double sum, not exact (#478)" },
+        "agg-err-02": { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
+    },
+    bind: {},
+    bindings: {
+        "values-construct-group-by": {
+            errorName: UNSUPPORTED,
+            reason: "GROUP BY is not supported in CONSTRUCT queries (#650)",
+        },
+    },
+    cast: {
+        "cast-string": { errorName: null, reason: "xsd:string() of a double or float is not canonical (#587)" },
+    },
+    construct: {},
+    exists: {},
+    functions: {
+        strdt01: { errorName: UNSUPPORTED, reason: "STRDT is not supported (#476)" },
+        strdt02: { errorName: UNSUPPORTED, reason: "STRDT is not supported (#476)" },
+        "strdt03-rdf11": { errorName: UNSUPPORTED, reason: "STRDT is not supported (#476)" },
+        strlang01: { errorName: UNSUPPORTED, reason: "STRLANG is not supported (#476)" },
+        strlang02: { errorName: UNSUPPORTED, reason: "STRLANG is not supported (#476)" },
+        "strlang03-rdf11": { errorName: UNSUPPORTED, reason: "STRLANG is not supported (#476)" },
+        strlang04: { errorName: UNSUPPORTED, reason: "STRLANG is not supported (#476)" },
+        isnumeric01: { errorName: UNSUPPORTED, reason: "ISNUMERIC is not supported (#476)" },
+        abs01: { errorName: UNSUPPORTED, reason: "ABS is not supported (#476)" },
+        ceil01: { errorName: UNSUPPORTED, reason: "CEIL is not supported (#476)" },
+        floor01: { errorName: UNSUPPORTED, reason: "FLOOR is not supported (#476)" },
+        round01: { errorName: UNSUPPORTED, reason: "ROUND is not supported (#476)" },
+        "md5-01": { errorName: UNSUPPORTED, reason: "MD5 is not supported (#476)" },
+        "md5-02": { errorName: UNSUPPORTED, reason: "MD5 is not supported (#476)" },
+        "sha1-01": { errorName: UNSUPPORTED, reason: "SHA1 is not supported (#476)" },
+        "sha1-02": { errorName: UNSUPPORTED, reason: "SHA1 is not supported (#476)" },
+        "sha256-01": { errorName: UNSUPPORTED, reason: "SHA256 is not supported (#476)" },
+        "sha256-02": { errorName: UNSUPPORTED, reason: "SHA256 is not supported (#476)" },
+        "sha384-01": { errorName: UNSUPPORTED, reason: "SHA384 is not supported (#476)" },
+        "sha384-02": { errorName: UNSUPPORTED, reason: "SHA384 is not supported (#476)" },
+        "sha512-01": { errorName: UNSUPPORTED, reason: "SHA512 is not supported (#476)" },
+        "sha512-02": { errorName: UNSUPPORTED, reason: "SHA512 is not supported (#476)" },
+        minutes: { errorName: UNSUPPORTED, reason: "MINUTES is not supported (#476)" },
+        seconds: { errorName: UNSUPPORTED, reason: "SECONDS is not supported (#476)" },
+        hours: { errorName: UNSUPPORTED, reason: "HOURS is not supported (#476)" },
+        month: { errorName: UNSUPPORTED, reason: "MONTH is not supported (#476)" },
+        year: { errorName: UNSUPPORTED, reason: "YEAR is not supported (#476)" },
+        day: { errorName: UNSUPPORTED, reason: "DAY is not supported (#476)" },
+        timezone: { errorName: UNSUPPORTED, reason: "TIMEZONE is not supported (#476)" },
+        tz: { errorName: UNSUPPORTED, reason: "TZ is not supported (#476)" },
+        now01: { errorName: UNSUPPORTED, reason: "NOW is not supported (#476)" },
+        rand01: { errorName: UNSUPPORTED, reason: "RAND is not supported (#476)" },
+        iri01: { errorName: UNSUPPORTED, reason: "URI is not supported (#476)" },
+        iri02: { errorName: UNSUPPORTED, reason: "URI is not supported (#476)" },
+        if01: { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
+        if02: { errorName: UNSUPPORTED, reason: "IF is not supported (#476)" },
+        coalesce01: { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
+        "coalesce-empty": { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
+        uuid01: { errorName: UNSUPPORTED, reason: "UUID is not supported (#476)" },
+        uuid02: { errorName: UNSUPPORTED, reason: "UUID is not supported (#476)" },
+        struuid01: { errorName: UNSUPPORTED, reason: "STRUUID is not supported (#476)" },
+    },
+    grouping: {
+        group04: { errorName: UNSUPPORTED, reason: "COALESCE is not supported (#476)" },
+    },
+    "json-res": {},
+    negation: {},
+    "project-expression": {},
+    "property-path": {
+        pp10: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_direct_and_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_a: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+        nps_a_inverse: { errorName: UNSUPPORTED, reason: "negated property sets are not supported (#631)" },
+    },
+    subquery: {},
+};
+
+describe("W3C SPARQL 1.1 evaluation tests", () => {
+    Object.entries(KNOWN_FAILURES).forEach(([suite, knownFailures]) => {
+        describe(suite, () => {
+            const tests = readEvaluationManifest(path.join(__dirname, "../w3c", suite, "manifest.ttl"));
+            Object.keys(knownFailures).forEach((name) => {
+                if (!tests.some((test) => test.name === name))
+                    throw new Error("known failure " + suite + "/" + name + " matches no test");
+            });
+
+            tests.forEach((test) => {
+                if (test.kind === "syntax") {
+                    it((test.isPositive ? "should accept " : "should reject ") + test.title, () => {
+                        const error = checkQuery(test.query.text);
+                        const outcome = syntaxOutcome(test, error, knownFailures[test.name]);
+
+                        if (outcome.status === "known") pending(outcome.reason);
+                        expect(outcome).withContext(test.query.text).toEqual({ status: "passed", reason: null });
+                    });
+                    return;
+                }
+
+                it("should give the results of " + test.title, async () => {
+                    const expected = readResults(test);
+
+                    const actual = await evaluate(test);
+                    const outcome = evaluationOutcome(actual, expected, knownFailures[test.name]);
+
+                    if (outcome.status === "known") pending(outcome.reason);
+                    const context = JSON.stringify({ query: test.query.text, expected: expected, actual: actual });
+                    expect(outcome).withContext(context).toEqual({ status: "passed", reason: null });
+                });
+            });
+        });
+    });
+});

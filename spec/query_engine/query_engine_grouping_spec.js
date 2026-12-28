@@ -1,8 +1,9 @@
 const QueryEngineGroupPlan = require("../../src/query_engine/query_engine_group_plan");
 const QueryEngineGrouping = require("../../src/query_engine/query_engine_grouping");
 
-const { createEngine, engineWith, queryEnv, queryRows, selectUnit } = require("../helpers/engine_helper");
+const { createEngine, engineWith, queryEnv, queryRows, selectUnit, termRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
+const { settle } = require("../helpers/promises_helper");
 const { iri, literal, NS } = require("../helpers/term_helper");
 
 // the conditions of `GROUP BY <group>`
@@ -14,17 +15,34 @@ const planOf = (query) => {
     return QueryEngineGroupPlan.planGroups(unit.group, unit.projection, unit.having, unit.order);
 };
 
-// the callback method as a promise; its callback takes no error argument
+// the solutions of three instances of the classes :c1 (two) and :c2 (one)
+const classSolutions = () => [
+    { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s1") },
+    { c: iri(NS.ex + "c2"), s: iri(NS.ex + "s2") },
+    { c: iri(NS.ex + "c1"), s: iri(NS.ex + "s3") },
+];
+
+// the callback methods as promises; those of groupScopes and groupSolution take no error argument
+const groupScopesPromise = (engine, plan, groups) =>
+    new Promise((resolve) => {
+        engine.groupScopes(plan, groups, null, queryEnv(), resolve);
+    });
 const groupSolutionPromise = (engine, bindings, group) =>
     new Promise((resolve) => {
         engine.groupSolution(bindings, group, null, queryEnv(), resolve);
+    });
+const selectGroupsPromise = (engine, unit, group, solutions) =>
+    new Promise((resolve, reject) => {
+        engine.selectGroups(unit, group, solutions, null, queryEnv(), settle(resolve, reject));
     });
 
 describe("QueryEngineGrouping", () => {
     it("... should provide its functions", () => {
         const names = moduleNames(QueryEngineGrouping);
 
-        expect(names).toEqual({ exported: ["groupScope", "groupSolution"] });
+        expect(names).toEqual({
+            exported: ["groupScope", "groupScopes", "groupSolution", "joinGroupValues", "selectGroups"],
+        });
     });
 
     describe("#groupScope()", () => {
@@ -70,6 +88,17 @@ describe("QueryEngineGrouping", () => {
 
             expect(scope["#aggregate0"]).toEqual(literal("2", NS.xsd + "integer"));
             expect(scope.d).toEqual(literal("4", NS.xsd + "integer"));
+        });
+
+        // the projected variable of a VALUES after the query, bound only by the join (joinGroupValues)
+        it("... should not bind a projected variable that is no group variable", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ?s {} GROUP BY ?c");
+
+            const scope = engine.groupScope(plan, twoSolutions(), null, queryEnv());
+            const variables = Object.keys(scope);
+
+            expect(variables).toEqual(["c"]);
         });
 
         it("... should evaluate an expression on the group variables", async () => {
@@ -122,6 +151,64 @@ describe("QueryEngineGrouping", () => {
 
                 expect(rows).toEqual(["x=a y=k", "x=b y=k"]);
             });
+        });
+    });
+
+    describe("#groupScopes()", () => {
+        // the groups of classSolutions by ?c: two solutions of :c1, one of :c2
+        const classGroups = () => {
+            const solutions = classSolutions();
+            return [[solutions[0], solutions[2]], [solutions[1]]];
+        };
+
+        it("... should give the scope of each group, in order", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
+
+            const scopes = await groupScopesPromise(engine, plan, classGroups());
+            const rows = termRows(scopes, ["c", "n"]);
+
+            expect(rows).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
+        });
+
+        it("... should give no scopes for no groups", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c {} GROUP BY ?c HAVING (COUNT(?s) > 1)");
+
+            const scopes = await groupScopesPromise(engine, plan, []);
+
+            expect(scopes).toEqual([]);
+        });
+
+        // query: a grouped SELECT whose HAVING only the group of :c1 passes
+        describe("... should drop the groups that fail HAVING", () => {
+            [
+                { name: "for one condition", query: "SELECT ?c {} GROUP BY ?c HAVING (COUNT(?s) > 1)" },
+                {
+                    name: "for one of several conditions",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING (COUNT(?s) > 0) (COUNT(?s) > 1)",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const plan = planOf(testCase.query);
+
+                    const scopes = await groupScopesPromise(engine, plan, classGroups());
+                    const rows = termRows(scopes, ["c"]);
+
+                    expect(rows).toEqual(["c=c1"]);
+                });
+            });
+        });
+
+        it("... should drop the groups whose HAVING condition is an error", async () => {
+            const engine = await createEngine();
+            // the product of an IRI is an error
+            const plan = planOf("SELECT ?c {} GROUP BY ?c HAVING (?c * 2 > 1)");
+
+            const scopes = await groupScopesPromise(engine, plan, classGroups());
+
+            expect(scopes).toEqual([]);
         });
     });
 
@@ -241,6 +328,16 @@ describe("QueryEngineGrouping", () => {
             expect(bindings[0].groupCondition1).toEqual(literal("en"));
         });
 
+        it("... should group the numbers of an expression without an alias apart by their lexical form", async () => {
+            const engine = await createEngine();
+            const bindings = ["INF", "-INF", "NaN"].map((value) => ({ v: literal(value, NS.xsd + "double") }));
+
+            const groups = await groupSolutionPromise(engine, bindings, groupOf("(?v * 1)"));
+
+            expect(groups).toEqual([[bindings[0]], [bindings[1]], [bindings[2]]]);
+            expect(bindings[0].groupCondition0).toEqual(literal("INF", NS.xsd + "double"));
+        });
+
         // LANG() of an IRI is an error
         describe("... should drop a solution whose grouped expression is an error", () => {
             [
@@ -318,6 +415,212 @@ describe("QueryEngineGrouping", () => {
                 const counts = [...rows].sort();
 
                 expect(counts).toEqual(["count=1^^integer", "count=2^^integer"]);
+            });
+
+            it("... should group INF, -INF and NaN of an expression apart (GroupByInfNaN)", async () => {
+                const engine = await engineWith(
+                    ':a :p "INF"^^xsd:double . :b :p "-INF"^^xsd:double . :c :p "NaN"^^xsd:double',
+                );
+                const query = "SELECT (COUNT(*) AS ?count) {  ?s :p ?v . } GROUP BY (?v * 1)";
+
+                const rows = await queryRows(engine, query, ["count"]);
+
+                expect(rows).toEqual(["count=1^^integer", "count=1^^integer", "count=1^^integer"]);
+            });
+
+            it("... should group the stored and the computed form of a number together (GroupByStoredAndComputed)", async () => {
+                const engine = await engineWith(':a :p 1 . :b :p "x"');
+                // the stored integer itself, a computed 1 for any other value
+                engine.setCustomFunctions({
+                    one: (filters, args) =>
+                        args[0].type === NS.xsd + "integer" ? args[0] : literal(1, NS.xsd + "integer"),
+                });
+                const query = "SELECT (COUNT(*) AS ?count) {  ?s :p ?v . } GROUP BY (custom:one(?v))";
+
+                const rows = await queryRows(engine, query, ["count"]);
+
+                expect(rows).toEqual(["count=2^^integer"]);
+            });
+        });
+    });
+
+    describe("#joinGroupValues()", () => {
+        // the scopes of the groups of :c1 and :c2, with their counts
+        const classScopes = () => [
+            { c: iri(NS.ex + "c1"), "#aggregate0": literal("2", NS.xsd + "integer") },
+            { c: iri(NS.ex + "c2"), "#aggregate0": literal("1", NS.xsd + "integer") },
+        ];
+        const valuesOf = (query) => selectUnit(query).values;
+
+        it("... should join each scope with each compatible row, in order, without the variables of UNDEF", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ?v {} GROUP BY ?c");
+            const values = valuesOf("SELECT * {} VALUES (?c ?v) { (UNDEF 1) (<http://example/c2> 2) }");
+
+            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const rows = termRows(scopes, ["c", "v"]);
+
+            expect(rows).toEqual(["c=c1 v=1^^integer", "c=c2 v=1^^integer", "c=c2 v=2^^integer"]);
+        });
+
+        it("... should evaluate the SELECT expressions on the joined scopes", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ((COUNT(?s) + ?v) AS ?x) {} GROUP BY ?c");
+            const values = valuesOf("SELECT * {} VALUES ?v { 10 }");
+
+            const scopes = engine.joinGroupValues(plan, classScopes(), values, null, queryEnv());
+            const rows = termRows(scopes, ["c", "x"]);
+
+            expect(rows).toEqual(["c=c1 x=12^^integer", "c=c2 x=11^^integer"]);
+        });
+
+        it("... should leave a SELECT expression unbound whose value is an error after the join", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ((?v * 2) AS ?x) {} GROUP BY ?c");
+            const scopes = [{ c: iri(NS.ex + "c1"), x: literal("4", NS.xsd + "integer") }];
+            const values = valuesOf("SELECT * {} VALUES ?v { <http://example/a> }");
+
+            const joined = engine.joinGroupValues(plan, scopes, values, null, queryEnv());
+            const variables = Object.keys(joined[0]);
+
+            expect(variables).toEqual(["c", "v"]);
+        });
+
+        it("... should give no rows for no rows of VALUES", async () => {
+            const engine = await createEngine();
+            const plan = planOf("SELECT ?c ?v {} GROUP BY ?c");
+
+            const rows = engine.joinGroupValues(
+                plan,
+                classScopes(),
+                valuesOf("SELECT * {} VALUES ?v { }"),
+                null,
+                queryEnv(),
+            );
+
+            expect(rows).toEqual([]);
+        });
+    });
+
+    describe("#selectGroups()", () => {
+        it("... should give a row per group, with terms", async () => {
+            const engine = await createEngine();
+            const unit = selectUnit("SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c");
+
+            const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+            const rows = termRows(result.bindings, ["c", "n"]);
+
+            expect(result.denorm).toBe(true);
+            expect(rows).toEqual(["c=c1 n=2^^integer", "c=c2 n=1^^integer"]);
+        });
+
+        it("... should project only the projected names, not the group variables and aggregates of the plan", async () => {
+            const engine = await createEngine();
+            const unit = selectUnit("SELECT ((COUNT(?s) * 2) AS ?d) {} GROUP BY ?c");
+
+            const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+            const names = result.bindings.map((row) => Object.keys(row));
+
+            expect(names).toEqual([["d"], ["d"]]);
+        });
+
+        it("... should give one row for the single group", async () => {
+            const engine = await createEngine();
+            const unit = selectUnit("SELECT (COUNT(?s) AS ?n) {}");
+
+            const result = await selectGroupsPromise(engine, unit, "singleGroup", classSolutions());
+            const rows = termRows(result.bindings, ["n"]);
+
+            expect(rows).toEqual(["n=3^^integer"]);
+        });
+
+        // query: a grouped SELECT over classSolutions; rows: the rows it gives, in order
+        describe("... should apply HAVING, ORDER BY, DISTINCT, LIMIT and OFFSET", () => {
+            [
+                {
+                    name: "for HAVING",
+                    query: "SELECT ?c {} GROUP BY ?c HAVING (COUNT(?s) > 1)",
+                    rows: ["c=c1"],
+                },
+                {
+                    name: "for ORDER BY",
+                    query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c ORDER BY ?n",
+                    rows: ["c=c2", "c=c1"],
+                },
+                {
+                    // three groups, one row each, all equal
+                    name: "for DISTINCT",
+                    query: "SELECT DISTINCT (1 AS ?c) {} GROUP BY ?s",
+                    rows: ["c=1^^integer"],
+                },
+                {
+                    name: "for LIMIT and OFFSET",
+                    query: "SELECT ?c {} GROUP BY ?c ORDER BY DESC(?c) LIMIT 1 OFFSET 1",
+                    rows: ["c=c1"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const unit = selectUnit(testCase.query);
+
+                    const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+                    const rows = termRows(result.bindings, ["c"]);
+
+                    expect(rows).toEqual(testCase.rows);
+                });
+            });
+        });
+
+        // SPARQL 1.1 18.2.4.3. query: a grouped SELECT over classSolutions; rows: the rows it gives for the variables,
+        // in order
+        describe("... should join the VALUES after the query after HAVING, before the SELECT expressions", () => {
+            [
+                {
+                    name: "for a projected variable of VALUES",
+                    query: "SELECT ?c ?v {} GROUP BY ?c VALUES ?v { 1 }",
+                    variables: ["c", "v"],
+                    rows: ["c=c1 v=1^^integer", "c=c2 v=1^^integer"],
+                },
+                {
+                    name: "for a SELECT expression over a variable of VALUES (W3C syn-group-by-values-scope-02)",
+                    query: "SELECT ?c (STR(?v) AS ?w) {} GROUP BY ?c VALUES ?v { 1 }",
+                    variables: ["c", "w"],
+                    rows: ["c=c1 w=1", "c=c2 w=1"],
+                },
+                {
+                    name: "for a group variable in VALUES",
+                    query: "SELECT ?c (COUNT(?s) AS ?n) {} GROUP BY ?c VALUES ?c { <http://example/c2> }",
+                    variables: ["c", "n"],
+                    rows: ["c=c2 n=1^^integer"],
+                },
+                {
+                    name: "for a variable of VALUES that the solutions bind, but GROUP BY doesn't",
+                    query: "SELECT ?s (COUNT(*) AS ?n) {} GROUP BY ?c VALUES ?s { <http://example/s3> }",
+                    variables: ["s", "n"],
+                    rows: ["s=s3 n=2^^integer", "s=s3 n=1^^integer"],
+                },
+                {
+                    name: "for HAVING before the join",
+                    query: "SELECT ?c ?v {} GROUP BY ?c HAVING (COUNT(?s) > 1) VALUES ?v { 1 2 }",
+                    variables: ["c", "v"],
+                    rows: ["c=c1 v=1^^integer", "c=c1 v=2^^integer"],
+                },
+                {
+                    name: "for ORDER BY after the join",
+                    query: "SELECT ?c ?v {} GROUP BY ?c ORDER BY DESC(?v) ?c VALUES ?v { 1 2 }",
+                    variables: ["c", "v"],
+                    rows: ["c=c1 v=2^^integer", "c=c2 v=2^^integer", "c=c1 v=1^^integer", "c=c2 v=1^^integer"],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const unit = selectUnit(testCase.query);
+
+                    const result = await selectGroupsPromise(engine, unit, unit.group, classSolutions());
+                    const rows = termRows(result.bindings, testCase.variables);
+
+                    expect(rows).toEqual(testCase.rows);
+                });
             });
         });
     });

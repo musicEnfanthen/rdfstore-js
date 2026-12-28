@@ -1,7 +1,9 @@
 "use strict";
 
-const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
+const Terms = require("../terms");
 const Utils = require("../utils");
+
+const { QueryFilters, booleanValue, dateValue, xmlSchema } = require("./query_filters_base");
 
 const QueryFiltersFunctions = {};
 
@@ -22,12 +24,20 @@ QueryFiltersFunctions.runArguments = function (args, bindings, queryEngine, data
     return ops;
 };
 
-// The arguments a custom function gets: copies, so that changing one leaves the solution's values alone.
+// The arguments a custom function gets, in the form results give them (Terms.outputTerm): copies, so that changing
+// one leaves the solution's values alone.
 const customFunctionArguments = function (ops) {
     return ops.map((op) => {
-        const term = Utils.resultTerm(op);
+        const term = Terms.outputTerm(op);
         return term === op && term != null && typeof term === "object" ? { ...term } : term;
     });
+};
+
+// The result of a custom function as the engine takes it: a literal datatype given as a term ({ token: "uri", value })
+// becomes its IRI, as the engine's terms carry it.
+const customFunctionResult = function (result) {
+    const type = result?.token === "literal" ? result.type : null;
+    return type != null && typeof type === "object" ? { ...result, type: type.value } : result;
 };
 
 // A custom:name call. parseQueryString rejects unregistered names before the query runs; a name missing here
@@ -42,7 +52,7 @@ QueryFiltersFunctions.runCustomFunction = function (name, args, bindings, queryE
     if (fn == null) {
         return QueryFilters.ebvError();
     }
-    return fn(QueryFilters, customFunctionArguments(ops));
+    return customFunctionResult(fn(QueryFilters, customFunctionArguments(ops)));
 };
 
 const INTEGER_TYPES = new Set(
@@ -154,7 +164,7 @@ const castToNumber = function (fun, from) {
             return QueryFilters.ebvError();
         }
         const bit = bool ? 1 : 0;
-        return { token: "literal", value: INTEGER_TYPES.has(fun) ? "" + bit : bit, type: fun };
+        return Terms.literal(INTEGER_TYPES.has(fun) ? "" + bit : bit, fun);
     } else if (from.type == null || from.type === xmlSchema + "string") {
         sourceType = fun;
     } else if (NUMERIC_TYPES.has(from.type)) {
@@ -173,7 +183,7 @@ const castToNumber = function (fun, from) {
     if (fun === xmlSchema + "decimal" && !Number.isFinite(number)) {
         return QueryFilters.ebvError();
     }
-    return { token: "literal", value: number, type: fun };
+    return Terms.literal(number, fun);
 };
 
 // Exact with BigInt, also beyond 2^53; the value is the canonical lexical form, checked against the range of the type.
@@ -196,7 +206,7 @@ const castToInteger = function (fun, sourceType, value) {
     if (range != null && ((range[0] != null && integer < range[0]) || (range[1] != null && integer > range[1]))) {
         return QueryFilters.ebvError();
     }
-    return { token: "literal", value: integer.toString(), type: fun };
+    return Terms.literal(integer.toString(), fun);
 };
 
 // The digits without their trailing zeros, in linear time
@@ -221,7 +231,7 @@ const canonicalDecimal = function (lexical) {
 const castToString = function (fun, from) {
     if (from.token === "uri") {
         // an evaluated IRI: a constant of the query is resolved already (runIriRefOrFunction)
-        return { token: "literal", value: from.value, type: fun };
+        return Terms.literal(from.value, fun);
     } else if (from.token !== "literal") {
         return QueryFilters.ebvError();
     }
@@ -233,7 +243,7 @@ const castToString = function (fun, from) {
         value = numericSourceValue(from.value, from.type);
         if (typeof value === "number") {
             // a computed number in its XSD form: INF, not Infinity, and no exponent for an integer or a decimal
-            value = QueryFilters.lexicalForm(value, from.type);
+            value = Terms.lexicalForm(value, from.type);
         } else if (value != null && from.type !== xmlSchema + "float" && from.type !== xmlSchema + "double") {
             value = canonicalDecimal(value);
         }
@@ -243,7 +253,7 @@ const castToString = function (fun, from) {
     } else if (from.type == null || from.type === xmlSchema + "string") {
         value = "" + from.value;
     }
-    return value == null ? QueryFilters.ebvError() : { token: "literal", value: value, type: fun };
+    return value == null ? QueryFilters.ebvError() : Terms.literal(value, fun);
 };
 
 const castToBoolean = function (from) {
@@ -300,25 +310,25 @@ const castToDate = function (fun, from) {
         time = "T00:00:00";
     }
     const value = date + (fun === xmlSchema + "dateTime" ? time : "") + (parts.zone || "");
-    return { token: "literal", value: value, type: fun };
+    return Terms.literal(value, fun);
 };
 
 QueryFiltersFunctions.runIriRefOrFunction = function (iriref, args, bindings, queryEngine, dataset, env) {
     if (args == null) {
-        // an IRI of the query, possibly prefixed or relative
-        return { token: "uri", value: Utils.lexicalFormBaseUri(iriref, env) };
+        // an IRI of the query
+        return Terms.iri(iriref.value);
     } else {
         const ops = [];
         for (const arg of args) {
             ops.push(QueryFilters.runFilter(arg, bindings, queryEngine, dataset, env));
         }
 
-        const fun = Utils.lexicalFormBaseUri(iriref, env);
+        const fun = iriref.value;
 
         if (CAST_TYPES.has(fun)) {
             return ops.length === 1 ? QueryFilters.runXsdCast(fun, ops[0]) : QueryFilters.ebvError();
         } else if (queryEngine.customFns[fun] != null) {
-            return queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops));
+            return customFunctionResult(queryEngine.customFns[fun](QueryFilters, customFunctionArguments(ops)));
         } else {
             // unknown function
             return QueryFilters.ebvError();

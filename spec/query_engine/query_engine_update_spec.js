@@ -4,6 +4,7 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    execute,
     queryEnv,
     queryResults,
     queryRows,
@@ -94,17 +95,37 @@ const batchLoadPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
         engine.batchLoad(quads, settle(resolve, reject));
     });
+const clearGraphPromise = (engine, graph) =>
+    new Promise((resolve, reject) => {
+        engine.clearGraph(graph, settle(resolve, reject));
+    });
+const deleteQuadsPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine.deleteQuads(quads, settle(resolve, reject));
+    });
 const executeUpdatePromise = (engine, tree) =>
     inModification(engine, (callback) => {
         engine.executeUpdate(tree, callback);
+    });
+const insertQuadsPromise = (engine, quads) =>
+    new Promise((resolve, reject) => {
+        engine.insertQuads(quads, settle(resolve, reject));
     });
 const instantiateTemplatePromise = (engine, template, solutions, bindings, defaultGraph, newBlanks) =>
     new Promise((resolve) => {
         engine.instantiateTemplate(template, solutions, bindings, defaultGraph, newBlanks, queryEnv(), resolve);
     });
+const loadIntoPromise = (engine, source, graph) =>
+    new Promise((resolve, reject) => {
+        engine.loadInto(source, graph, null, settle(resolve, reject));
+    });
 const batchLoadQuadsPromise = (engine, quads) =>
     new Promise((resolve, reject) => {
         engine._batchLoadQuads(quads, settle(resolve, reject));
+    });
+const deleteGraphTriplesPromise = (engine, graph) =>
+    inModification(engine, (callback) => {
+        engine._deleteGraphTriples(graph, callback);
     });
 const executeClearGraphPromise = (engine, destinyGraph) =>
     inModification(engine, (callback) => {
@@ -113,10 +134,6 @@ const executeClearGraphPromise = (engine, destinyGraph) =>
 const executeModifyQueryPromise = (engine, unit) =>
     inModification(engine, (callback) => {
         engine._executeModifyQuery(unit, queryEnv(), callback);
-    });
-const executeNestedUpdatePromise = (engine, query) =>
-    inModification(engine, (callback) => {
-        engine._executeNestedUpdate(query, callback);
     });
 const executeQuadDeletePromise = (engine, quadToDelete, env, deletedBlanks) =>
     inModification(engine, (callback) => {
@@ -130,9 +147,9 @@ const executeUpdateUnitPromise = (engine, unit) =>
     inModification(engine, (callback) => {
         engine._executeUpdateUnit(unit, queryEnv(), callback);
     });
-const executeUpdateUnitsPromise = (engine, units, prologues) =>
+const executeUpdateUnitsPromise = (engine, units) =>
     inModification(engine, (callback) => {
-        engine._executeUpdateUnits(units, prologues, queryEnv(), callback);
+        engine._executeUpdateUnits(units, queryEnv(), callback);
     });
 const releaseBlanksPromise = (engine, oids) =>
     new Promise((resolve) => {
@@ -163,13 +180,17 @@ describe("QueryEngineUpdate", () => {
         expect(names).toEqual({
             exported: [
                 "batchLoad",
+                "clearGraph",
+                "deleteQuads",
                 "executeUpdate",
+                "insertQuads",
                 "instantiateTemplate",
+                "loadInto",
                 "_batchLoadQuads",
                 "_blankOids",
+                "_deleteGraphTriples",
                 "_executeClearGraph",
                 "_executeModifyQuery",
-                "_executeNestedUpdate",
                 "_executeQuadDelete",
                 "_executeQuadInsert",
                 "_executeUpdateUnit",
@@ -205,6 +226,67 @@ describe("QueryEngineUpdate", () => {
             });
         });
 
+        // quads: what the parser calls back with instead of a list
+        describe("... should reject what is no list of quads", () => {
+            [
+                { name: "for null", quads: null },
+                { name: "for undefined", quads: undefined },
+                { name: "for a single quad", quads: loadedQuad(1, NS.ex + "g") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, testCase.quads));
+
+                    expect(err && err.message).toBe("A parser must call back with a list of quads");
+                });
+            });
+        });
+
+        // quad: the broken quad after a good one
+        describe("... should reject a batch with a quad that is no object, and store none of its quads", () => {
+            [
+                { name: "for null", quad: null },
+                { name: "for a string", quad: "<http://example/a> <http://example/p> 2 ." },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), testCase.quad]));
+
+                    expect(err && err.message).toBe("Cannot load a quad that is no object");
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
+        // graph: the graph of the broken quad
+        describe("... should reject a batch with a quad whose graph is no IRI, and store none of its quads", () => {
+            [
+                { name: "for a blank node", graph: { blank: "_:g" } },
+                { name: "for a blank node as a term object", graph: { token: "blank", value: "_:g" } },
+                { name: "for a literal", graph: { literal: '"g"' } },
+                { name: "for an IRI term without a value", graph: { token: "uri" } },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const broken = loadedQuad(2, NS.ex + "g");
+                    broken.graph = testCase.graph;
+
+                    const err = await rejection(batchLoadPromise(engine, [loadedQuad(1, NS.ex + "g"), broken]));
+
+                    expect(err && err.message).toBe("Cannot load a quad whose graph is no IRI");
+
+                    const values = await graphValues(engine);
+
+                    expect(values).toEqual({ default: [], named: [] });
+                });
+            });
+        });
+
         it("... should store the quads and give the number of new ones", async () => {
             const engine = await createEngine();
             const quads = [loadedQuad(1, NS.ex + "g"), loadedQuad(2, NS.ex + "g"), loadedQuad(1, NS.ex + "g")];
@@ -230,31 +312,66 @@ describe("QueryEngineUpdate", () => {
         });
     });
 
+    describe("#clearGraph()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of CLEAR GRAPH", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("CLEAR GRAPH <http://example/g>");
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.clearGraph(tree.units[0].destinyGraph, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should remove the triples of the graph, announce it and call back with true", async () => {
+            const engine = await engineWith(":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+            const events = await announcements(engine);
+
+            const result = await clearGraphPromise(engine, iri(NS.ex + "g1"));
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["deleted 1"]);
+            expect(values).toEqual({ default: ["o=1^^integer"], named: ["g=g2 o=3^^integer"] });
+        });
+    });
+
+    describe("#deleteQuads()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of DELETE DATA", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "DELETE DATA { <http://example/a> <http://example/p> 1 . GRAPH <http://example/g> { <http://example/a> <http://example/p> 2 } }",
+            );
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.deleteQuads(tree.units[0].quads, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should delete the quads, announce it and call back with true", async () => {
+            const engine = await engineWith(":a :p 1 . :a :p 2 . GRAPH :g { :a :p 1 }");
+            const events = await announcements(engine);
+            const quads = [quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer"))];
+
+            const result = await deleteQuadsPromise(engine, quads);
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["deleted 1"]);
+            expect(values).toEqual({ default: ["o=2^^integer"], named: ["g=g o=1^^integer"] });
+        });
+    });
+
     describe("#executeUpdate()", () => {
         // prologues: whether the syntax tree keeps the prologue of each operation (as the parser gives it), or only
         // the prologue of the request
-        describe("... should declare the prefixes of the update", () => {
-            [
-                { name: "for a syntax tree with the prologues of its operations", prologues: true },
-                { name: "for a syntax tree with only a prologue", prologues: false },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await createEngine();
-                    const tree = syntaxTree("PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p 1 }");
-                    if (!testCase.prologues) {
-                        tree.prologue = tree.prologues[0];
-                        delete tree.prologues;
-                    }
-
-                    await executeUpdatePromise(engine, tree);
-
-                    const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
-
-                    expect(rows).toEqual(["s=a o=1^^integer"]);
-                });
-            });
-        });
-
         it("... should first release the terms of a stopped subscription", async () => {
             const engine = await createEngine();
             await stopSubscription(engine, NS.ex + "watched");
@@ -265,6 +382,39 @@ describe("QueryEngineUpdate", () => {
             const oid = await resolveUri(engine.lexicon, NS.ex + "watched");
 
             expect(oid).toBe(-1);
+        });
+    });
+
+    describe("#insertQuads()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request
+        it("... should run the parser's tree of INSERT DATA", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree(
+                "INSERT DATA { <http://example/a> <http://example/p> 1 . GRAPH <http://example/g> { <http://example/a> <http://example/p> 2 } }",
+            );
+            const executeTree = spyOn(engine, "executeTree");
+            const callback = jasmine.createSpy("callback");
+
+            engine.insertQuads(tree.units[0].quads, callback);
+
+            expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+        });
+
+        it("... should insert the quads, announce it and call back with true", async () => {
+            const engine = await createEngine();
+            const events = await announcements(engine);
+            const quads = [
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("1", NS.xsd + "integer")),
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), literal("2", NS.xsd + "integer"), iri(NS.ex + "g")),
+            ];
+
+            const result = await insertQuadsPromise(engine, quads);
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(true);
+            expect(events).toEqual(["added 2"]);
+            expect(values).toEqual({ default: ["o=1^^integer"], named: ["g=g o=2^^integer"] });
         });
     });
 
@@ -380,6 +530,8 @@ describe("QueryEngineUpdate", () => {
 
                     expect(newBlanks.length).toBe(2);
                     expect(subjects).toEqual([first, first, second, second]);
+                    expect(instances[0].env.blanks).toEqual({ [first]: newBlanks[0] });
+                    expect(instances[2].env.blanks).toEqual({ [second]: newBlanks[1] });
                 });
             });
         });
@@ -487,8 +639,8 @@ describe("QueryEngineUpdate", () => {
                         rows: ["k=keep"],
                     },
                     {
-                        name: "but not for a blank node of a DELETE template, which deletes nothing",
-                        update: "DELETE { _:t :p ?o } WHERE { ?s :p ?o }",
+                        name: "but not for a new blank node in a DELETE template, which deletes nothing",
+                        update: "DELETE { ?t :p ?o } WHERE { ?s :p ?o BIND(BNODE() AS ?t) }",
                         query: "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o",
                         variables: ["s", "o"],
                         rows: ["s=_: o=1^^integer", "s=a o=2^^integer"],
@@ -506,6 +658,44 @@ describe("QueryEngineUpdate", () => {
                     });
                 });
             });
+        });
+    });
+
+    describe("#loadInto()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request; graph: the graph
+        // argument, taken from that tree
+        describe("... should run the parser's tree of LOAD", () => {
+            [
+                { name: "for a graph", update: "LOAD <http://example/src> INTO GRAPH <http://example/g>" },
+                { name: "for the default graph, without INTO GRAPH", update: "LOAD <http://example/src>" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.update);
+                    const unit = tree.units[0];
+                    const executeTree = spyOn(engine, "executeTree");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine.loadInto(unit.sourceGraph, unit.destinyGraph ?? null, null, callback);
+
+                    expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
+        it("... should load the document into the graph and call back with the number of new quads", async () => {
+            const engine = await createEngine();
+            // a loader that gives the quad a 1 for every source, in the graph LOAD names
+            engine.rdfLoader = {
+                load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
+            };
+
+            const result = await loadIntoPromise(engine, iri(NS.ex + "src"), iri(NS.ex + "g"));
+
+            const values = await graphValues(engine);
+
+            expect(result).toBe(1);
+            expect(values).toEqual({ default: [], named: ["g=g o=1^^integer"] });
         });
     });
 
@@ -681,6 +871,76 @@ describe("QueryEngineUpdate", () => {
         });
     });
 
+    describe("#_deleteGraphTriples()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same request; graph: the
+        // argument, taken from that tree
+        describe("... should run the parser's tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", () => {
+            [
+                { name: "for the default graph", update: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }" },
+                {
+                    name: "for a named graph, with WITH",
+                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.update);
+                    const executeUpdate = spyOn(engine, "executeUpdate");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine._deleteGraphTriples(tree.units[0].with, callback);
+
+                    expect(executeUpdate).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
+        // graph: the argument; values: the values of :a :p left
+        describe("... should delete the triples of the graph and call back with true", () => {
+            [
+                {
+                    name: "for null, the default graph",
+                    graph: null,
+                    values: { default: [], named: ["g=g1 o=2^^integer", "g=g2 o=3^^integer"] },
+                },
+                {
+                    name: "for a named graph",
+                    graph: iri(NS.ex + "g1"),
+                    values: { default: ["o=1^^integer"], named: ["g=g2 o=3^^integer"] },
+                },
+                {
+                    name: "for a graph the store doesn't have, which deletes nothing",
+                    graph: iri(NS.ex + "none"),
+                    values: { default: ["o=1^^integer"], named: ["g=g1 o=2^^integer", "g=g2 o=3^^integer"] },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+
+                    const result = await deleteGraphTriplesPromise(engine, testCase.graph);
+
+                    const values = await graphValues(engine);
+
+                    expect(result).toBe(true);
+                    expect(values).toEqual(testCase.values);
+                });
+            });
+        });
+
+        it("... should leave announcing its changes to the update around it", async () => {
+            const engine = await engineWith(":a :p 1 . :b :p 2");
+            const events = await announcements(engine);
+            engine.callbacksBackend.startGraphModification();
+
+            await new Promise((resolve, reject) => {
+                engine._deleteGraphTriples(null, settle(resolve, reject));
+            });
+            engine.callbacksBackend.cancelGraphModification();
+
+            expect(events).toEqual([]);
+        });
+    });
+
     describe("#_executeClearGraph()", () => {
         const data = ":a :p 1 . GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }";
 
@@ -749,7 +1009,7 @@ describe("QueryEngineUpdate", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
-                    const nested = spyOn(engine, "_executeNestedUpdate").and.callFake((query, callback) =>
+                    const nested = spyOn(engine, "_deleteGraphTriples").and.callFake((graph, callback) =>
                         callback(new Error("failed")),
                     );
 
@@ -843,6 +1103,27 @@ describe("QueryEngineUpdate", () => {
                 });
             });
 
+            // the name would end the GRAPH clause of a query early
+            describe("... should clear a graph whose name a query can't hold", () => {
+                [
+                    { name: "for CLEAR NAMED", update: "CLEAR NAMED" },
+                    { name: "for CLEAR ALL", update: "CLEAR ALL" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        await batchLoadPromise(engine, [loadedQuad("1", NS.ex + "g>h")]);
+
+                        await queryResults(engine, testCase.update);
+
+                        const graphs = await registeredGraphs(engine.lexicon);
+                        const terms = await lexiconTermCount(engine.lexicon);
+
+                        expect(graphs).toEqual([]);
+                        expect(terms).toBe(0);
+                    });
+                });
+            });
+
             it("... should announce the triples it removes, and go on announcing later updates", async () => {
                 const engine = await engineWith(":a :p 1 . :b :p 2");
                 const events = await announcements(engine);
@@ -875,15 +1156,21 @@ describe("QueryEngineUpdate", () => {
                     values: { default: [], named: ["g=g o=2^^integer"] },
                 },
                 {
-                    // the WITH graph is empty: the engine still reads it next to the USING graphs (#510)
+                    // USING alone gives the dataset of WHERE; WITH names only the graph of the template
                     name: "for USING, over WITH",
-                    update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING <http://example/d> WHERE { <http://example/a> <http://example/p> ?o }",
-                    values: { default: [], named: ["g=h o=3^^integer"] },
+                    update: "WITH <http://example/g> INSERT { <http://example/a> <http://example/q> ?o } USING <http://example/d> WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: ["g=g o=3^^integer"] },
                 },
                 {
                     name: "for USING NAMED",
                     update: "WITH <http://example/h> INSERT { <http://example/a> <http://example/q> ?o } USING NAMED <http://example/n> WHERE { GRAPH ?x { <http://example/a> <http://example/p> ?o } }",
                     values: { default: [], named: ["g=h o=4^^integer"] },
+                },
+                {
+                    // USING NAMED without USING: the default graph of WHERE is empty
+                    name: "for USING NAMED, over WITH",
+                    update: "WITH <http://example/g> INSERT { <http://example/a> <http://example/q> ?o } USING NAMED <http://example/n> WHERE { <http://example/a> <http://example/p> ?o }",
+                    values: { default: [], named: [] },
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -949,6 +1236,30 @@ describe("QueryEngineUpdate", () => {
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
 
             expect(rows).toEqual(["o=1^^integer"]);
+        });
+
+        // method: the method that fails for the quads of its template
+        describe("... should pass on the error of a quad of a template and insert no quad after it", () => {
+            [
+                { name: "for a DELETE template", method: "_executeQuadDelete" },
+                { name: "for an INSERT template", method: "_executeQuadInsert" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p 1");
+                    const unit = executableUnit(
+                        "DELETE { <http://example/a> <http://example/p> ?o } INSERT { <http://example/a> <http://example/q> ?o } WHERE { <http://example/a> <http://example/p> ?o }",
+                    );
+                    spyOn(engine, testCase.method).and.callFake((...args) => args.at(-1)(new Error("quad failed")));
+
+                    const err = await rejection(executeModifyQueryPromise(engine, unit));
+
+                    expect(err && err.message).toBe("quad failed");
+
+                    const rows = await queryRows(engine, "SELECT ?o { :a :q ?o }", ["o"]);
+
+                    expect(rows).toEqual([]);
+                });
+            });
         });
 
         // data: the blank nodes before the update; blanks: the number of blank nodes the lexicon keeps
@@ -1050,41 +1361,6 @@ describe("QueryEngineUpdate", () => {
                     expect(rows).toEqual(testCase.rows);
                 });
             });
-        });
-    });
-
-    describe("#_executeNestedUpdate()", () => {
-        it("... should run the update and call back with true", async () => {
-            const engine = await engineWith(":a :p 1 . :b :p 2");
-
-            const result = await executeNestedUpdatePromise(engine, "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }");
-
-            expect(result).toBe(true);
-
-            const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
-
-            expect(rows).toEqual([]);
-        });
-
-        it("... should leave announcing its changes to the update around it", async () => {
-            const engine = await engineWith(":a :p 1 . :b :p 2");
-            const events = await announcements(engine);
-            engine.callbacksBackend.startGraphModification();
-
-            await new Promise((resolve, reject) => {
-                engine._executeNestedUpdate("DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }", settle(resolve, reject));
-            });
-            engine.callbacksBackend.cancelGraphModification();
-
-            expect(events).toEqual([]);
-        });
-
-        it("... should reject an update it can't parse", async () => {
-            const engine = await createEngine();
-
-            const err = await rejection(executeNestedUpdatePromise(engine, "DELETE {"));
-
-            expect(err).toEqual(jasmine.any(Error));
         });
     });
 
@@ -1415,7 +1691,7 @@ describe("QueryEngineUpdate", () => {
                     const engine = await createEngine();
                     // a loader that gives the quad a 1 for every source, in the graph LOAD names
                     engine.rdfLoader = {
-                        load: (source, graph, callback) => callback(null, [loadedQuad(1, graph.uri)]),
+                        load: (source, graph, options, callback) => callback(null, [loadedQuad(1, graph.value)]),
                     };
 
                     await executeUpdateUnitPromise(engine, executableUnit(testCase.update));
@@ -1429,7 +1705,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should pass on an error of the loader", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
@@ -1474,6 +1750,39 @@ describe("QueryEngineUpdate", () => {
                 expect(result).toBe(true);
             });
 
+            // update: the LOAD request; graph: the graph the loader gets
+            describe("... should give the loader the graph of LOAD as an IRI term", () => {
+                [
+                    {
+                        name: "for the default graph",
+                        update: "LOAD <http://example/src>",
+                        graph: iri("https://github.com/antoniogarrote/rdfstore-js#default_graph"),
+                    },
+                    {
+                        name: "for INTO GRAPH",
+                        update: "LOAD <http://example/src> INTO GRAPH <http://example/g>",
+                        graph: iri(NS.ex + "g"),
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine();
+                        const load = jasmine
+                            .createSpy("load")
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
+                        engine.rdfLoader = { load: load };
+
+                        await queryResults(engine, testCase.update);
+
+                        expect(load).toHaveBeenCalledOnceWith(
+                            NS.ex + "src",
+                            testCase.graph,
+                            jasmine.anything(),
+                            jasmine.any(Function),
+                        );
+                    });
+                });
+            });
+
             describe("... should load the source IRI of LOAD", () => {
                 [
                     { name: "for a full IRI", update: "LOAD <http://example/src>" },
@@ -1484,7 +1793,7 @@ describe("QueryEngineUpdate", () => {
                         const engine = await createEngine();
                         const load = jasmine
                             .createSpy("load")
-                            .and.callFake((source, graph, callback) => callback(null, []));
+                            .and.callFake((source, graph, options, callback) => callback(null, []));
                         engine.rdfLoader = { load: load };
 
                         await queryResults(engine, testCase.update);
@@ -1492,6 +1801,7 @@ describe("QueryEngineUpdate", () => {
                         expect(load).toHaveBeenCalledOnceWith(
                             "http://example/src",
                             jasmine.anything(),
+                            {},
                             jasmine.any(Function),
                         );
                     });
@@ -1551,24 +1861,11 @@ describe("QueryEngineUpdate", () => {
     });
 
     describe("#_executeUpdateUnits()", () => {
-        it("... should declare the prefixes of each later operation before it", async () => {
-            const engine = await createEngine();
-            const tree = syntaxTree(
-                "INSERT DATA { <http://example/a> <http://example/p> 1 } ; PREFIX ex: <http://example/> INSERT DATA { ex:b ex:p 2 }",
-            );
-
-            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
-
-            const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o } ORDER BY ?o", ["s", "o"]);
-
-            expect(rows).toEqual(["s=a o=1^^integer", "s=b o=2^^integer"]);
-        });
-
         it("... should go on with the operations after a CLEAR", async () => {
             const engine = await engineWith(":a :p 1");
             const tree = syntaxTree("CLEAR DEFAULT ; INSERT DATA { <http://example/a> <http://example/p> 2 }");
 
-            await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            await executeUpdateUnitsPromise(engine, tree.units);
 
             const rows = await queryRows(engine, "SELECT ?o { :a :p ?o }", ["o"]);
 
@@ -1577,12 +1874,12 @@ describe("QueryEngineUpdate", () => {
 
         it("... should stop at the first operation that fails", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
             const tree = syntaxTree(
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );
 
-            const err = await rejection(executeUpdateUnitsPromise(engine, tree.units, tree.prologues));
+            const err = await rejection(executeUpdateUnitsPromise(engine, tree.units));
 
             expect(err && err.message).toBe("unreachable");
 
@@ -1594,7 +1891,7 @@ describe("QueryEngineUpdate", () => {
         it("... should reject an operation it can't turn into an executable unit", async () => {
             const engine = await createEngine();
 
-            const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }], [null]));
+            const err = await rejection(executeUpdateUnitsPromise(engine, [{ kind: "move" }]));
 
             expect(err && err.message).toBe("unknown executable unit: move");
         });
@@ -1603,9 +1900,39 @@ describe("QueryEngineUpdate", () => {
             const engine = await createEngine();
             const tree = syntaxTree("CREATE GRAPH <http://example/g> ; CREATE GRAPH <http://example/h>");
 
-            const result = await executeUpdateUnitsPromise(engine, tree.units, tree.prologues);
+            const result = await executeUpdateUnitsPromise(engine, tree.units);
 
             expect(result).toBe(true);
+        });
+
+        it("... should call back with true for a request without operations", async () => {
+            const engine = await createEngine();
+            const tree = syntaxTree("# comment");
+
+            const result = await executeUpdateUnitsPromise(engine, tree.units);
+
+            expect(result).toBe(true);
+        });
+
+        describe("via a query", () => {
+            describe("... should accept a request without operations and change nothing", () => {
+                [
+                    { name: "for an empty text", query: "" },
+                    { name: "for a prologue", query: "PREFIX ex: <http://example/>" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p 1");
+
+                        const result = await execute(engine, testCase.query);
+
+                        expect(result).toBe(true);
+
+                        const rows = await queryRows(engine, "SELECT ?s ?o { ?s :p ?o }", ["s", "o"]);
+
+                        expect(rows).toEqual(["s=a o=1^^integer"]);
+                    });
+                });
+            });
         });
     });
 

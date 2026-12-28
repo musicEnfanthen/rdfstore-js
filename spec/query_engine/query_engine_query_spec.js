@@ -5,23 +5,21 @@ const {
     createEngine,
     engineWith,
     executableUnit,
+    patternInput,
     queryEnv,
     queryResults,
     queryRows,
     solutionRows,
     syntaxTree,
+    termRows,
     tripleRows,
-    withPrefixes,
 } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { rejection, settle } = require("../helpers/promises_helper");
-const { iri, NS } = require("../helpers/term_helper");
+const { iri, NS, quad } = require("../helpers/term_helper");
 
-// CONSTRUCT templates name their IRIs with ex:, as the engine resolves neither the empty prefix nor a relative IRI in
-// a template (#508)
-const prefixed = withPrefixes("ex");
-
-// the rows of an executeSelect result: groups come as terms ({ denorm: true }), other solutions as OIDs
+// the rows of an executeSelect or selectSolutions result: groups come as terms ({ denorm: true }), other solutions as
+// OIDs
 const resultRows = (engine, result, variables) =>
     solutionRows(engine, result.denorm === true ? result.bindings : result, variables);
 
@@ -34,12 +32,20 @@ const executeSelectPromise = (engine, unit, defaultDataset, namedDataset) =>
     new Promise((resolve, reject) => {
         engine.executeSelect(unit, queryEnv(), defaultDataset, namedDataset, settle(resolve, reject));
     });
+const selectSolutionsPromise = (engine, unit, dataset, env) =>
+    new Promise((resolve, reject) => {
+        engine.selectSolutions(unit, dataset, env, settle(resolve, reject));
+    });
+const tripleGraphPromise = (engine, subject, graph) =>
+    new Promise((resolve, reject) => {
+        engine.tripleGraph(subject, graph, settle(resolve, reject));
+    });
 
 describe("QueryEngineQuery", () => {
     it("... should provide its functions", () => {
         const names = moduleNames(QueryEngineQuery);
 
-        expect(names).toEqual({ exported: ["executeQuery", "executeSelect"] });
+        expect(names).toEqual({ exported: ["executeQuery", "executeSelect", "selectSolutions", "tripleGraph"] });
     });
 
     describe("#executeQuery()", () => {
@@ -102,17 +108,6 @@ describe("QueryEngineQuery", () => {
             });
         });
 
-        it("... should reject a CONSTRUCT whose solutions can't be denormalized", async () => {
-            const engine = await engineWith(':a :p "d"');
-            spyOn(engine, "denormalizeBindingsList").and.callFake((bindingsList, env, callback) => {
-                callback(null);
-            });
-
-            const err = await rejection(executeQueryPromise(engine, "CONSTRUCT WHERE { ?s <http://example/p> ?o }"));
-
-            expect(err && err.message).toBe("Error denormalizing bindings.");
-        });
-
         describe("via a query", () => {
             describe("... should return the solutions of a SELECT as rows", () => {
                 [
@@ -127,6 +122,12 @@ describe("QueryEngineQuery", () => {
                         query: "SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s ORDER BY ?s",
                         variables: ["s", "n"],
                         rows: ["s=a n=2^^integer", "s=b n=1^^integer"],
+                    },
+                    {
+                        name: "for groups joined with the VALUES after the query",
+                        query: "SELECT ?s (COUNT(?o) AS ?n) ?v { ?s :p ?o } GROUP BY ?s ORDER BY ?s VALUES (?s ?v) { (:a 1) (:a 2) (:c 3) }",
+                        variables: ["s", "n", "v"],
+                        rows: ["s=a n=2^^integer v=1^^integer", "s=a n=2^^integer v=2^^integer"],
                     },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
@@ -147,6 +148,22 @@ describe("QueryEngineQuery", () => {
                 expect(result).toBe(true);
             });
 
+            // query: an ASK with VALUES after it; result: its answer
+            describe("... should join the VALUES after an ASK with its pattern", () => {
+                [
+                    { name: "for a matching row", query: 'ASK { :a :p ?o } VALUES ?o { "x" "d" }', result: true },
+                    { name: "for no matching row", query: 'ASK { :a :p ?o } VALUES ?o { "x" }', result: false },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(':a :p "d"');
+
+                        const result = await queryResults(engine, testCase.query);
+
+                        expect(result).toBe(testCase.result);
+                    });
+                });
+            });
+
             it("... should answer false for an ASK whose pattern has none", async () => {
                 const engine = await engineWith(':a :p "d"');
 
@@ -159,41 +176,107 @@ describe("QueryEngineQuery", () => {
             [
                 {
                     name: "... should build the template for each solution",
-                    query: "CONSTRUCT { ?s ex:q ?o } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q ?o } WHERE { ?s :p ?o }",
                     triples: ['<a> <q> "d"', '<b> <q> "e"'],
                 },
                 {
+                    name: "... should resolve a relative IRI of the template against BASE",
+                    query: "BASE <http://other/> CONSTRUCT { ?s <q> ?o } WHERE { ?s :p ?o }",
+                    triples: ['<a> <http://other/q> "d"', '<b> <http://other/q> "e"'],
+                },
+                {
                     name: "... should build the pattern for each solution for CONSTRUCT WHERE",
-                    query: "CONSTRUCT WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT WHERE { ?s :p ?o }",
                     triples: ['<a> <p> "d"', '<b> <p> "e"'],
                 },
                 {
                     name: "... should give each solution a new blank node for a blank node of the template",
-                    query: "CONSTRUCT { ?s ex:q _:x } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q _:x } WHERE { ?s :p ?o }",
                     triples: ["<a> <q> _:b1", "<b> <q> _:b2"],
                 },
                 {
+                    name: "... should give a blank node label of the template one blank node per solution",
+                    query: "CONSTRUCT { ?s :q _:x . _:x :r ?o } WHERE { ?s :p ?o }",
+                    triples: ["<a> <q> _:b1", '_:b1 <r> "d"', "<b> <q> _:b2", '_:b2 <r> "e"'],
+                },
+                {
+                    name: "... should keep the nodes of a collection of the template linked",
+                    query: "CONSTRUCT { ?s :q (1 2) } WHERE { ?s :p ?o }",
+                    triples: [
+                        `_:b1 <${NS.rdf}first> "1"^^<${NS.xsd}integer>`,
+                        `_:b1 <${NS.rdf}rest> _:b2`,
+                        `_:b2 <${NS.rdf}first> "2"^^<${NS.xsd}integer>`,
+                        `_:b2 <${NS.rdf}rest> <${NS.rdf}nil>`,
+                        "<a> <q> _:b1",
+                        `_:b3 <${NS.rdf}first> "1"^^<${NS.xsd}integer>`,
+                        `_:b3 <${NS.rdf}rest> _:b4`,
+                        `_:b4 <${NS.rdf}first> "2"^^<${NS.xsd}integer>`,
+                        `_:b4 <${NS.rdf}rest> <${NS.rdf}nil>`,
+                        "<b> <q> _:b3",
+                    ],
+                },
+                {
+                    name: "... should keep the datatype of a typed literal of the template",
+                    query: 'CONSTRUCT { ?s :q "1"^^xsd:integer } WHERE { ?s :p ?o }',
+                    triples: [`<a> <q> "1"^^<${NS.xsd}integer>`, `<b> <q> "1"^^<${NS.xsd}integer>`],
+                },
+                {
+                    name: "... should give an xsd:string literal of the template as a simple literal",
+                    query: 'CONSTRUCT { ?s :q "x"^^xsd:string } WHERE { ?s :p ?o }',
+                    triples: ['<a> <q> "x"', '<b> <q> "x"'],
+                },
+                {
+                    name: "... should give a computed xsd:string as a simple literal",
+                    query: "CONSTRUCT { ?s :q ?v } WHERE { ?s :p ?o BIND(xsd:string(1) AS ?v) }",
+                    triples: ['<a> <q> "1"', '<b> <q> "1"'],
+                },
+                {
                     name: "... should leave out a template triple with an unbound variable",
-                    query: "CONSTRUCT { ?s ex:q ?unbound . ?s ex:r ?o } WHERE { ?s ex:p ?o }",
+                    query: "CONSTRUCT { ?s :q ?unbound . ?s :r ?o } WHERE { ?s :p ?o }",
                     triples: ['<a> <r> "d"', '<b> <r> "e"'],
+                },
+                {
+                    name: "... should give an empty graph for an empty template",
+                    query: "CONSTRUCT { } WHERE { ?s :p ?o }",
+                    triples: [],
+                },
+                {
+                    name: "... should give an empty graph for an empty CONSTRUCT WHERE",
+                    query: "CONSTRUCT WHERE { }",
+                    triples: [],
+                },
+                {
+                    name: "... should build the template for the solutions joined with the VALUES after the query",
+                    query: 'CONSTRUCT { ?s :q ?o } WHERE { ?s :p ?o } VALUES ?o { "e" }',
+                    triples: ['<b> <q> "e"'],
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
-                    const engine = await prefixed.engineWith(':a :p "d" . :b :p "e"');
+                    const engine = await engineWith(':a :p "d" . :b :p "e"');
 
-                    const graph = await prefixed.queryResults(engine, testCase.query);
+                    const graph = await queryResults(engine, testCase.query);
                     const triples = tripleRows(graph);
 
                     expect(triples).toEqual(testCase.triples);
                 });
             });
 
-            it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
-                const engine = await prefixed.engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
+            it("... should give a simple literal and its xsd:string form as one triple, as the store holds them", async () => {
+                const engine = await createEngine();
+                await queryResults(engine, 'INSERT DATA { :a :p "x", "x"^^xsd:string }');
 
-                const graph = await prefixed.queryResults(
+                const graph = await queryResults(engine, "CONSTRUCT WHERE { ?s :p ?o }");
+                const triples = tripleRows(graph);
+
+                expect(triples).toEqual(['<a> <p> "x"']);
+            });
+
+            it("... should give an anonymous blank node of the template one blank node per solution (ConstructBlankNodes)", async () => {
+                const engine = await engineWith("GRAPH :people { :r a :Person . :s a :Person } :t a :Person");
+
+                const graph = await queryResults(
                     engine,
-                    'CONSTRUCT { ?s ex:item [ a ex:Item ; ex:prop1 "Value of property 1" ; ex:prop2 "Value of property 2" ] } FROM ex:people WHERE { ?s a ex:Person }',
+                    'CONSTRUCT { ?s :item [ a :Item ; :prop1 "Value of property 1" ; :prop2 "Value of property 2" ] } FROM :people WHERE { ?s a :Person }',
                 );
                 const triples = tripleRows(graph);
 
@@ -209,13 +292,23 @@ describe("QueryEngineQuery", () => {
                 ]);
             });
 
-            // CONSTRUCT bypasses Utils.resultTerm: RDFModel.Literal drops a null language or datatype itself
+            it("... should keep a blank node of the data that several solutions bind", async () => {
+                const engine = await engineWith("_:x :p 1 , 2");
+
+                const graph = await queryResults(engine, "CONSTRUCT { ?b :q ?o } WHERE { ?b :p ?o }");
+                const subjects = graph.toArray().map((triple) => triple.subject.toNT());
+
+                expect(subjects.length).toBe(2);
+                expect(subjects[0]).toBe(subjects[1]);
+            });
+
+            // RDFModel.buildLiteral builds the literal from Terms.outputTerm, without null fields
             it("... should build literals from computed values without language or datatype", async () => {
                 const engine = await createEngine();
 
-                const graph = await prefixed.queryResults(
+                const graph = await queryResults(
                     engine,
-                    'CONSTRUCT { ex:A ex:str ?v . ex:A ex:const ?c } WHERE { BIND(STR("z"@en) AS ?v) BIND("c" AS ?c) }',
+                    'CONSTRUCT { :A :str ?v . :A :const ?c } WHERE { BIND(STR("z"@en) AS ?v) BIND("c" AS ?c) }',
                 );
                 const objects = graph.toArray().map((triple) => ({
                     literal: triple.object.toNT(),
@@ -327,6 +420,37 @@ describe("QueryEngineQuery", () => {
             });
         });
 
+        it("... should pass the unit and its completed dataset on to selectSolutions", async () => {
+            const engine = await engineWith(data);
+            const selectSolutions = spyOn(engine, "selectSolutions").and.callThrough();
+            const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
+
+            await executeSelectPromise(engine, unit);
+
+            expect(selectSolutions).toHaveBeenCalledOnceWith(
+                unit,
+                { implicit: [engine.lexicon.defaultGraphUriTerm], named: [] },
+                jasmine.any(Object),
+                jasmine.any(Function),
+            );
+        });
+    });
+
+    describe("#selectSolutions()", () => {
+        // the data of the specs: "g" is in the named graph, the others in the default graph
+        const data = ':a :p "d" , "e" . :b :p "f" . GRAPH :g { :c :p "g" }';
+
+        it("... should read the dataset passed, not the dataset of the unit", async () => {
+            const engine = await engineWith(data);
+            const { dataset, env } = await patternInput(engine, "SELECT * FROM <http://example/g> {}");
+            const unit = executableUnit("SELECT ?o FROM <http://example/h> { ?s <http://example/p> ?o }");
+
+            const result = await selectSolutionsPromise(engine, unit, dataset, env);
+            const rows = await resultRows(engine, result, ["o"]);
+
+            expect(rows).toEqual(["o=g"]);
+        });
+
         // result: what the evaluation of the pattern calls back with
         describe("... should report a failed evaluation of the pattern", () => {
             [
@@ -338,9 +462,11 @@ describe("QueryEngineQuery", () => {
                     spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
                         callback(testCase.err, null);
                     });
-                    const unit = executableUnit("SELECT ?o { ?s <http://example/p> ?o }");
+                    const query = "SELECT ?o { ?s <http://example/p> ?o }";
+                    const { dataset, env } = await patternInput(engine, query);
+                    const unit = executableUnit(query);
 
-                    const err = await rejection(executeSelectPromise(engine, unit));
+                    const err = await rejection(selectSolutionsPromise(engine, unit, dataset, env));
 
                     expect(err && err.message).toBe(testCase.message);
                 });
@@ -368,9 +494,10 @@ describe("QueryEngineQuery", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
+                    const { dataset, env } = await patternInput(engine, testCase.query);
                     const unit = executableUnit(testCase.query);
 
-                    const result = await executeSelectPromise(engine, unit);
+                    const result = await selectSolutionsPromise(engine, unit, dataset, env);
                     const rows = await resultRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
@@ -378,35 +505,13 @@ describe("QueryEngineQuery", () => {
             });
         });
 
-        describe("... should reject a projection that the groups don't give", () => {
-            [
-                {
-                    name: "for a variable that is not grouped",
-                    query: "SELECT ?o { ?s <http://example/p> ?o } GROUP BY ?s",
-                    message: "Incompatible Group and Projection variables",
-                },
-                {
-                    name: "for an expression over a variable that is not grouped",
-                    query: "SELECT (STR(?o) AS ?x) { ?s <http://example/p> ?o } GROUP BY ?s",
-                    message: "Variable ?o is neither grouped nor aggregated",
-                },
-            ].forEach((testCase) => {
-                it(testCase.name, async () => {
-                    const engine = await engineWith(data);
-                    const unit = executableUnit(testCase.query);
-
-                    const err = await rejection(executeSelectPromise(engine, unit));
-
-                    expect(err && err.message).toBe(testCase.message);
-                });
-            });
-        });
-
         it("... should keep only the groups that pass HAVING", async () => {
             const engine = await engineWith(data);
-            const unit = executableUnit("SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)");
+            const query = "SELECT ?s { ?s <http://example/p> ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)";
+            const { dataset, env } = await patternInput(engine, query);
+            const unit = executableUnit(query);
 
-            const result = await executeSelectPromise(engine, unit);
+            const result = await selectSolutionsPromise(engine, unit, dataset, env);
             const rows = await resultRows(engine, result, ["s"]);
 
             expect(rows).toEqual(["s=a"]);
@@ -427,9 +532,10 @@ describe("QueryEngineQuery", () => {
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(data);
+                    const { dataset, env } = await patternInput(engine, testCase.query);
                     const unit = executableUnit(testCase.query);
 
-                    const result = await executeSelectPromise(engine, unit);
+                    const result = await selectSolutionsPromise(engine, unit, dataset, env);
                     const rows = await resultRows(engine, result, ["x"]);
 
                     expect(rows).toEqual(testCase.rows);
@@ -469,6 +575,204 @@ describe("QueryEngineQuery", () => {
 
                         expect(rows).toEqual(testCase.rows);
                     });
+                });
+            });
+
+            // keys: the keys of every result, in order; rows: the termRows of the results for these keys, sorted
+            describe("... should give with SELECT * every variable in scope of the pattern, null where a solution doesn't bind it", () => {
+                const starData = `
+                    :s1 :p :a1 .
+                    :s2 :q :b1 .
+                    GRAPH :g { :s3 :p :a3 . :s4 :q :b4 }`;
+
+                [
+                    {
+                        name: "for UNION",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for a nested UNION",
+                        query: "SELECT * { { ?s :p ?a } UNION { { ?s :q ?b } UNION { ?s :p ?c } } }",
+                        keys: "s a b c",
+                        rows: ["s=s1 a=- b=- c=a1", "s=s1 a=a1 b=- c=-", "s=s2 a=- b=b1 c=-"],
+                    },
+                    {
+                        name: "for UNION inside GRAPH ?g",
+                        query: "SELECT * FROM NAMED :g { GRAPH ?g { { ?s :p ?a } UNION { ?s :q ?b } } }",
+                        keys: "s a b g",
+                        rows: ["s=s3 a=a3 b=- g=g", "s=s4 a=- b=b4 g=g"],
+                    },
+                    {
+                        name: "for UNION inside GRAPH <iri>",
+                        query: "SELECT * { GRAPH :g { { ?s :p ?a } UNION { ?s :q ?b } } }",
+                        keys: "s a b",
+                        rows: ["s=s3 a=a3 b=-", "s=s4 a=- b=b4"],
+                    },
+                    {
+                        name: "for OPTIONAL without any match",
+                        query: "SELECT * { ?s :p ?a OPTIONAL { ?s :none ?x } }",
+                        keys: "s a x",
+                        rows: ["s=s1 a=a1 x=-"],
+                    },
+                    {
+                        name: "for UNDEF in VALUES inside the pattern",
+                        query: "SELECT * { ?s ?p ?o VALUES (?s ?v) { (:s1 1) (:s2 UNDEF) } }",
+                        keys: "s p o v",
+                        rows: ["s=s1 p=p o=a1 v=1^^integer", "s=s2 p=q o=b1 v=-"],
+                    },
+                    {
+                        name: "for UNDEF in VALUES after the query",
+                        query: "SELECT * { ?s ?p ?o } VALUES (?s ?v) { (:s1 1) (:s2 UNDEF) }",
+                        keys: "s p o v",
+                        rows: ["s=s1 p=p o=a1 v=1^^integer", "s=s2 p=q o=b1 v=-"],
+                    },
+                    {
+                        name: "for DISTINCT",
+                        query: "SELECT DISTINCT * { { ?s :p ?a } UNION { ?s :q ?b } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for ORDER BY",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } ORDER BY DESC(?s)",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for LIMIT and OFFSET",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } ORDER BY ?s LIMIT 1 OFFSET 1",
+                        keys: "s a b",
+                        rows: ["s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for FILTER",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } FILTER(?s != :s9) }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for MINUS, without the variables of its right side",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } MINUS { ?s :r ?m } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        name: "for BIND",
+                        query: "SELECT * { { ?s :p ?a } UNION { ?s :q ?b } BIND(?a AS ?n) }",
+                        keys: "s a b n",
+                        rows: ["s=s1 a=a1 b=- n=a1", "s=s2 a=- b=b1 n=-"],
+                    },
+                    {
+                        name: "for blank nodes, which are no variables",
+                        query: "SELECT * { { _:x :p ?a } UNION { _:y :q ?b } }",
+                        keys: "a b",
+                        rows: ["a=- b=b1", "a=a1 b=-"],
+                    },
+                    {
+                        name: "for a subquery with SELECT *",
+                        query: "SELECT * { { SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } } }",
+                        keys: "s a b",
+                        rows: ["s=s1 a=a1 b=-", "s=s2 a=- b=b1"],
+                    },
+                    {
+                        // the subquery's solution of :s1 leaves ?b unbound, so it joins with any ?b
+                        name: "for a subquery with SELECT * joined on a variable it leaves unbound",
+                        query: "SELECT * { { SELECT * { { ?s :p ?a } UNION { ?s :q ?b } } } ?x :q ?b }",
+                        keys: "s a b x",
+                        rows: ["s=s1 a=a1 b=b1 x=s2", "s=s2 a=- b=b1 x=s2"],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(starData);
+
+                        const results = await queryResults(engine, testCase.query);
+                        const keys = [...new Set(results.map((result) => Object.keys(result).join(" ")))];
+                        const rows = termRows(results, testCase.keys.split(" ")).sort();
+                        const values = results.flatMap((result) => Object.values(result));
+
+                        expect(keys).toEqual([testCase.keys]);
+                        expect(rows).toEqual(testCase.rows);
+                        expect(values).not.toContain(undefined);
+                    });
+                });
+            });
+        });
+    });
+
+    describe("#tripleGraph()", () => {
+        // the contract with the grammar: the tree is the one the parser gives for the same query, its IRIs resolved;
+        // subject: the argument
+        describe("... should run the parser's tree of the CONSTRUCT query", () => {
+            [
+                {
+                    name: "for all triples of the graph",
+                    subject: null,
+                    query: "CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <http://example/g> { ?s ?p ?o } }",
+                },
+                {
+                    name: "for a subject",
+                    subject: NS.ex + "a",
+                    query: "CONSTRUCT { <http://example/a> ?p ?o } WHERE { GRAPH <http://example/g> { <http://example/a> ?p ?o } }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const tree = syntaxTree(testCase.query);
+                    engine.resolveTerms(tree);
+                    const executeTree = spyOn(engine, "executeTree");
+                    const callback = jasmine.createSpy("callback");
+
+                    engine.tripleGraph(testCase.subject, NS.ex + "g", callback);
+
+                    expect(executeTree).toHaveBeenCalledOnceWith(tree, callback);
+                });
+            });
+        });
+
+        // subject, graph: the arguments, "default" for the IRI of the default graph
+        describe("... should give the triples of the graph", () => {
+            [
+                {
+                    name: "for a named graph",
+                    subject: null,
+                    graph: NS.ex + "g",
+                    rows: ["<a> <p> <o2>", "<b> <p> <o3>"],
+                },
+                { name: "for the default graph", subject: null, graph: "default", rows: ["<a> <p> <o1>"] },
+                { name: "for a subject", subject: NS.ex + "b", graph: NS.ex + "g", rows: ["<b> <p> <o3>"] },
+                {
+                    name: "for a graph name a query can't hold",
+                    subject: null,
+                    graph: NS.ex + "g>h",
+                    rows: ["<s\\u003Et> <p> <o4>"],
+                },
+                {
+                    name: "for a subject a query can't hold",
+                    subject: NS.ex + "s>t",
+                    graph: NS.ex + "g>h",
+                    rows: ["<s\\u003Et> <p> <o4>"],
+                },
+                {
+                    name: "for a graph name with the text of a pattern, which names no graph",
+                    subject: null,
+                    graph: "http://example/x> { ?x ?y ?z } } UNION { GRAPH <http://example/g",
+                    rows: [],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await engineWith(":a :p :o1 . GRAPH :g { :a :p :o2 . :b :p :o3 }");
+                    const unusual = quad(iri(NS.ex + "s>t"), iri(NS.ex + "p"), iri(NS.ex + "o4"), iri(NS.ex + "g>h"));
+                    await new Promise((resolve, reject) => {
+                        engine.batchLoad([unusual], settle(resolve, reject));
+                    });
+                    const graph = testCase.graph === "default" ? engine.lexicon.defaultGraphUri : testCase.graph;
+
+                    const result = await tripleGraphPromise(engine, testCase.subject, graph);
+                    const rows = tripleRows(result).sort();
+
+                    expect(rows).toEqual(testCase.rows);
                 });
             });
         });

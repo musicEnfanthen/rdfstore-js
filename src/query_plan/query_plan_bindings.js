@@ -1,20 +1,11 @@
 "use strict";
 
+const Terms = require("../terms");
+const Utils = require("../utils");
+
 const { QueryPlan } = require("./query_plan_base");
 
 const QueryPlanBindings = {};
-
-// Two term objects (no OIDs) for the same RDF term
-const sameTerm = function (a, b) {
-    return (
-        typeof a === "object" &&
-        typeof b === "object" &&
-        a.token === b.token &&
-        a.value == b.value &&
-        (a.type || null) === (b.type || null) &&
-        (a.lang || null) === (b.lang || null)
-    );
-};
 
 // Two solutions are compatible if every variable bound in both has the same value: the same OID, or the
 // same RDF term for values that are no OIDs (e.g. BIND results). An unbound (null) variable matches anything.
@@ -22,7 +13,13 @@ QueryPlanBindings.areCompatibleBindings = function (bindingsA, bindingsB) {
     for (const variable in bindingsA) {
         const a = bindingsA[variable];
         const b = bindingsB[variable];
-        if (a != null && b != null && a !== b && !sameTerm(a, b)) {
+        // an OID equals only itself (a term object is never in the lexicon); the keys only for two term objects
+        if (
+            a != null &&
+            b != null &&
+            a !== b &&
+            (typeof a === "number" || typeof b === "number" || Terms.termKey(a) !== Terms.termKey(b))
+        ) {
             return false;
         }
     }
@@ -46,47 +43,14 @@ QueryPlanBindings.mergeBindings = function (bindingsA, bindingsB) {
     return merged;
 };
 
-QueryPlanBindings.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
-    const acum = {};
-    let variable, variableValue, values, tmp;
-    const joined = [];
-
-    for (const bindings of bindingsA) {
-        tmp = acum;
-        for (let j = 0; j < bindingVars.length; j++) {
-            variable = bindingVars[j];
-            variableValue = bindings[variable];
-            if (j == bindingVars.length - 1) {
-                values = tmp[variableValue] || [];
-                values.push(bindings);
-                tmp[variableValue] = values;
-            } else {
-                values = tmp[variableValue] || {};
-                tmp[variableValue] = values;
-                tmp = values;
-            }
+// Whether two solutions share a variable bound in both, other than notShared
+const shareVariable = function (bindingsA, bindingsB, notShared) {
+    for (const variable in bindingsA) {
+        if (bindingsA[variable] != null && bindingsB[variable] != null && variable !== notShared) {
+            return true;
         }
     }
-
-    for (const bindings of bindingsB) {
-        tmp = acum;
-        for (let j = 0; j < bindingVars.length; j++) {
-            variable = bindingVars[j];
-            variableValue = bindings[variable];
-
-            if (tmp[variableValue] != null) {
-                if (j == bindingVars.length - 1) {
-                    for (const matched of tmp[variableValue]) {
-                        joined.push(QueryPlan.mergeBindings(matched, bindings));
-                    }
-                } else {
-                    tmp = tmp[variableValue];
-                }
-            }
-        }
-    }
-
-    return joined;
+    return false;
 };
 
 // Key of a solution over the given variables, or null unless all of them are bound to OIDs.
@@ -102,75 +66,95 @@ const oidKey = function (vars, bindings) {
     return key;
 };
 
+/**
+ * The left solutions without those that a right solution is compatible with and shares a variable with, in their
+ * order (SPARQL 1.1 18.5, Minus). notShared: a variable that must match but doesn't count as shared (the internal
+ * variable of an enclosing GRAPH ?g, see AbstractQueryTree). Like hashJoinBindings, a left solution is compared
+ * only with the right solutions that can match it; a right solution with its OID key matches it.
+ */
+QueryPlanBindings.minusBindings = function (bindingsA, bindingsB, notShared) {
+    const varsA = QueryPlan.variablesOf(bindingsA);
+    const commonVars = Object.keys(QueryPlan.variablesOf(bindingsB)).filter((variable) => varsA[variable] === true);
+    if (!commonVars.some((variable) => variable !== notShared)) {
+        return bindingsA;
+    }
+    // the right solutions by OID key; null: those without one
+    const buckets = Utils.groupBy(bindingsB, (bindings) => oidKey(commonVars, bindings));
+    const wildcards = buckets.get(null) ?? [];
+    const matches = (left, right) =>
+        shareVariable(left, right, notShared) && QueryPlan.areCompatibleBindings(left, right);
+
+    return bindingsA.filter((left) => {
+        const key = oidKey(commonVars, left);
+        if (key !== null && buckets.has(key)) {
+            return false;
+        }
+        return !(key === null ? bindingsB : wildcards).some((right) => matches(left, right));
+    });
+};
+
+// The solutions of both sides with the same values for the join variables, merged: for each right solution in turn,
+// the left solutions with its values, in their order.
+QueryPlanBindings.joinBindings2 = function (bindingVars, bindingsA, bindingsB) {
+    // the OID key, else the terms' keys as a JSON array, which no OID key equals
+    const joinKey = (bindings) =>
+        oidKey(bindingVars, bindings) ??
+        JSON.stringify(bindingVars.map((variable) => Terms.termKey(bindings[variable])));
+    const leftByKey = Utils.groupBy(bindingsA, joinKey);
+
+    const joined = [];
+    for (const bindings of bindingsB) {
+        for (const matched of leftByKey.get(joinKey(bindings)) ?? []) {
+            joined.push(QueryPlan.mergeBindings(matched, bindings));
+        }
+    }
+    return joined;
+};
+
+// Two ascending lists of indexes as one ascending list
+const mergeAscending = function (indexesA, indexesB) {
+    if (indexesB.length === 0) {
+        return indexesA;
+    }
+    const merged = [];
+    let a = 0;
+    let b = 0;
+    while (a < indexesA.length || b < indexesB.length) {
+        if (b === indexesB.length || (a < indexesA.length && indexesA[a] < indexesB[b])) {
+            merged.push(indexesA[a++]);
+        } else {
+            merged.push(indexesB[b++]);
+        }
+    }
+    return merged;
+};
+
 // Same rows in the same order as a nested loop over areCompatibleBindings, but each left
 // solution is only compared with the right solutions that can match it: those with the same
 // OIDs on the shared variables, plus those with a shared variable unbound or bound to a
 // non-OID value (e.g. a BIND result). A left solution without an OID key is compared with all.
 // An optional leftSolutions Map receives each merged solution -> the left solution it came from.
 QueryPlanBindings.hashJoinBindings = function (bindingsA, bindingsB, leftOuter, leftSolutions) {
-    const varsA = {};
-    const varsB = {};
-    const sharedVars = [];
-    let i, p, key;
-    for (i = 0; i < bindingsA.length; i++) {
-        for (p in bindingsA[i]) {
-            varsA[p] = true;
-        }
-    }
-    for (i = 0; i < bindingsB.length; i++) {
-        for (p in bindingsB[i]) {
-            varsB[p] = true;
-        }
-    }
-    for (p in varsB) {
-        if (varsA[p] === true) {
-            sharedVars.push(p);
-        }
-    }
-
-    const buckets = {};
-    const wildcards = [];
-    for (i = 0; i < bindingsB.length; i++) {
-        key = oidKey(sharedVars, bindingsB[i]);
-        if (key === null) {
-            wildcards.push(i);
-        } else {
-            buckets[key] ??= [];
-            buckets[key].push(i);
-        }
-    }
+    const varsA = QueryPlan.variablesOf(bindingsA);
+    const varsB = QueryPlan.variablesOf(bindingsB);
+    const sharedVars = Object.keys(varsB).filter((variable) => varsA[variable] === true);
+    // ascending indexes of the right solutions by OID key; null: those without one
+    const buckets = Utils.groupBy(bindingsB.keys(), (index) => oidKey(sharedVars, bindingsB[index]));
+    const wildcards = buckets.get(null) ?? [];
+    const allIndexes = [...bindingsB.keys()];
 
     const result = [];
-    let bindingA, matched;
-    const tryJoin = function (j) {
-        if (QueryPlan.areCompatibleBindings(bindingA, bindingsB[j])) {
-            matched = true;
-            const merged = QueryPlan.mergeBindings(bindingA, bindingsB[j]);
-            if (leftSolutions != null) {
-                leftSolutions.set(merged, bindingA);
-            }
-            result.push(merged);
-        }
-    };
-    for (i = 0; i < bindingsA.length; i++) {
-        bindingA = bindingsA[i];
-        matched = false;
-        key = oidKey(sharedVars, bindingA);
-        if (key === null) {
-            for (let j = 0; j < bindingsB.length; j++) {
-                tryJoin(j);
-            }
-        } else {
-            // both index lists are ascending: merge them to keep the nested loop's order
-            const bucket = buckets[key] || [];
-            let b = 0,
-                w = 0;
-            while (b < bucket.length || w < wildcards.length) {
-                if (w === wildcards.length || (b < bucket.length && bucket[b] < wildcards[w])) {
-                    tryJoin(bucket[b++]);
-                } else {
-                    tryJoin(wildcards[w++]);
-                }
+    for (const bindingA of bindingsA) {
+        const key = oidKey(sharedVars, bindingA);
+        // the nested loop's order: the bucket and the wildcards merged by index
+        const candidates = key === null ? allIndexes : mergeAscending(buckets.get(key) ?? [], wildcards);
+        let matched = false;
+        for (const index of candidates) {
+            if (QueryPlan.areCompatibleBindings(bindingA, bindingsB[index])) {
+                matched = true;
+                const merged = QueryPlan.mergeBindings(bindingA, bindingsB[index]);
+                leftSolutions?.set(merged, bindingA);
+                result.push(merged);
             }
         }
         if (leftOuter && matched === false) {
@@ -194,6 +178,30 @@ QueryPlanBindings.augmentMissingBindings = function (bindingA, bindingB) {
         }
     }
     return bindingA;
+};
+
+// The solutions of a VALUES pattern (AbstractQueryTree): one per row, in order, without the variables of UNDEF (null)
+QueryPlanBindings.valuesBindings = function (values) {
+    return values.rows.map((row) => {
+        const bindings = {};
+        values.variables.forEach((variable, i) => {
+            if (row[i] != null) {
+                bindings[variable.value] = row[i];
+            }
+        });
+        return bindings;
+    });
+};
+
+// The variables of a list of solutions, as an object variable -> true (the form augmentMissingBindings takes)
+QueryPlanBindings.variablesOf = function (bindingsList) {
+    const variables = {};
+    for (const bindings of bindingsList) {
+        for (const variable in bindings) {
+            variables[variable] = true;
+        }
+    }
+    return variables;
 };
 
 QueryPlanBindings.leftOuterJoinBindings = function (bindingsA, bindingsB, leftSolutions) {
@@ -230,21 +238,7 @@ QueryPlanBindings.unionManyBindings = function (bindingLists) {
  * values of its variables (OIDs) fix the matched triple, so equal bindings mean the same triple.
  */
 QueryPlanBindings.distinctUnionBindings = function (bindingLists) {
-    const seen = new Set();
-    const acum = [];
-    for (const bindingList of bindingLists) {
-        for (const bindings of bindingList) {
-            const key = Object.keys(bindings)
-                .sort()
-                .map((name) => name + "=" + bindings[name])
-                .join(" ");
-            if (!seen.has(key)) {
-                seen.add(key);
-                acum.push(bindings);
-            }
-        }
-    }
-    return acum;
+    return Utils.distinctBy(bindingLists.flat(), Terms.solutionKey);
 };
 
 module.exports = QueryPlanBindings;

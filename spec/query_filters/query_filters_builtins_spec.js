@@ -1,6 +1,6 @@
-const QueryFilters = require("../../src/query_filters/query_filters").QueryFilters;
+const { QueryFilters } = require("../../src/query_filters/query_filters");
 const QueryFiltersBuiltins = require("../../src/query_filters/query_filters_builtins");
-const { solutionKey } = require("../../src/query_filters/query_filters_base");
+const { solutionKey } = require("../../src/terms");
 
 const { createEngine, engineWith, expression, queryEnv, queryResults, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -20,7 +20,7 @@ describe("QueryFiltersBuiltins", () => {
     });
 
     describe("#runBuiltInCall()", () => {
-        // EXISTS and NOT EXISTS get the results checkFilters computed, by solution
+        // EXISTS and NOT EXISTS get the results preprocessExistentialFilters computed, by solution
         describe("... should return the result computed for the solution", () => {
             [
                 { name: "for exists", builtincall: "exists" },
@@ -46,7 +46,6 @@ describe("QueryFiltersBuiltins", () => {
 
         // call: the name and the arguments, as builtInCall gives them
         describe("... should return the value of the built-in", () => {
-            const datatype = (type) => ({ token: "uri", value: type, prefix: null, suffix: null });
             const typeObject = iri(NS.xsd + "integer");
             [
                 {
@@ -77,7 +76,7 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for DATATYPE of a typed literal",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("1", NS.xsd + "integer") },
-                    expected: datatype(NS.xsd + "integer"),
+                    expected: iri(NS.xsd + "integer"),
                 },
                 {
                     name: "for DATATYPE of a literal whose type is a term",
@@ -89,7 +88,79 @@ describe("QueryFiltersBuiltins", () => {
                     name: "for DATATYPE of a simple literal, xsd:string",
                     call: builtInCall("DATATYPE(?x)"),
                     bindings: { x: literal("x") },
-                    expected: datatype(NS.xsd + "string"),
+                    expected: iri(NS.xsd + "string"),
+                },
+                {
+                    name: "for STRLEN",
+                    call: builtInCall("STRLEN(?x)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal(3, NS.xsd + "integer"),
+                },
+                {
+                    name: "for SUBSTR",
+                    call: builtInCall("SUBSTR(?x, 2, 1)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal("b"),
+                },
+                {
+                    name: "for UCASE",
+                    call: builtInCall("UCASE(?x)"),
+                    bindings: { x: literal("abc") },
+                    expected: literal("ABC"),
+                },
+                {
+                    name: "for LCASE",
+                    call: builtInCall("LCASE(?x)"),
+                    bindings: { x: literal("ABC") },
+                    expected: literal("abc"),
+                },
+                {
+                    name: "for STRSTARTS",
+                    call: builtInCall('STRSTARTS(?x, "a")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for STRENDS",
+                    call: builtInCall('STRENDS(?x, "c")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for CONTAINS",
+                    call: builtInCall('CONTAINS(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal(true, NS.xsd + "boolean"),
+                },
+                {
+                    name: "for STRBEFORE",
+                    call: builtInCall('STRBEFORE(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("a"),
+                },
+                {
+                    name: "for STRAFTER",
+                    call: builtInCall('STRAFTER(?x, "b")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("c"),
+                },
+                {
+                    name: "for ENCODE_FOR_URI",
+                    call: builtInCall("ENCODE_FOR_URI(?x)"),
+                    bindings: { x: literal("a b") },
+                    expected: literal("a%20b"),
+                },
+                {
+                    name: "for CONCAT",
+                    call: builtInCall('CONCAT(?x, "d")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("abcd"),
+                },
+                {
+                    name: "for REPLACE",
+                    call: builtInCall('REPLACE(?x, "b", "d")'),
+                    bindings: { x: literal("abc") },
+                    expected: literal("adc"),
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
@@ -681,6 +752,29 @@ describe("QueryFiltersBuiltins", () => {
                         const rows = await queryRows(engine, testCase.query, ["s"]);
 
                         expect(rows).toEqual(["s=a1", "s=a11"]);
+                    });
+                });
+            });
+
+            // pattern: the regular expression as the query writes it, with each backslash escaped
+            describe("... should evaluate a pattern with a backslash", () => {
+                [
+                    { name: "for a digit", pattern: "\\\\d", rows: ["s=digit"] },
+                    { name: "for a dot", pattern: "\\\\.", rows: ["s=dot"] },
+                    { name: "for a word boundary", pattern: "\\\\bword", rows: ["s=word"] },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(
+                            ':digit :p "a1" . :dot :p "a.b" . :word :p "a word" . :sword :p "sword"',
+                        );
+
+                        const rows = await queryRows(
+                            engine,
+                            `SELECT ?s { ?s :p ?o FILTER regex(?o, "${testCase.pattern}") }`,
+                            ["s"],
+                        );
+
+                        expect(rows).toEqual(testCase.rows);
                     });
                 });
             });

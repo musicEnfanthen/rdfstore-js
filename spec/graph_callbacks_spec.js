@@ -5,13 +5,15 @@ const { createEngine, engineWith, queryResults } = require("./helpers/engine_hel
 const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, iri, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 const { synchronously } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
 // it is written
 const OBSERVED_A = "SELECT ?o { <http://example/a> <http://example/p> ?o }";
 const OBSERVED_B = "SELECT ?o { <http://example/b> <http://example/p> ?o }";
+// a query that parses, but fails when it runs
+const CONSTRUCT_GROUPED = "CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s";
 
 // the component order of SPOG, and a quad with made-up OIDs, for the specs of _searchCallbacksInIndex and
 // _searchQueriesInIndex
@@ -19,13 +21,8 @@ const SPOG_ORDER = ["subject", "predicate", "object", "graph"];
 const SEARCHED_QUAD = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o"));
 const SEARCHED_OIDS = { subject: 5, predicate: 6, object: 7, graph: 0 };
 
-// the update the via-a-query specs run to change the observed nodes, queries and patterns; INSERT_AB_IRIS writes it with
-// full IRIs, for the node listeners, which build terms from the quads (the events of an update carry its prefixed names
-// unresolved, #545)
+// the update the via-a-query specs run to change the observed nodes, queries and patterns
 const INSERT_AB = "INSERT DATA { :a :p :o1 . :b :p :o2 }";
-const INSERT_AB_IRIS =
-    "INSERT DATA { <http://example/a> <http://example/p> <http://example/o1> . " +
-    "<http://example/b> <http://example/p> <http://example/o2> }";
 
 // a quad :a :p :o (or another object) of the default graph with its OIDs, as an update passes it on to
 // nextGraphModification; the engine must hold its terms
@@ -190,8 +187,8 @@ describe("CallbacksBackend", () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            // parses, but fails when it runs: ?o is neither grouped nor aggregated; it stays registered (#546)
-            await rejection(observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", listener));
+            // parses, but fails when it runs: CONSTRUCT can't be grouped; it stays registered (#546)
+            await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, listener));
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
@@ -282,6 +279,53 @@ describe("CallbacksBackend", () => {
 
             expect(backend.updateInProgress).toEqual({ added: [], deleted: [pair] });
         });
+
+        // object: of the quad :a :p object; collected: the object collected, as the lexicon gives it back
+        describe("... should collect a literal of the quad as the lexicon gives it back", () => {
+            [
+                {
+                    name: "for xsd:string, without it",
+                    object: literal("x", NS.xsd + "string"),
+                    collected: literal("x"),
+                },
+                {
+                    name: "for a language tag, in lower case",
+                    object: literal("x", null, "EN"),
+                    collected: literal("x", null, "en"),
+                },
+                { name: "for a literal in that form", object: literal("x"), collected: literal("x") },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const backend = (await createEngine()).callbacksBackend;
+                    const collectedQuad = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), testCase.object);
+                    backend.startGraphModification();
+
+                    backend.nextGraphModification("added", [collectedQuad, SEARCHED_OIDS]);
+
+                    const [collected] = backend.updateInProgress.added;
+
+                    expect(collected).toEqual([
+                        quad(iri(NS.ex + "a"), iri(NS.ex + "p"), testCase.collected),
+                        SEARCHED_OIDS,
+                    ]);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            it("... should notify a subscriber of an inserted xsd:string literal as a simple literal", async () => {
+                const engine = await createEngine();
+                const listener = jasmine.createSpy("listener");
+                await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, listener);
+
+                await queryResults(engine, 'INSERT DATA { :a :p "x"^^xsd:string }');
+
+                const [event, quads] = listener.calls.mostRecent().args;
+
+                expect(event).toBe("added");
+                expect(quads.map((notified) => notified.object)).toEqual([literal("x")]);
+            });
+        });
     });
 
     describe("#observeNode()", () => {
@@ -305,13 +349,28 @@ describe("CallbacksBackend", () => {
             });
         });
 
+        it("... should pass on the node of a graph whose name a query can't hold", async () => {
+            const engine = await createEngine();
+            const listener = jasmine.createSpy("listener");
+            const triple = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o1"), iri(NS.ex + "g>h"));
+            await new Promise((resolve) => {
+                engine.batchLoad([triple], resolve);
+            });
+
+            const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", NS.ex + "g>h", listener);
+            const objects = nodeObjects(listener);
+
+            expect(result).toBe(true);
+            expect(objects).toEqual([NS.ex + "o1"]);
+        });
+
         it("... should call back false and register nothing when the node's query fails", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(new Error("failed")));
 
-            // not an IRI the CONSTRUCT query of the node can hold
-            const result = await observeNodePromise(backend, NS.ex + "a>b", listener);
+            const result = await observeNodePromise(backend, NS.ex + "a", listener);
 
             expect(result).toBe(false);
             expect(listener).not.toHaveBeenCalled();
@@ -336,31 +395,85 @@ describe("CallbacksBackend", () => {
             expect(objects).toEqual([NS.ex + "o1", NS.ex + "o2"]);
         });
 
-        // the updates write full IRIs: the events of an update carry its prefixed names unresolved (#545)
         describe("via a query", () => {
+            // update: an INSERT DATA of :a :p :o2 with IRIs of its own prologue
+            describe("... should add the triple of an update with the IRIs resolved", () => {
+                [
+                    {
+                        name: "for a prefixed name",
+                        update: "PREFIX ex: <http://example/> INSERT DATA { ex:a ex:p ex:o2 }",
+                    },
+                    { name: "for a relative IRI", update: "BASE <http://example/> INSERT DATA { <a> <p> <o2> }" },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p :o1");
+                        const listener = jasmine.createSpy("listener");
+                        await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                        await queryResults(engine, testCase.update);
+                        const triples = listener.calls
+                            .mostRecent()
+                            .args[0].toArray()
+                            .map((triple) => triple.toString().trim());
+
+                        expect(triples).toEqual([
+                            "<http://example/a> <http://example/p> <http://example/o1> .",
+                            "<http://example/a> <http://example/p> <http://example/o2> .",
+                        ]);
+                    });
+                });
+            });
+
             it("... should update the node and pass it on after each update that changes it", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");
                 await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
 
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
                 const inserted = nodeObjects(listener);
 
                 expect(listener).toHaveBeenCalledTimes(2);
                 expect(inserted).toEqual([NS.ex + "o1", NS.ex + "o2"]);
 
-                await queryResults(engine, "DELETE DATA { <http://example/a> <http://example/p> <http://example/o1> }");
+                await queryResults(engine, "DELETE DATA { :a :p :o1 }");
                 const deleted = nodeObjects(listener);
 
                 expect(listener).toHaveBeenCalledTimes(3);
                 expect(deleted).toEqual([NS.ex + "o2"]);
             });
 
+            // data: the literals of :a :p; deleted: the literal DELETE DATA removes; objects: the literals left
+            describe("... should drop only the deleted literal from the node", () => {
+                [
+                    { name: "for a language tag", data: '"x"@en, "x"@de', deleted: '"x"@de', objects: ['"x"@en'] },
+                    {
+                        name: "for a datatype",
+                        data: '"1"^^xsd:integer, "1"',
+                        deleted: '"1"^^<http://www.w3.org/2001/XMLSchema#integer>',
+                        objects: ['"1"'],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(":a :p " + testCase.data);
+                        const listener = jasmine.createSpy("listener");
+                        await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
+
+                        await queryResults(engine, `DELETE DATA { :a :p ${testCase.deleted} }`);
+                        const objects = listener.calls
+                            .mostRecent()
+                            .args[0].toArray()
+                            .map((triple) => triple.object.toString());
+
+                        expect(objects).toEqual(testCase.objects);
+                    });
+                });
+            });
+
             it("... should not pass on the node after an update that leaves it unchanged", async () => {
                 const engine = await engineWith(":a :p :o1");
                 const listener = jasmine.createSpy("listener");
                 await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
 
                 await queryResults(engine, "INSERT DATA { :b :p :o }");
 
@@ -373,7 +486,7 @@ describe("CallbacksBackend", () => {
                 const listener = jasmine.createSpy("listener").and.throwError(new Error("thrown by the listener"));
                 const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", listener);
 
-                await queryResults(engine, "INSERT DATA { <http://example/a> <http://example/p> <http://example/o2> }");
+                await queryResults(engine, "INSERT DATA { :a :p :o2 }");
 
                 expect(result).toBe(true);
                 expect(listener).toHaveBeenCalledTimes(2);
@@ -392,6 +505,29 @@ describe("CallbacksBackend", () => {
 
             expect(values).toEqual([[NS.ex + "o"]]);
             expect(backend.queriesList).toEqual([0]);
+        });
+
+        it("... should decode the escapes of the query", async () => {
+            const engine = await engineWith(":a :p :o");
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            // OBSERVED_A with \u and \U escapes
+            const query = "SELECT ?o { <http://example/\\u0061> <http://example/\\U00000070> ?o }";
+
+            await observeQueryPromise(backend, query, listener);
+            const values = objectValues(listener);
+
+            expect(values).toEqual([[NS.ex + "o"]]);
+        });
+
+        it("... should pass a computed xsd:string to the listener as a simple literal", async () => {
+            const engine = await createEngine();
+            const listener = jasmine.createSpy("listener");
+            const query = `SELECT ?v { BIND("x"^^<${NS.xsd}string> AS ?v) }`;
+
+            await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+            expect(listener).toHaveBeenCalledOnceWith([{ v: literal("x") }]);
         });
 
         it("... should call the ready callback after the initial result", async () => {
@@ -424,11 +560,11 @@ describe("CallbacksBackend", () => {
             const failing = jasmine.createSpy("failing listener");
             const listener = jasmine.createSpy("listener");
 
-            // parses, but fails when it runs: ?o is neither grouped nor aggregated
-            const err = await rejection(observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o } GROUP BY ?s", failing));
+            // parses, but fails when it runs: CONSTRUCT can't be grouped
+            const err = await rejection(observeQueryPromise(backend, CONSTRUCT_GROUPED, failing));
 
             expect(err).toEqual(jasmine.any(Error));
-            expect(err && err.message).toBe("Incompatible Group and Projection variables");
+            expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
             expect(failing).not.toHaveBeenCalled();
 
             await observeQueryPromise(backend, "SELECT ?o { ?s ?p ?o }", listener);
@@ -445,8 +581,23 @@ describe("CallbacksBackend", () => {
                     errorName: "SyntaxError",
                 },
                 {
+                    name: "for an undeclared prefix",
+                    query: "SELECT ?o { ex:a ex:p ?o }",
+                    errorName: "SyntaxError",
+                },
+                {
+                    name: "for a SELECT that can't be grouped",
+                    query: "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
+                    errorName: "SparqlParserError",
+                },
+                {
                     name: "for an unsupported feature",
-                    query: "SELECT ?o { ?s ?p ?o MINUS { ?s ?p <http://example/o1> } }",
+                    query: "SELECT ?o { ?s ?p ?o SERVICE <http://example/s> { ?s ?p ?o } }",
+                    errorName: "NonSupportedSparqlFeatureError",
+                },
+                {
+                    name: "for DESCRIBE",
+                    query: "DESCRIBE <http://example/a>",
                     errorName: "NonSupportedSparqlFeatureError",
                 },
                 {
@@ -536,6 +687,39 @@ describe("CallbacksBackend", () => {
                 const values = objectValues(listener);
 
                 expect(values).toEqual([[NS.ex + "b"], [NS.ex + "b", NS.ex + "c"]]);
+            });
+
+            it("... should pass an observed ASK query its boolean result and notify it of a change", async () => {
+                const engine = await createEngine();
+                const listener = jasmine.createSpy("listener");
+                const query = "ASK { <http://example/a> <http://example/p> <http://example/o1> }";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+                await queryResults(engine, INSERT_AB);
+                const results = listener.calls.allArgs();
+
+                expect(results).toEqual([[false], [true]]);
+            });
+
+            it("... should pass every variable in scope of SELECT * to the listener, null where a solution doesn't bind it", async () => {
+                const engine = await engineWith(":a :p :o1");
+                const listener = jasmine.createSpy("listener");
+                const query =
+                    "SELECT * { { <http://example/a> <http://example/p> ?o } UNION { <http://example/b> <http://example/p> ?x } }";
+                await observeQueryPromise(engine.callbacksBackend, query, listener);
+
+                await queryResults(engine, INSERT_AB);
+                const results = listener.calls.allArgs();
+
+                expect(results).toEqual([
+                    [[{ o: iri(NS.ex + "o1"), x: null }]],
+                    [
+                        [
+                            { o: iri(NS.ex + "o1"), x: null },
+                            { o: null, x: iri(NS.ex + "o2") },
+                        ],
+                    ],
+                ]);
             });
 
             // options: of createEngine; update: the change after the query's first result
@@ -768,7 +952,7 @@ describe("CallbacksBackend", () => {
 
                 backend.stopObservingNode(listenerA);
 
-                await queryResults(engine, INSERT_AB_IRIS);
+                await queryResults(engine, INSERT_AB);
                 const objectsB = nodeObjects(listenerB);
 
                 // each listener first received its node when it was registered
@@ -786,7 +970,7 @@ describe("CallbacksBackend", () => {
 
                 backend.stopObservingNode(listener);
 
-                await queryResults(engine, INSERT_AB_IRIS);
+                await queryResults(engine, INSERT_AB);
 
                 // only the two calls with the nodes when they were registered
                 expect(listener).toHaveBeenCalledTimes(2);

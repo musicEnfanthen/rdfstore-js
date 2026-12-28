@@ -1,8 +1,10 @@
 "use strict";
 
-// imports
-const SparqlParser = require("./parser");
+const Terms = require("../terms");
 const Utils = require("../utils");
+
+const GroupCheck = require("./group_check");
+const SparqlParser = require("./parser");
 
 class NonSupportedSparqlFeatureError extends Error {
     constructor(feature, message) {
@@ -33,28 +35,51 @@ const AbstractQueryTree = function () {
 const IMPLEMENTED_BUILTINS = new Set([
     "bnode",
     "bound",
+    "concat",
+    "contains",
     "datatype",
+    "encode_for_uri",
     "exists",
     "isblank",
     "isliteral",
     "isuri",
     "lang",
     "langmatches",
+    "lcase",
     "notexists",
+    "replace",
     "sameterm",
     "str",
+    "strafter",
+    "strbefore",
+    "strends",
+    "strlen",
+    "strstarts",
+    "substr",
+    "ucase",
 ]);
 
-// Throws NonSupportedSparqlFeatureError for the first builtin or aggregate the store does not evaluate, and,
-// given the registered custom functions, for the first custom:name call not among them, so that a query
-// using one fails whatever the data.
-const rejectUnsupportedFunctions = function (node, customFns) {
+// The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
+const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
+
+// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
+// a graph pattern, property path or builtin and, given the registered custom functions, a custom:name call
+// not among them. So a request using one fails before it runs, whatever the data.
+const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
+    if (UNSUPPORTED_PATTERNS.has(node.token)) {
+        throw new NonSupportedSparqlFeatureError(...UNSUPPORTED_PATTERNS.get(node.token));
+    }
+    if (node.token === "path") {
+        // throws for an unsupported path
+        AbstractQueryTree.normalizePath(node);
+        return;
+    }
     let name = null;
-    if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
+    if (node.kind === "describe") {
+        name = "DESCRIBE";
+    } else if (node.expressionType === "builtincall" && !IMPLEMENTED_BUILTINS.has(node.builtincall)) {
         name = node.builtincall.toUpperCase();
-    } else if (node.expressionType === "aggregate" && node.aggregateType === "sample") {
-        name = "SAMPLE";
     } else if (node.expressionType === "custom" && customFns != null && !Object.hasOwn(customFns, node.name)) {
         name = "custom:" + node.name;
     }
@@ -62,84 +87,113 @@ const rejectUnsupportedFunctions = function (node, customFns) {
         throw new NonSupportedSparqlFeatureError(name, name + " is not supported");
     }
     for (const key in node) {
-        rejectUnsupportedFunctions(node[key], customFns);
+        rejectUnsupportedFeatures(node[key], customFns);
     }
 };
 
-// customFns: the registered custom functions (QueryEngine.customFns); without them, custom:name calls are not checked
+// The syntax tree of a query or update text, parsed with its codepoint escapes decoded (SPARQL 1.1 §19.2); a syntax
+// error gives its position in query_string. customFns: the registered custom functions (QueryEngine.customFns);
+// without them, custom:name calls are not checked
 AbstractQueryTree.prototype.parseQueryString = function (query_string, customFns) {
-    const syntaxTree = SparqlParser.parse(query_string);
-    // the VALUES block after a query is parsed, but its bindings are not evaluated
-    if (syntaxTree.inlineData != null) throw new NonSupportedSparqlFeatureError("VALUES", "VALUES is not supported");
-    rejectUnsupportedFunctions(syntaxTree, customFns);
+    let syntaxTree;
+    try {
+        syntaxTree = SparqlParser.parse(Utils.normalizeUnicodeLiterals(query_string));
+    } catch (e) {
+        if (e?.location != null) {
+            e.location.start = Utils.originalLocation(query_string, e.location.start.offset);
+            e.location.end = Utils.originalLocation(query_string, e.location.end.offset);
+        }
+        throw e;
+    }
+    rejectUnsupportedFeatures(syntaxTree, customFns);
     return syntaxTree;
 };
 
 AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
-    if (executableUnit.kind === "select") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "ask") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "modify") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "construct") {
-        return this.parseSelect(executableUnit);
-    } else if (executableUnit.kind === "insertdata") {
-        return this.parseInsertData(executableUnit);
-    } else if (executableUnit.kind === "deletedata") {
-        return this.parseInsertData(executableUnit);
-    } else if (executableUnit.kind === "load") {
-        return executableUnit;
-    } else if (executableUnit.kind === "clear") {
-        return executableUnit;
-    } else if (executableUnit.kind === "drop") {
-        return executableUnit;
-    } else if (executableUnit.kind === "create") {
-        return executableUnit;
-    } else {
-        throw new Error("unknown executable unit: " + executableUnit.kind);
+    switch (executableUnit.kind) {
+        case "select":
+        case "ask":
+        case "modify":
+        case "construct":
+            return this.parseSelect(executableUnit);
+        case "insertdata":
+        case "deletedata":
+        case "load":
+        case "clear":
+        case "drop":
+        case "create":
+            return executableUnit;
+        default:
+            throw new Error("unknown executable unit: " + executableUnit.kind);
     }
 };
 
+// Throws a SparqlParserError for a SELECT that can't be grouped (GroupCheck.groupProblem): a grouped SELECT may
+// project and use only group variables, aggregates and SELECT aliases. Other units are left unchecked.
+const rejectUngroupable = function (unit) {
+    const problem = unit.kind === "select" ? GroupCheck.groupProblem(unit) : null;
+    if (problem != null) {
+        throw new SparqlParserError(problem);
+    }
+};
+
+// Throws a SparqlParserError for a variable of a GROUP BY or SELECT expression that is in scope of the built pattern
+// or of the expressions before it (SPARQL 1.1 18.2.1); the VALUES of a grouped query comes before SELECT
+const rejectReassignedVariables = function (unit) {
+    const scope = AbstractQueryTree.inScopeVariables(unit.pattern, {});
+    const introduce = function (clause, variable) {
+        if (scope[variable.value] === true) {
+            throw new SparqlParserError(clause + ": variable ?" + variable.value + " is already in scope");
+        }
+        scope[variable.value] = true;
+    };
+    for (const condition of unit.group ?? []) {
+        if (condition.token === "aliased_expression") {
+            introduce("GROUP BY", condition.alias);
+        }
+    }
+    if (unit.values != null) {
+        AbstractQueryTree.inScopeVariables(unit.values, scope);
+    }
+    for (const projected of unit.projection) {
+        if (projected.kind === "aliased") {
+            introduce("SELECT", projected.alias);
+        }
+    }
+};
+
+// The VALUES pattern of a VALUES block: its variables and rows, null for UNDEF
+const valuesPattern = (node) => ({ kind: "VALUES", variables: node.variables, rows: node.rows });
+
+/**
+ * The VALUES after a query is joined after the grouping (SPARQL 1.1 18.2.4.3): without grouping it joins the
+ * pattern, a grouped query keeps it as its VALUES pattern (QueryEngineGrouping.selectGroups).
+ */
+const joinTrailingValues = function (unit) {
+    if (unit.values == null) {
+        return;
+    }
+    const values = valuesPattern(unit.values);
+    if (GroupCheck.implicitGroup(unit) == null) {
+        unit.pattern = { kind: "JOIN", lvalue: unit.pattern, rvalue: values };
+        delete unit.values;
+    } else {
+        unit.values = values;
+    }
+};
+
+// The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update, the pattern of EXISTS);
+// a unit without a SELECT list projects all variables
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree, graph) {
     if (syntaxTree == null) {
         return null;
-    } else {
-        const env = {};
-        syntaxTree.pattern = this.build(syntaxTree.pattern, env, graph);
-        // the variable of a GROUP BY or SELECT expression must not be in scope of the pattern or of the
-        // expressions before it (SPARQL 1.1 18.2.1)
-        const scope = AbstractQueryTree.inScopeVariables(syntaxTree.pattern, {});
-        const introduce = function (clause, variable) {
-            if (scope[variable.value] === true) {
-                throw new SparqlParserError(clause + ": variable ?" + variable.value + " is already in scope");
-            }
-            scope[variable.value] = true;
-        };
-        if (Array.isArray(syntaxTree.group)) {
-            for (const condition of syntaxTree.group) {
-                if (condition.token === "aliased_expression") {
-                    introduce("GROUP BY", condition.alias);
-                }
-            }
-        }
-        if (syntaxTree.projection != null) {
-            for (const projected of syntaxTree.projection) {
-                if (projected.kind === "aliased") {
-                    introduce("SELECT", projected.alias);
-                }
-            }
-        }
-        return syntaxTree;
     }
-};
-
-AbstractQueryTree.prototype.parseInsertData = function (syntaxTree) {
-    if (syntaxTree == null) {
-        return null;
-    } else {
-        return syntaxTree;
-    }
+    syntaxTree.projection ??= [{ token: "variable", kind: "*" }];
+    syntaxTree.pattern = this.build(syntaxTree.pattern, {}, graph);
+    joinTrailingValues(syntaxTree);
+    rejectReassignedVariables(syntaxTree);
+    rejectUngroupable(syntaxTree);
+    return syntaxTree;
 };
 
 // numbers the internal variables (fresh: of property path sequences, graph: of GRAPH ?g); module-wide, because
@@ -174,10 +228,14 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
             kind: "UNION",
             value: [a, b],
         };
+    } else if (node.token === "inlineData") {
+        return valuesPattern(node);
+    } else if (node.token === "subselect") {
+        return subselectPattern(this, node, graph);
     } else if (node.token === "graphgraphpattern") {
         let internal = null;
         if (node.graph.token === "var") {
-            internal = { token: "var", value: "graph:" + internalVariableCounter++ };
+            internal = Terms.variable("graph:" + internalVariableCounter++);
         }
         // an inner GRAPH sets its own active graph
         const c = this.build(node.value, env, internal || node.graph);
@@ -195,6 +253,16 @@ AbstractQueryTree.prototype.build = function (node, env, graph) {
     } else {
         throw new SparqlParserError("Error parsing graph pattern: '" + JSON.stringify(node) + "'");
     }
+};
+
+// The SUBSELECT of a subquery. Its pattern is built without the active graph: inside GRAPH,
+// QueryEngine.executeSUBSELECT evaluates the subquery with that graph as its default graph (SPARQL 1.1 18.6).
+const subselectPattern = function (tree, node, graph) {
+    const subselect = { kind: "SUBSELECT", unit: tree.parseSelect(node) };
+    if (graph != null) {
+        subselect.graph = Utils.copyTerm(graph);
+    }
+    return subselect;
 };
 
 /**
@@ -246,7 +314,7 @@ AbstractQueryTree.normalizePath = function (node) {
     } else if (node.kind === "sequence" || node.kind === "alternative") {
         path = {
             type: node.kind === "sequence" ? "seq" : "alt",
-            paths: node.value.map(AbstractQueryTree.normalizePath),
+            paths: node.value.map((part) => AbstractQueryTree.normalizePath(part)),
         };
     } else if (node.kind === "inversePath") {
         path = { type: "inverse", path: AbstractQueryTree.normalizePath(node.value) };
@@ -282,7 +350,7 @@ const isPlainPath = function (path) {
     } else if (path.type === "inverse") {
         return isPlainPath(path.path);
     } else if (path.type === "seq") {
-        return path.paths.every(isPlainPath);
+        return path.paths.every((part) => isPlainPath(part));
     } else {
         return false;
     }
@@ -303,8 +371,7 @@ const expandPlainPath = function (subject, path, object, graph, acum) {
     } else {
         let current = subject;
         for (let i = 0; i < path.paths.length; i++) {
-            const next =
-                i === path.paths.length - 1 ? object : { token: "var", value: "fresh:" + internalVariableCounter++ };
+            const next = i === path.paths.length - 1 ? object : Terms.variable("fresh:" + internalVariableCounter++);
             expandPlainPath(current, path.paths[i], next, graph, acum);
             current = next;
         }
@@ -327,59 +394,105 @@ AbstractQueryTree.pathLinks = function (path, acum) {
     return acum;
 };
 
-AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph) {
-    const f = node.filters || [];
-    let g = { kind: "EMPTY_PATTERN" };
+// The start of a group: the empty pattern. Inside GRAPH it matches the active graph(s), see
+// QueryEngine.executeEMPTY_PATTERN, so every solution binds the graph; the EXISTS of the group's filters get it too.
+const groupStart = function (graph, filters) {
+    const start = { kind: "EMPTY_PATTERN" };
     if (graph != null) {
-        // inside GRAPH the group starts from the active graph(s), see the EMPTY_PATTERN case of
-        // QueryEngine.executeSelectUnit, so every solution binds the graph
-        g.graph = Utils.copyTerm(graph);
-        for (const filter of f) {
+        start.graph = Utils.copyTerm(graph);
+        for (const filter of filters) {
             AbstractQueryTree.setExistsGraph(filter.value, graph);
         }
     }
+    return start;
+};
+
+// Extends the patterns so far with a BIND; its variable must not be in scope yet (SPARQL 1.1 18.2.1)
+const extendWithBind = function (patterns, bind, scope) {
+    const variable = bind.as.value;
+    if (scope[variable] === true) {
+        throw new SparqlParserError("BIND: variable ?" + variable + " is already in scope");
+    }
+    scope[variable] = true;
+    if (patterns.kind === "EXTEND") {
+        patterns.binds.push(bind);
+        return patterns;
+    }
+    return { kind: "EXTEND", value: patterns, binds: [bind] };
+};
+
+// The patterns so far, left-joined with the pattern of an OPTIONAL; its filters become the filters of the LEFT_JOIN
+const leftJoin = function (patterns, optional) {
+    if (optional.kind === "FILTER") {
+        return { kind: "LEFT_JOIN", lvalue: patterns, rvalue: optional.value, filter: optional.filter };
+    }
+    return { kind: "LEFT_JOIN", lvalue: patterns, rvalue: optional, filter: [] };
+};
+
+// The patterns so far, joined with the next pattern. The first pattern replaces the start of the group, as inside
+// GRAPH it matches the active graph too, except an inner GRAPH (W3C graph-nested-2/3) and VALUES, which match none:
+// they join the start of the group
+const joinPattern = function (patterns, pattern, graph) {
+    if (
+        patterns.kind === "EMPTY_PATTERN" &&
+        (graph == null || (pattern.kind !== "GRAPH" && pattern.kind !== "VALUES"))
+    ) {
+        return pattern;
+    }
+    return { kind: "JOIN", lvalue: patterns, rvalue: pattern };
+};
+
+// The patterns so far minus the pattern of a MINUS, whose variables are not in scope after it. Inside GRAPH ?g both
+// sides bind its internal variable, which doesn't count as shared (W3C graph-minus): the MINUS node names it.
+const minus = function (patterns, pattern, graph) {
+    const internal = graph?.token === "var" ? graph : null;
+    return { kind: "MINUS", lvalue: patterns, rvalue: pattern, internal: internal };
+};
+
+AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph) {
+    let patterns = groupStart(graph, node.filters);
     // variables in scope of the patterns so far
     const scope = {};
+    const buildInScope = (pattern) => {
+        const built = this.build(pattern, env, graph);
+        AbstractQueryTree.inScopeVariables(built, scope);
+        return built;
+    };
 
     for (const pattern of node.patterns) {
         if (pattern.token === "bind") {
-            // Extend the patterns so far; the variable must not be in scope yet (SPARQL 1.1 18.2.1)
-            const variable = pattern.as.value;
-            if (scope[variable] === true) {
-                throw new SparqlParserError("BIND: variable ?" + variable + " is already in scope");
-            }
-            scope[variable] = true;
-            if (g.kind === "EXTEND") {
-                g.binds.push(pattern);
-            } else {
-                g = { kind: "EXTEND", value: g, binds: [pattern] };
-            }
+            patterns = extendWithBind(patterns, pattern, scope);
         } else if (pattern.token === "optionalgraphpattern") {
-            const parsedPattern = this.build(pattern.value, env, graph);
-            AbstractQueryTree.inScopeVariables(parsedPattern, scope);
-            if (parsedPattern.kind === "FILTER") {
-                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern.value, filter: parsedPattern.filter };
-            } else {
-                g = { kind: "LEFT_JOIN", lvalue: g, rvalue: parsedPattern, filter: true };
-            }
+            patterns = leftJoin(patterns, buildInScope(pattern.value));
+        } else if (pattern.token === "minusgraphpattern") {
+            patterns = minus(patterns, this.build(pattern.value, env, graph), graph);
         } else {
-            const parsedPattern = this.build(pattern, env, graph);
-            AbstractQueryTree.inScopeVariables(parsedPattern, scope);
-            // the patterns inside GRAPH bind the active graph, except an inner GRAPH: it joins the start of the
-            // group (W3C graph-nested-2/3)
-            if (g.kind == "EMPTY_PATTERN" && (graph == null || parsedPattern.kind !== "GRAPH")) {
-                g = parsedPattern;
-            } else {
-                g = { kind: "JOIN", lvalue: g, rvalue: parsedPattern };
-            }
+            patterns = joinPattern(patterns, buildInScope(pattern), graph);
         }
     }
 
-    if (f.length != 0) {
-        return { kind: "FILTER", filter: f, value: g };
-    } else {
-        return g;
+    if (node.filters.length > 0) {
+        return { kind: "FILTER", filter: node.filters, value: patterns };
     }
+    return patterns;
+};
+
+/**
+ * Adds the EXISTS / NOT EXISTS calls of an expression to acum, at any depth, but not those inside the pattern of
+ * one: they are evaluated with that pattern.
+ */
+AbstractQueryTree.existsCalls = function (expression, acum = []) {
+    if (expression == null || typeof expression !== "object") {
+        return acum;
+    }
+    if (GroupCheck.isExistsCall(expression)) {
+        acum.push(expression);
+    } else {
+        for (const p in expression) {
+            AbstractQueryTree.existsCalls(expression[p], acum);
+        }
+    }
+    return acum;
 };
 
 /**
@@ -388,180 +501,225 @@ AbstractQueryTree.prototype._buildGroupGraphPattern = function (node, env, graph
  * internal graph variable replaced by its value in the solution.
  */
 AbstractQueryTree.setExistsGraph = function (expression, graph) {
-    if (expression == null || typeof expression !== "object") {
-        return;
+    for (const call of AbstractQueryTree.existsCalls(expression)) {
+        call.graph = Utils.copyTerm(graph);
     }
-    if (
-        expression.expressionType === "builtincall" &&
-        (expression.builtincall === "exists" || expression.builtincall === "notexists")
-    ) {
-        expression.graph = Utils.copyTerm(graph);
-    } else {
-        for (const p in expression) {
-            AbstractQueryTree.setExistsGraph(expression[p], graph);
-        }
+};
+
+// The patterns an algebra expression is built from; throws for a kind not listed here, so that a new kind is added
+// here first. The callers handle BGP and PATH (triple patterns, a path) before. Not every child puts its variables
+// in scope: inScopeVariables handles such kinds itself.
+const childPatterns = function (aqt) {
+    switch (aqt.kind) {
+        case "BGP_SCOPE":
+        case "UNION":
+            return aqt.value;
+        case "EXTEND":
+        case "FILTER":
+        case "GRAPH":
+            return [aqt.value];
+        case "SUBSELECT":
+            return [aqt.unit.pattern];
+        case "JOIN":
+        case "LEFT_JOIN":
+        case "MINUS":
+            return [aqt.lvalue, aqt.rvalue];
+        case "EMPTY_PATTERN":
+        case "VALUES":
+            return [];
+        default:
+            throw new Error("Unknown pattern: " + aqt.kind);
     }
+};
+
+// The names of the variables a SELECT unit (a query or a subquery) projects, in order: those of its SELECT list, or with
+// SELECT * those in scope of its pattern (SPARQL 1.1 18.2.1)
+AbstractQueryTree.projectedVariables = function (unit) {
+    const projection = unit.projection;
+    if (projection[0].kind === "*") {
+        return Object.keys(AbstractQueryTree.inScopeVariables(unit.pattern, {}));
+    }
+    return projection.map((item) => GroupCheck.projectedName(item));
 };
 
 /**
  * Adds the variables in scope of an algebra expression to acum (SPARQL 1.1 18.2.1). Inside GRAPH ?g the
- * patterns match an internal graph variable, and ?g is in scope only after the GRAPH.
+ * patterns match an internal graph variable, and ?g is in scope only after the GRAPH. Of a MINUS, only the left
+ * side's variables are in scope, of a subquery only those it projects.
  */
 AbstractQueryTree.inScopeVariables = function (aqt, acum) {
-    if (aqt.kind === "BGP") {
+    if (aqt.kind === "MINUS") {
+        AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        for (const name of AbstractQueryTree.projectedVariables(aqt.unit)) {
+            acum[name] = true;
+        }
+    } else if (aqt.kind === "BGP") {
         for (const triple of aqt.value) {
-            ["subject", "predicate", "object"].forEach((component) => {
-                if (triple[component]?.token === "var") {
-                    acum[triple[component].value] = true;
-                }
-            });
+            [triple.subject, triple.predicate, triple.object].forEach((term) => addPatternVariable(term, acum));
         }
     } else if (aqt.kind === "PATH") {
-        [aqt.subject, aqt.object].forEach((term) => {
-            if (term?.token === "var") {
-                acum[term.value] = true;
-            }
-        });
-    } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value.forEach((part) => {
-            AbstractQueryTree.inScopeVariables(part, acum);
-        });
-    } else if (aqt.kind === "UNION") {
-        AbstractQueryTree.inScopeVariables(aqt.value[0], acum);
-        AbstractQueryTree.inScopeVariables(aqt.value[1], acum);
-    } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
-        AbstractQueryTree.inScopeVariables(aqt.lvalue, acum);
-        AbstractQueryTree.inScopeVariables(aqt.rvalue, acum);
-    } else if (aqt.kind === "GRAPH") {
-        AbstractQueryTree.inScopeVariables(aqt.value, acum);
-        if (aqt.graph.token === "var") {
-            acum[aqt.graph.value] = true;
+        [aqt.subject, aqt.object].forEach((term) => addPatternVariable(term, acum));
+    } else {
+        for (const child of childPatterns(aqt)) {
+            AbstractQueryTree.inScopeVariables(child, acum);
         }
-    } else if (aqt.kind === "FILTER") {
-        AbstractQueryTree.inScopeVariables(aqt.value, acum);
-    } else if (aqt.kind === "EXTEND") {
-        AbstractQueryTree.inScopeVariables(aqt.value, acum);
-        for (const bind of aqt.binds) {
-            acum[bind.as.value] = true;
+        for (const variable of ownVariables(aqt)) {
+            acum[variable.value] = true;
         }
     }
     return acum;
 };
 
-/**
- * Collects basic triple pattern in a complex SPARQL AQT
- */
-AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum) {
-    if (acum == null) {
-        acum = [];
+// Adds a term of a triple pattern or path to acum if it is a variable of the query: the internal variables that join
+// the parts of a path sequence (fresh:, see translatePathExpressionsInBGP) are dropped from the solutions
+const addPatternVariable = function (term, acum) {
+    if (term?.token === "var" && !term.value.startsWith("fresh:")) {
+        acum[term.value] = true;
     }
+};
 
-    if (aqt.kind === "select") {
-        acum = this.collectBasicTriples(aqt.pattern, acum);
-    } else if (aqt.kind === "BGP") {
-        acum = acum.concat(aqt.value);
+// The variables a pattern puts in scope besides those of its child patterns: ?g of GRAPH ?g, those of BIND and
+// VALUES
+const ownVariables = function (aqt) {
+    switch (aqt.kind) {
+        case "GRAPH":
+            return aqt.graph.token === "var" ? [aqt.graph] : [];
+        case "EXTEND":
+            return aqt.binds.map((bind) => bind.as);
+        case "VALUES":
+            return aqt.variables;
+        default:
+            return [];
+    }
+};
+
+// Adds the triple patterns of a subquery to acum; inside GRAPH with the active graph, as its pattern is built without
+// it (subselectPattern)
+const subselectTriples = function (tree, subselect, acum) {
+    for (const triple of tree.collectBasicTriples(subselect.unit.pattern, [])) {
+        acum.push(triple.graph == null && subselect.graph != null ? { ...triple, graph: subselect.graph } : triple);
+    }
+};
+
+/**
+ * Collects the triple patterns of a unit or pattern into acum: those of its BGPs, and one for each IRI of a property
+ * path, so that observers see changes to them
+ */
+AbstractQueryTree.prototype.collectBasicTriples = function (aqt, acum = []) {
+    if (aqt.kind === "BGP") {
+        for (const triple of aqt.value) {
+            acum.push(triple);
+        }
     } else if (aqt.kind === "PATH") {
-        // a triple pattern for each IRI of the path, so that observers see changes to them
-        const links = AbstractQueryTree.pathLinks(aqt.path, []);
-        for (const link of links) {
+        for (const link of AbstractQueryTree.pathLinks(aqt.path, [])) {
             const triple = {
-                subject: { token: "var", value: "path:s" },
+                subject: Terms.variable("path:s"),
                 predicate: link,
-                object: { token: "var", value: "path:o" },
+                object: Terms.variable("path:o"),
             };
             if (aqt.graph != null) {
                 triple.graph = aqt.graph;
             }
             acum.push(triple);
         }
-    } else if (aqt.kind === "BGP_SCOPE") {
-        for (const part of aqt.value) {
-            acum = this.collectBasicTriples(part, acum);
-        }
-    } else if (aqt.kind === "UNION") {
-        acum = this.collectBasicTriples(aqt.value[0], acum);
-        acum = this.collectBasicTriples(aqt.value[1], acum);
-    } else if (aqt.kind === "GRAPH") {
-        acum = this.collectBasicTriples(aqt.value, acum);
-    } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
-        acum = this.collectBasicTriples(aqt.lvalue, acum);
-        acum = this.collectBasicTriples(aqt.rvalue, acum);
-    } else if (aqt.kind === "FILTER" || aqt.kind === "EXTEND") {
-        acum = this.collectBasicTriples(aqt.value, acum);
-    } else if (aqt.kind === "construct") {
-        acum = this.collectBasicTriples(aqt.pattern, acum);
-    } else if (aqt.kind === "EMPTY_PATTERN") {
-        // nothing
+    } else if (aqt.kind === "select" || aqt.kind === "ask" || aqt.kind === "construct") {
+        this.collectBasicTriples(aqt.pattern, acum);
+    } else if (aqt.kind === "SUBSELECT") {
+        subselectTriples(this, aqt, acum);
     } else {
-        throw new Error("Unknown pattern: " + aqt.kind);
+        for (const child of childPatterns(aqt)) {
+            this.collectBasicTriples(child, acum);
+        }
     }
 
     return acum;
 };
 
+// the value of a bound variable, otherwise the term itself
+const boundTerm = (term, bindings) =>
+    term?.token === "var" && bindings[term.value] != null ? bindings[term.value] : term;
+
+// The rows of a VALUES pattern that the bound variables match, with their values for UNDEF: its join with the bindings
+const boundRows = function (values, bindings) {
+    const rows = [];
+    for (const row of values.rows) {
+        const bound = values.variables.map((variable, i) => bindings[variable.value] ?? row[i]);
+        if (bound.every((term, i) => row[i] == null || Terms.termKey(term) === Terms.termKey(row[i]))) {
+            rows.push(bound);
+        }
+    }
+    return rows;
+};
+
+// The bindings of the named variables that are bound
+const boundSubset = function (names, bindings) {
+    const subset = {};
+    for (const name of names) {
+        if (bindings[name] != null) {
+            subset[name] = bindings[name];
+        }
+    }
+    return subset;
+};
+
 /**
- * Replaces bindings in an AQT
+ * Replaces the bound variables of an algebra expression by their values, in place. The pattern of an EXISTS inside
+ * it stays: QueryFilters.preprocessExistentialFilters evaluates it with the outer solution. A variable that BIND or
+ * the SELECT list of a subquery binds gets its value only after their pattern is matched: they keep its outer value
+ * as outerBindings, and QueryEngine.executeEXTEND and executeSUBSELECT keep only the solutions compatible with it.
+ * Inside a subquery only its projected variables are bound: its other variables are not those of the outer solution.
  */
 AbstractQueryTree.prototype.bind = function (aqt, bindings) {
-    if (aqt.graph?.token === "var" && bindings[aqt.graph.value] != null) {
-        aqt.graph = bindings[aqt.graph.value];
+    if (aqt.graph != null) {
+        aqt.graph = boundTerm(aqt.graph, bindings);
     }
-    if (aqt.filter != null) {
-        const acum = [];
+    if (aqt.kind === "FILTER" || aqt.kind === "LEFT_JOIN") {
         for (const filter of aqt.filter) {
-            filter.value = this._bindFilter(filter.value, bindings);
-            acum.push(filter);
+            this._bindFilter(filter.value, bindings);
         }
-        aqt.filter = acum;
     }
-    if (aqt.kind === "select") {
-        aqt.pattern = this.bind(aqt.pattern, bindings);
-    } else if (aqt.kind === "BGP") {
-        aqt.value = this._bindTripleContext(aqt.value, bindings);
-    } else if (aqt.kind === "PATH") {
-        if (aqt.subject.token === "var" && bindings[aqt.subject.value] != null) {
-            aqt.subject = bindings[aqt.subject.value];
-        }
-        if (aqt.object.token === "var" && bindings[aqt.object.value] != null) {
-            aqt.object = bindings[aqt.object.value];
-        }
-    } else if (aqt.kind === "BGP_SCOPE") {
-        aqt.value = aqt.value.map((part) => this.bind(part, bindings));
-    } else if (aqt.kind === "UNION") {
-        aqt.value[0] = this.bind(aqt.value[0], bindings);
-        aqt.value[1] = this.bind(aqt.value[1], bindings);
-    } else if (aqt.kind === "GRAPH") {
-        if (aqt.internal != null && aqt.graph.token !== "var") {
-            // ?g was bound above: the patterns inside match that graph
-            const graphBindings = {};
-            for (const v in bindings) {
-                graphBindings[v] = bindings[v];
+    let innerBindings = bindings;
+    switch (aqt.kind) {
+        case "select":
+            this.bind(aqt.pattern, bindings);
+            return aqt;
+        case "BGP":
+            this._bindTripleContext(aqt.value, bindings);
+            return aqt;
+        case "PATH":
+            aqt.subject = boundTerm(aqt.subject, bindings);
+            aqt.object = boundTerm(aqt.object, bindings);
+            return aqt;
+        case "GRAPH":
+            if (aqt.internal != null && aqt.graph.token !== "var") {
+                // ?g was bound above: the patterns inside match that graph
+                innerBindings = { ...bindings, [aqt.internal.value]: aqt.graph };
+                aqt.internal = null;
             }
-            graphBindings[aqt.internal.value] = aqt.graph;
-            aqt.internal = null;
-            aqt.value = this.bind(aqt.value, graphBindings);
-        } else {
-            aqt.value = this.bind(aqt.value, bindings);
-        }
-    } else if (aqt.kind === "LEFT_JOIN" || aqt.kind === "JOIN") {
-        aqt.lvalue = this.bind(aqt.lvalue, bindings);
-        aqt.rvalue = this.bind(aqt.rvalue, bindings);
-    } else if (aqt.kind === "FILTER") {
-        aqt.value = this.bind(aqt.value, bindings);
-        aqt.filter = aqt.filter.map((f) => ({ token: "filter", value: this._bindFilter(f.value, bindings) }));
-    } else if (aqt.kind === "EXTEND") {
-        aqt.value = this.bind(aqt.value, bindings);
-        aqt.binds = aqt.binds.map((b) => ({
-            token: "bind",
-            expression: this._bindFilter(b.expression, bindings),
-            as: b.as,
-        }));
-    } else if (aqt.kind === "EMPTY_PATTERN") {
-        // nothing
-    } else {
-        throw new Error("Unknown pattern: " + aqt.kind);
+            break;
+        case "EXTEND":
+            for (const bind of aqt.binds) {
+                this._bindFilter(bind.expression, bindings);
+            }
+            aqt.outerBindings = boundSubset(
+                aqt.binds.map((bind) => bind.as.value),
+                bindings,
+            );
+            break;
+        case "VALUES":
+            aqt.rows = boundRows(aqt, bindings);
+            return aqt;
+        case "SUBSELECT":
+            aqt.outerBindings = boundSubset(AbstractQueryTree.projectedVariables(aqt.unit), bindings);
+            this.bind(aqt.unit.pattern, aqt.outerBindings);
+            return aqt;
+        default:
+        // the other kinds have nothing to bind but their patterns
     }
-
+    for (const child of childPatterns(aqt)) {
+        this.bind(child, innerBindings);
+    }
     return aqt;
 };
 
@@ -570,58 +728,29 @@ AbstractQueryTree.prototype._bindTripleContext = function (triples, bindings) {
         // the graph stays: a bound graph variable is replaced like the other components
         delete triple["variables"];
         for (const p in triple) {
-            const comp = triple[p];
-            if (comp?.token === "var" && bindings[comp.value] != null) {
-                triple[p] = bindings[comp.value];
-            }
+            triple[p] = boundTerm(triple[p], bindings);
         }
     }
 
     return triples;
 };
 
+/**
+ * Replaces the bound variables of an expression by their values, in place, at any depth but inside the pattern of
+ * an EXISTS (see bind).
+ */
 AbstractQueryTree.prototype._bindFilter = function (filterExpr, bindings) {
-    if (filterExpr.expressionType != null) {
-        const expressionType = filterExpr.expressionType;
-        if (expressionType == "relationalexpression") {
-            filterExpr.op1 = this._bindFilter(filterExpr.op1, bindings);
-            filterExpr.op2 = this._bindFilter(filterExpr.op2, bindings);
-        } else if (expressionType == "conditionalor" || expressionType == "conditionaland") {
-            for (let i = 0; i < filterExpr.operands.length; i++) {
-                filterExpr.operands[i] = this._bindFilter(filterExpr.operands[i], bindings);
-            }
-        } else if (expressionType == "additiveexpression") {
-            filterExpr.summand = this._bindFilter(filterExpr.summand, bindings);
-            for (const summand of filterExpr.summands) {
-                summand.expression = this._bindFilter(summand.expression, bindings);
-            }
-        } else if (expressionType == "builtincall") {
-            for (let i = 0; i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
-            }
-        } else if (expressionType == "multiplicativeexpression") {
-            filterExpr.factor = this._bindFilter(filterExpr.factor, bindings);
-            for (const factor of filterExpr.factors) {
-                factor.expression = this._bindFilter(factor.expression, bindings);
-            }
-        } else if (expressionType == "unaryexpression") {
-            filterExpr.expression = this._bindFilter(filterExpr.expression, bindings);
-        } else if (expressionType == "irireforfunction") {
-            for (let i = 0; filterExpr.args != null && i < filterExpr.args.length; i++) {
-                filterExpr.args[i] = this._bindFilter(filterExpr.args[i], bindings);
-            }
-        } else if (expressionType == "atomic") {
-            if (filterExpr.primaryexpression == "var") {
-                // lookup the var in the bindings
-                if (bindings[filterExpr.value.value] != null) {
-                    const val = bindings[filterExpr.value.value];
-                    if (val.token === "uri") {
-                        filterExpr.primaryexpression = "iri";
-                    } else {
-                        filterExpr.primaryexpression = "literal";
-                    }
-                    filterExpr.value = val;
-                }
+    if (filterExpr.expressionType === "atomic") {
+        const value = filterExpr.primaryexpression === "var" ? bindings[filterExpr.value.value] : null;
+        if (value != null) {
+            filterExpr.primaryexpression = value.token === "uri" ? "iri" : "literal";
+            filterExpr.value = value;
+        }
+    } else if (!GroupCheck.isExistsCall(filterExpr)) {
+        for (const p in filterExpr) {
+            const part = filterExpr[p];
+            if (part != null && typeof part === "object") {
+                this._bindFilter(part, bindings);
             }
         }
     }

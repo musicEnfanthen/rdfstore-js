@@ -87,7 +87,7 @@ Some other features included in the library are the following:
 - SPARQL 1.1/Update support
 - Partial SPARQL 1.1 query support
 - JSON-LD parser
-- Turtle/N3 parser
+- Turtle, TriG, N-Quads, N-Triples and N3 parsers
 - W3C RDF Interfaces API
 - RDF graph events API
 - Custom filter functions
@@ -130,17 +130,31 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE, subqueries, MINUS and VALUES.
+Not supported: DESCRIBE and SERVICE.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
-*Since v0.9.18-alpha.26.*
-
-VALUES fails with `NonSupportedSparqlFeatureError`.
-
 *Since v0.9.18-alpha.27.*
 
-The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …) and the `SAMPLE` aggregate fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+SPARQL 1.1 functions not listed in this section (`COALESCE`, `IF`, `ABS`, `NOW`, …) fail with `NonSupportedSparqlFeatureError` naming the function. The query fails before it runs, so also when no solution reaches the function.
+
+XSD casts (`xsd:integer(…)`, `xsd:double(…)`, `xsd:date(…)`, …) check the lexical form of their argument and the range of the target type: an invalid or out-of-range cast (`xsd:integer("3abc")`, `xsd:byte(300)`, `xsd:date("2021-02-29")`) and a cast of a language-tagged literal are errors, so `BIND` leaves its variable unbound and `FILTER` drops the solution; use `STR()` first for a language-tagged literal. Dates and dateTimes without a time zone are read as UTC.
+
+*Since v0.9.18-alpha.28.*
+
+`MINUS` is supported: it removes the solutions that a solution of its pattern is compatible with and shares a variable with.
+
+`VALUES` is supported, inside a pattern and after the query: its rows are joined with the solutions, and `UNDEF` leaves a variable unbound. After a grouped query, the rows are joined with the groups after `HAVING`, so `SELECT` and `ORDER BY` can use its variables.
+
+Subqueries are supported: their solutions, projected to their `SELECT` list, are joined with the solutions of the outer pattern. Inside `GRAPH ?g`, a subquery is evaluated once per named graph, with that graph as its default graph, so its `LIMIT` and aggregates apply per graph.
+
+The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCASE`, `STRSTARTS`, `STRENDS`, `CONTAINS`, `STRBEFORE`, `STRAFTER`, `ENCODE_FOR_URI`, `CONCAT` and `REPLACE`. They count characters outside the Basic Multilingual Plane as one character. The patterns of `REGEX` and `REPLACE` are JavaScript regular expressions over UTF-16 code units: `.` matches only half of such a character, and `\p{…}` classes are not supported.
+
+The aggregate `SAMPLE` is supported. Aggregates skip unbound values. `COUNT`, `MIN`, `MAX` and `SAMPLE` also skip values whose expression is an error; `SUM`, `AVG` and `GROUP_CONCAT` leave their variable unbound for such a value, as they do for a value they don't take: a value that is no number for `SUM` and `AVG`, one that is no string literal (an IRI, a blank node, a number) for `GROUP_CONCAT`. To concatenate such values, convert them first: `GROUP_CONCAT(STR(?v))`.
+
+DESCRIBE, SERVICE and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
+
+Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, `DELETE WHERE` and a `DELETE` template, are syntax errors. To delete triples with a blank node, match it with a variable: `DELETE WHERE { ?b ex:name "Anna" ; ?p ?o }`.
 
 
 ## Installation
@@ -148,10 +162,10 @@ The other SPARQL 1.1 functions (`COALESCE`, `IF`, `STRLEN`, `CONCAT`, `NOW`, …
 Install the fork directly from GitHub, pinned to a release tag:
 
 ```bash
-$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27
+$ yarn add rdfstore@webern-unibas-ch/rdfstore-js#v0.9.18-alpha.28
 ```
 
-With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.27`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
+With npm: `npm install github:webern-unibas-ch/rdfstore-js#v0.9.18-alpha.28`. All available versions are listed under [Tags](https://github.com/webern-unibas-ch/rdfstore-js/tags).
 
 ## Building
 
@@ -205,7 +219,7 @@ store.setNetworkTransport({
       .then(function(res) {
         if (!res.ok) throw new Error('HTTP error: ' + res.status);
         return res.text().then(function(data) {
-          return { headers: { 'content-type': res.headers.get('content-type') }, data: data };
+          return { headers: { 'content-type': res.headers.get('content-type') }, data: data, uri: res.url };
         });
       })
       .then(function(result) { callback(null, result); }, callback);
@@ -394,6 +408,14 @@ The browser bundles have no HTTP client of their own: give the store a network t
 
 `LOAD <uri>` adds the triples to the default graph, `LOAD <uri> INTO GRAPH <g>` to the graph `<g>`.
 
+*Since v0.9.18-alpha.28.*
+
+The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the graph of that name, also with `INTO GRAPH`.
+
+The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, after a redirect against the URL of the target, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`. A transport set with `store.setNetworkTransport` can give the URL it loaded as `uri` in its result (`{ headers, data, uri }`); without it, relative IRIs resolve against the requested URL.
+
+The built-in transport follows at most three redirects and refuses one from HTTPS to HTTP. It follows redirects to any other host, also to addresses in a local network: a server that runs `LOAD` with URLs from its users should remove the transport with `store.setNetworkTransport(null)`, or set one that checks every URL it requests, redirect targets included.
+
 ### High level interface
 
 The following interface is a convenience API to work with Javascript code instead of using SPARQL query strings. It is built on top of the RDF Interfaces W3C API.
@@ -466,11 +488,23 @@ store.load('remote', remoteGraphUri, function(err, results) {});
 
 /* Registering a parser for a new media type */
 
-// The parser object must implement a 'parse' function
-// accepting the data to parse and a callback function.
+// The parser object implements parse(data, graph, options, callback)
+// and calls back with the parsed quads.
 
 store.registerParser("application/rdf+xml", rdXmlParser);
 ```
+
+*Since v0.9.18-alpha.28.*
+
+`store.insert` calls back with an error and inserts nothing if a term is invalid: an IRI with one of the characters `<>"{}|^\` or a backtick, a malformed language tag, or a predicate that is no IRI. An `INSERT DATA` request is checked the same way, for example a prefixed name that takes such a character from a namespace registered with `registerDefaultNamespace`; none of the request's operations runs. `DELETE DATA`, `CLEAR`, `DROP` and `LOAD` don't check their terms, so `store.delete` can remove an invalid IRI that a loaded document brought in. `toNT()` writes the characters that N-Triples doesn't allow in an IRI as `\uXXXX` and throws an error for a malformed language tag.
+
+A simple literal and its `xsd:string` form are one term, as in RDF 1.1: `"x"` and `"x"^^xsd:string` are stored once, and DISTINCT, joins, aggregates, `sameTerm` and `equals` of the RDF Interfaces take them as one. Results never carry `xsd:string`: SELECT results, observed queries, CONSTRUCT graphs and the arguments of custom functions give such a literal as a simple literal, also a value computed in the query (`BIND("x"^^xsd:string AS ?v)`, `xsd:string(…)`). Inside the query a cast keeps the datatype, and `DATATYPE` gives `xsd:string` for both forms; to tell a string from other literals, test `DATATYPE(?v) = xsd:string` in the query, or `type == null` and `lang == null` on a result literal. This holds for every loader: a string loaded from JSON-LD is found by `"x"` like one loaded from Turtle.
+
+A parser registered with `registerParser` calls back with quads whose `subject`, `predicate`, `object` and `graph` are term objects, as SELECT results give them (`{ token: "uri", value }`, `{ token: "literal", value, type, lang }` with `type` and `lang` only when set, `{ token: "blank", value }`), or in the string forms `{ uri: "…" }`, `{ literal: '"v"' }`, `{ literal: '"v"@lang' }`, `{ literal: '"v"^^<datatype>' }` and `{ blank: "_:label" }`. In the string form of a literal, the language tag and the datatype can't hold a `"`; term objects have no such limit.
+
+The parser's `parse(data, graph, options, callback)` gets the graph of the load as an IRI term and the options of `load`, among them `baseURI` (for a remote document or a `file://` URL its URL, unless the caller gives one). It calls back with `callback(err)` or `callback(null, quads)`; a return value is ignored. The graph of each quad must be an IRI. A load calls back with an error and stores nothing when the parser calls back without a list of quads, or with a quad that lacks a term or whose graph is no IRI.
+
+`store.load` reads Turtle (`text/turtle`), TriG (`application/trig`), N-Quads (`application/n-quads`), N-Triples (`application/n-triples`), N3 (`text/n3`) and JSON-LD (`application/ld+json`, `application/json`), each strictly in its format: TriG or N-Quads loaded as `text/turtle` fail with a syntax error. The triples of a named graph in TriG, N-Quads or JSON-LD go into the graph of that name, the others into the graph of the load. A load fails with an error and stores nothing for a document with a graph named by a blank node, an RDF 1.2 triple term, a literal with a base direction (`"x"@en--ltr`), or a variable or formula of N3. The `baseURI` option resolves relative IRIs in JSON-LD as in the other formats; a `file://` URL is the base of its document unless `baseURI` is given. `store.load(mediaType, data, null, callback)` loads into the default graph.
 
 ### RDF Interface API
 
@@ -515,9 +549,13 @@ new Store({name:'test', overwrite:true}, function(err,store){
 });
 ```
 
+*Since v0.9.18-alpha.28.*
+
+A query or update that uses a prefix neither declared in it nor registered as a default passes a `SyntaxError` to the callback, with the prefix in `err.message` and without `err.location`. None of its operations runs. `registerDefaultNamespace('', ns)` registers the empty prefix, as in `:a`.
+
 ### JSON-LD Support
 
-rdfstore-js implements parsers for Turtle and JSON-LD. The specification of JSON-LD is still an ongoing effort. You may expect to find some inconsistencies between this implementation and the actual specification.
+rdfstore-js reads JSON-LD with [jsonld.js](https://github.com/digitalbazaar/jsonld.js), the other formats with [N3.js](https://github.com/rdfjs/N3.js).
 
 ```javascript
 		jsonld = {
@@ -604,6 +642,10 @@ The optional third argument of *startObservingQuery* is called once the initial 
 
 A query with a syntax error or an unsupported feature, and an update, are also passed to that third argument, and nothing is observed. Without a third argument, `startObservingQuery` throws them.
 
+*Since v0.9.18-alpha.28.*
+
+ASK queries can be observed too: the listener gets `true` or `false`.
+
 ### Custom Filter Functions
 
 Custom filter function can be registered into the store using the *registerCustomFunction* function. This function receives two argument, the name of the custom function and the associated implementation. This functions will be available in a SPARQL query using the prefix *custom*.
@@ -659,6 +701,10 @@ new Store({name:'test', overwrite:true}, function(err,store) {
 
 A query calling a `custom:` function that is not registered fails with `NonSupportedSparqlFeatureError` before it runs. Custom functions and SPARQL built-ins never stand in for each other, even with the same name: a function registered as `coalesce` runs only for `custom:coalesce(…)`, never for `COALESCE(…)`, and `custom:coalesce(…)` never runs the built-in `COALESCE(…)`.
 
+*Since v0.9.18-alpha.28.*
+
+A custom function gets its arguments in the form of SELECT results: an `xsd:string` literal comes as a simple literal, without `type`, whether it is stored or computed in the query.
+
 ### Persistence
 
 The store can be persisted in the browser using IndexedDB as the backend. In order to make the store persistent,
@@ -667,6 +713,10 @@ Additionally, a 'name' option can also be passed for the store. Different persis
 opened using different names.
 
 Persistence requires a native IndexedDB implementation (browser window or web worker). In Node.js, use the default in-memory store. (The SQLite-based IndexedDB emulation for Node.js was removed in v0.9.18-alpha.23.)
+
+*Since v0.9.18-alpha.28.*
+
+The persistent store keeps literals in a new form. A store written by an earlier version can't be read: open it with `overwrite: true` and load its data again.
 
 ### Controlling the frequency of function yielding
 

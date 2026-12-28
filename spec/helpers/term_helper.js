@@ -62,16 +62,15 @@ function parsedBlank(label) {
 }
 
 /**
- * An IRI, as the parsers (SPARQL, Turtle, N3) give one written in full, with the prefix and suffix of a prefixed name
- * as null.
+ * An IRI, as the SPARQL parser gives one written in full, with the prefix and suffix of a prefixed name as null.
  */
 function parsedIri(value) {
     return { token: "uri", value: value, prefix: null, suffix: null };
 }
 
 /**
- * A literal, as the document parsers (Turtle, N3, JSON-LD) give it, in its lexical form with the quotes and the
- * language tag or datatype ('"a"@en').
+ * A literal in the string form a custom parser may give (Store.registerParser), with the quotes and the language tag
+ * or datatype ('"a"@en'); the built-in document parsers give term objects.
  */
 function parsedLiteral(lexical) {
     return { literal: lexical };

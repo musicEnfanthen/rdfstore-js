@@ -2,47 +2,16 @@
 
 const jsonld = require("jsonld");
 
-const toTriples = async function (input, graph) {
-    let rval = null;
+const { RDFJSTerms } = require("./rdfjs_terms");
 
-    // convert input to normalized RDF
-    const normalized = await jsonld.toRDF(input, {});
+// the label of a blank node of jsonld.js, whose value is the label without "_:"
+const blankLabel = (term) => "_:" + term.value;
 
-    const parseTerm = function (term) {
-        if (term.termType === "BlankNode") {
-            // Ensure blank node values always start with "_:" prefix
-            const blankValue = term.value.startsWith("_:") ? term.value : "_:" + term.value;
-            return { blank: blankValue };
-        } else if (term.termType === "NamedNode") {
-            return { token: "uri", value: term.value };
-        } else if (term.termType === "Literal") {
-            if (term.language != null) {
-                return { literal: '"' + term.value + '"@' + term.language };
-            } else if (term.datatype !== null) {
-                return { literal: '"' + term.value + '"^^<' + term.datatype.value + ">" };
-            } else {
-                return { literal: '"' + term.value + '"' };
-            }
-        }
-    };
-
-    rval = [];
-    const callback = function (s, p, o) {
-        rval.push({
-            subject: parseTerm(s),
-            predicate: parseTerm(p),
-            object: parseTerm(o),
-            graph: graph,
-        });
-    };
-
-    // generate triples
-    const triples = normalized;
-    for (const triple of triples) {
-        callback(triple.subject, triple.predicate, triple.object);
-    }
-
-    return rval;
+// The quads of the document, relative IRIs resolved against base: the quads of a named graph in its graph, the others
+// in the graph of the load (RDFJSTerms.quad). Rejects for a term the store has no form for.
+const toQuads = async function (input, graph, base) {
+    const quads = await jsonld.toRDF(input, base == null ? {} : { base: base });
+    return quads.map((quad) => RDFJSTerms.quad(quad, graph, blankLabel));
 };
 
 // exports
@@ -50,8 +19,6 @@ exports.JSONLDParser = {};
 const JSONLDParser = exports.JSONLDParser;
 
 JSONLDParser.parser = {
-    async: true,
-
     parse: function (data, graph, options, callback) {
         try {
             if (typeof data === "string") {
@@ -61,10 +28,10 @@ JSONLDParser.parser = {
             return callback(error);
         }
         // call back outside the promise chain, so an exception in the callback is not turned into a rejection
-        toTriples(data, graph).then(
-            (triples) => {
+        toQuads(data, graph, options?.baseURI).then(
+            (quads) => {
                 queueMicrotask(() => {
-                    callback(null, triples);
+                    callback(null, quads);
                 });
             },
             (error) => {

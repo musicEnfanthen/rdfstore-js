@@ -5,8 +5,8 @@
 //   3. The ES module bundle itself runs the same queries
 // Steps 2 and 3 need the bundle: run `yarn build` first.
 
-import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,7 +30,7 @@ const rootDir = fileURLToPath(new URL("..", import.meta.url));
 const bundlePath = fileURLToPath(new URL("../dist/rdfstore.mjs", import.meta.url));
 
 // Package-relative path of a resolved file:// URL, for the log
-const display = (url) => (url.startsWith("file:") ? relative(rootDir, fileURLToPath(url)).replace(/\\/g, "/") : url);
+const display = (url) => (url.startsWith("file:") ? relative(rootDir, fileURLToPath(url)).replaceAll("\\", "/") : url);
 
 const turtle = `@prefix ex: <http://example.org/> .
 ex:alice ex:knows ex:bob .

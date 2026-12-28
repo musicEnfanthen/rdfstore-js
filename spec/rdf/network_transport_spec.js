@@ -1,7 +1,7 @@
 const http = require("node:http");
 const https = require("node:https");
 
-const NetworkTransport = require("../../src/rdf/network_transport").NetworkTransport;
+const { NetworkTransport } = require("../../src/rdf/network_transport");
 
 const { createEngine, execute, queryRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
@@ -19,13 +19,19 @@ const ANSWERS = {
         res.writeHead(200, { "Content-Type": "text/turtle" });
         res.end("<http://example/s> <http://example/p> <http://example/o> .");
     },
+    "/dir/relative.ttl": (req, res) => {
+        res.writeHead(200, { "Content-Type": "text/turtle" });
+        res.end("<item> <http://example/p> <http://example/o> .");
+    },
     "/dir/moved": redirectTo("data.ttl?x=1"),
+    "/relative-moved": redirectTo("/dir/relative.ttl"),
     "/moved/twice": redirectTo("/dir/moved"),
     "/moved/three-times": redirectTo("/moved/twice"),
     "/loop": redirectTo("/loop"),
     "/no-location": redirectTo(null),
     "/invalid-location": redirectTo("http://"),
     "/ftp-location": redirectTo("ftp://example/data.ttl"),
+    "/https-location": redirectTo("https://example/data.ttl"),
     // the bytes of "ü" arrive in two chunks
     "/split": (req, res) => {
         const body = Buffer.from('<http://example/s> <http://example/p> "Mü" .', "utf8");
@@ -92,12 +98,13 @@ describe("NetworkTransport", () => {
             expect(request.headers.accept).toBe("text/turtle,text/n3");
         });
 
-        it("... should give the headers and the body of the response", async () => {
+        it("... should give the headers and the body of the response and the URI loaded", async () => {
             const response = await loadPromise(base + "/dir/data.ttl?x=1", "text/turtle");
 
             expect(response).toEqual({
                 headers: jasmine.objectContaining({ "content-type": "text/turtle" }),
                 data: "<http://example/s> <http://example/p> <http://example/o> .",
+                uri: base + "/dir/data.ttl?x=1",
             });
         });
 
@@ -156,11 +163,12 @@ describe("NetworkTransport", () => {
             });
         });
 
-        it("... should follow three redirects, with the Accept header", async () => {
+        it("... should follow three redirects, with the Accept header, and give the URI loaded last", async () => {
             const response = await loadPromise(base + "/moved/three-times", "text/turtle");
             const requested = answer.calls.allArgs().map(([req]) => [req.url, req.headers.accept]);
 
             expect(response.data).toBe("<http://example/s> <http://example/p> <http://example/o> .");
+            expect(response.uri).toBe(base + "/dir/data.ttl?x=1");
             expect(requested).toEqual([
                 ["/moved/three-times", "text/turtle"],
                 ["/moved/twice", "text/turtle"],
@@ -209,6 +217,39 @@ describe("NetworkTransport", () => {
                     expect(err && err.message).toBe(testCase.message);
                 });
             });
+        });
+
+        it("... should reject a redirect from HTTPS to HTTP", async () => {
+            const response = {
+                statusCode: 302,
+                headers: { location: base + "/dir/data.ttl?x=1" },
+                resume: jasmine.createSpy("resume"),
+            };
+            spyOn(https, "request").and.callFake((params, onResponse) => {
+                onResponse(response);
+                return jasmine.createSpyObj("request", ["on", "end"]);
+            });
+
+            const err = await rejection(loadPromise("https://example/moved", "text/turtle"));
+
+            expect(err && err.message).toBe("Redirection from HTTPS to HTTP refused: " + base + "/dir/data.ttl?x=1");
+            expect(answer).not.toHaveBeenCalled();
+        });
+
+        it("... should follow a redirect from HTTP to HTTPS", async () => {
+            // resolves with the options of the HTTPS request
+            const requested = new Promise((resolve) => {
+                spyOn(https, "request").and.callFake((params) => {
+                    resolve(params);
+                    return jasmine.createSpyObj("request", ["on", "end"]);
+                });
+            });
+
+            NetworkTransport.load(base + "/https-location", "text/turtle", jasmine.createSpy("callback"));
+            const params = await requested;
+
+            expect(params.hostname).toBe("example");
+            expect(params.path).toBe("/data.ttl");
         });
 
         it("... should reject an invalid URI", async () => {
@@ -288,6 +329,15 @@ describe("NetworkTransport", () => {
                     expect(requested).toEqual(testCase.requested);
                     expect(rows).toEqual(testCase.rows);
                 });
+            });
+
+            it("... should resolve relative IRIs against the redirect target", async () => {
+                const engine = await createEngine();
+                await execute(engine, "LOAD <" + base + "/relative-moved>");
+
+                const rows = await queryRows(engine, "SELECT ?s { ?s ?p ?o }", ["s"]);
+
+                expect(rows).toEqual(["s=" + base + "/dir/item"]);
             });
 
             it("... should pass on the error of a connection closed during the response", async () => {
