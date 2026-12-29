@@ -60,6 +60,10 @@ const runPromise = (engine, filterExpr, bindings, nullifyFilters) =>
     new Promise((resolve, reject) => {
         QueryFilters.run(filterExpr, bindings, nullifyFilters, null, queryEnv(), engine, settle(resolve, reject));
     });
+const runFilterEachPromise = (engine, filterExpr, scopes, input) =>
+    new Promise((resolve, reject) => {
+        QueryFilters.runFilterEach(filterExpr, scopes, engine, input.dataset, input.env, settle(resolve, reject));
+    });
 
 describe("QueryFilters", () => {
     // custom functions get QueryFilters as their first argument, so all its names are public: each mixin spec lists
@@ -74,6 +78,7 @@ describe("QueryFilters", () => {
             "run",
             "runExpression",
             "runFilter",
+            "runFilterEach",
         ]);
     });
 
@@ -150,6 +155,26 @@ describe("QueryFilters", () => {
 
             expect(result).toEqual([SOLUTION_A]);
         });
+
+        // FILTER(?o > 1) drops SOLUTION_A: its EXISTS pattern is evaluated for SOLUTION_B only
+        it("... should evaluate the EXISTS of a filter only for the solutions the filters before it keep", async () => {
+            const engine = await engineWith(":a :q 1");
+            const input = await patternInput(
+                engine,
+                "SELECT * { ?s ?p ?o FILTER(?o > 1) FILTER EXISTS { ?s <http://example/q> ?o } }",
+            );
+            const evaluate = spyOn(engine, "executeSelectUnit").and.callThrough();
+
+            await checkFiltersPromise(engine, input, input.pattern, [SOLUTION_A, SOLUTION_B], false);
+
+            expect(evaluate).toHaveBeenCalledOnceWith(
+                jasmine.anything(),
+                input.dataset,
+                jasmine.anything(),
+                jasmine.objectContaining({ existsBindings: SOLUTION_B }),
+                jasmine.any(Function),
+            );
+        });
     });
 
     describe("#collect()", () => {
@@ -177,11 +202,14 @@ describe("QueryFilters", () => {
             return { input: input, filters: input.pattern.filter };
         };
 
-        // the results of EXISTS by solution, as runBuiltInCall reads them
+        // the results of EXISTS by solution, as runExpression reads them
         const resultsBySolution = (resultA, resultB) => ({
             [solutionKey(SOLUTION_A)]: literal(resultA, NS.xsd + "boolean"),
             [solutionKey(SOLUTION_B)]: literal(resultB, NS.xsd + "boolean"),
         });
+
+        // the results of an EXISTS call in the env preprocessExistentialFilters calls back with
+        const resultsOf = (env, call) => env.existsResults.get(call.id);
 
         // results: the result for SOLUTION_A and for SOLUTION_B
         describe("... should give the result of EXISTS for each solution", () => {
@@ -198,7 +226,7 @@ describe("QueryFilters", () => {
                         SOLUTION_B,
                     ]);
 
-                    expect(result[0].value.args).toEqual(resultsBySolution(...testCase.results));
+                    expect(resultsOf(result, filters[0].value)).toEqual(resultsBySolution(...testCase.results));
                 });
             });
         });
@@ -280,14 +308,41 @@ describe("QueryFilters", () => {
                         SOLUTION_A,
                         SOLUTION_B,
                     ]);
-                    const exists = testCase.call(result[0].value);
+                    const exists = testCase.call(filters[0].value);
 
-                    expect(exists.args).toEqual(resultsBySolution(true, false));
+                    expect(resultsOf(result, exists)).toEqual(resultsBySolution(true, false));
                 });
             });
         });
 
-        describe("... should leave a filter without EXISTS unchanged", () => {
+        it("... should keep the results of each call apart, in a Map of its own", async () => {
+            const engine = await engineWith(data);
+            const { input, filters } = await filtersOf(
+                engine,
+                "EXISTS { ?s <http://example/q> ?o } && NOT EXISTS { ?s <http://example/q> ?o }",
+            );
+
+            const result = await preprocessExistentialFiltersPromise(engine, input, filters, [SOLUTION_A, SOLUTION_B]);
+
+            expect(resultsOf(result, filters[0].value.operands[0])).toEqual(resultsBySolution(true, false));
+            expect(resultsOf(result, filters[0].value.operands[1])).toEqual(resultsBySolution(false, true));
+            expect(result.existsResults).not.toBe(input.env.existsResults);
+        });
+
+        // a fresh Map for each call, as inside an EXISTS pattern one solution gets other results per outer solution
+        it("... should not fill the Map of the env it gets", async () => {
+            const engine = await engineWith(data);
+            const { input, filters } = await filtersOf(engine, "EXISTS { ?s <http://example/q> ?o }");
+            const outer = new Map();
+            input.env.existsResults = outer;
+
+            const result = await preprocessExistentialFiltersPromise(engine, input, filters, [SOLUTION_A]);
+
+            expect(result.existsResults).not.toBe(outer);
+            expect(outer.size).toBe(0);
+        });
+
+        describe("... should give the env as it is for an expression without EXISTS", () => {
             [
                 { name: "for a variable", filter: "?o" },
                 { name: "for a function call without arguments", filter: "<http://example/f>" },
@@ -295,12 +350,10 @@ describe("QueryFilters", () => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
                     const { input, filters } = await filtersOf(engine, testCase.filter);
-                    const value = filters[0].value;
 
                     const result = await preprocessExistentialFiltersPromise(engine, input, filters, [SOLUTION_A]);
 
-                    expect(result).toEqual(filters);
-                    expect(result[0].value).toBe(value);
+                    expect(result).toBe(input.env);
                 });
             });
         });
@@ -319,12 +372,11 @@ describe("QueryFilters", () => {
             const inGraph1 = { ...SOLUTION_A, [graphVariable]: iri(NS.ex + "g1") };
             const inGraph2 = { ...SOLUTION_A, [graphVariable]: iri(NS.ex + "g2") };
 
-            const result = await preprocessExistentialFiltersPromise(engine, input, input.pattern.value.filter, [
-                inGraph1,
-                inGraph2,
-            ]);
+            const filters = input.pattern.value.filter;
 
-            expect(result[0].value.args).toEqual({
+            const result = await preprocessExistentialFiltersPromise(engine, input, filters, [inGraph1, inGraph2]);
+
+            expect(resultsOf(result, filters[0].value)).toEqual({
                 [solutionKey(inGraph1)]: literal(false, NS.xsd + "boolean"),
                 [solutionKey(inGraph2)]: literal(true, NS.xsd + "boolean"),
             });
@@ -339,10 +391,11 @@ describe("QueryFilters", () => {
             // the solutions of ?s :p ?o, with OIDs as the engine passes them on
             const solutions = await executeSelectUnitPromise(engine, input, input.pattern.value);
 
-            const result = await preprocessExistentialFiltersPromise(engine, input, input.pattern.filter, solutions);
-            const args = Object.values(result[0].value.args);
+            const filters = input.pattern.filter;
 
-            expect(args).toEqual([literal(true, NS.xsd + "boolean")]);
+            const result = await preprocessExistentialFiltersPromise(engine, input, filters, solutions);
+
+            expect(Object.values(resultsOf(result, filters[0].value))).toEqual([literal(true, NS.xsd + "boolean")]);
         });
 
         // a blank node bound as a term, e.g. one from BNODE(), has no OID
@@ -353,7 +406,9 @@ describe("QueryFilters", () => {
 
             const result = await preprocessExistentialFiltersPromise(engine, input, filters, [solution]);
 
-            expect(result[0].value.args).toEqual({ [solutionKey(solution)]: literal(false, NS.xsd + "boolean") });
+            expect(resultsOf(result, filters[0].value)).toEqual({
+                [solutionKey(solution)]: literal(false, NS.xsd + "boolean"),
+            });
         });
 
         it("... should give no results without solutions", async () => {
@@ -362,7 +417,7 @@ describe("QueryFilters", () => {
 
             const result = await preprocessExistentialFiltersPromise(engine, input, filters, []);
 
-            expect(result[0].value.args).toEqual({});
+            expect(resultsOf(result, filters[0].value)).toEqual({});
         });
 
         it("... should pass on an error of the EXISTS pattern's evaluation", async () => {
@@ -663,6 +718,46 @@ describe("QueryFilters", () => {
             expect(result).toEqual(literal(4, NS.xsd + "integer"));
         });
 
+        // preprocessExistentialFilters keeps the results by the call's id and the solution
+        describe("... should give the result computed for the solution", () => {
+            [
+                { name: "for EXISTS", text: "EXISTS { ?x ?p ?o }" },
+                { name: "for NOT EXISTS", text: "NOT EXISTS { ?x ?p ?o }" },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const input = await patternInput(engine, "SELECT * { ?x ?p ?o FILTER(" + testCase.text + ") }");
+                    const call = input.pattern.filter[0].value;
+                    const env = { existsResults: new Map([[call.id, { [solutionKey(bindings)]: literal("r") }]]) };
+
+                    const result = QueryFilters.runExpression(call, bindings, engine, null, env);
+
+                    expect(result).toEqual(literal("r"));
+                });
+            });
+        });
+
+        // a stage that evaluates an expression without preprocessExistentialFilters gets an error, not unbound
+        describe("... should throw for an EXISTS without a result", () => {
+            [
+                { name: "for an env without results", env: () => queryEnv() },
+                {
+                    name: "for a solution without a result",
+                    env: (call) => ({ existsResults: new Map([[call.id, {}]]) }),
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    const input = await patternInput(engine, "SELECT * { ?x ?p ?o FILTER EXISTS { ?x ?p ?o } }");
+                    const call = input.pattern.filter[0].value;
+
+                    const evaluate = () => QueryFilters.runExpression(call, bindings, engine, null, testCase.env(call));
+
+                    expect(evaluate).toThrowError("EXISTS not evaluated for this solution");
+                });
+            });
+        });
+
         // the parser gives neither; the arguments of BOUND are variables without an expression type
         describe("... should throw", () => {
             [
@@ -711,6 +806,45 @@ describe("QueryFilters", () => {
             const result = QueryFilters.runFilter(expression("custom:fail(1)"), {}, engine, null, queryEnv());
 
             expect(result).toEqual(errorTerm());
+        });
+    });
+
+    describe("#runFilterEach()", () => {
+        // the EXISTS of a query that filters ?s :p ?o, with its dataset and env
+        const existsInput = async (engine, exists) => {
+            const input = await patternInput(engine, "SELECT * { ?s <http://example/p> ?o FILTER(" + exists + ") }");
+            return { input: input, expression: input.pattern.filter[0].value };
+        };
+
+        it("... should give the value of the expression on each scope, an error included", async () => {
+            const engine = await createEngine();
+            const input = { dataset: null, env: queryEnv() };
+
+            const result = await runFilterEachPromise(engine, expression("?o + 1"), [SOLUTION_A, SOLUTION_C], input);
+
+            expect(result).toEqual([literal(2, NS.xsd + "integer"), errorTerm()]);
+        });
+
+        // :a has :q 1 (EXISTS holds for SOLUTION_A), :b has none
+        it("... should evaluate an EXISTS for each scope", async () => {
+            const engine = await engineWith(":a :q 1");
+            const { input, expression: exists } = await existsInput(engine, "EXISTS { ?s <http://example/q> ?o }");
+
+            const result = await runFilterEachPromise(engine, exists, [SOLUTION_A, SOLUTION_B], input);
+
+            expect(result).toEqual([literal(true, NS.xsd + "boolean"), literal(false, NS.xsd + "boolean")]);
+        });
+
+        it("... should pass on an error of an EXISTS evaluation", async () => {
+            const engine = await createEngine();
+            const { input, expression: exists } = await existsInput(engine, "EXISTS { ?s <http://example/q> ?o }");
+            spyOn(engine, "executeSelectUnit").and.callFake((projection, dataset, pattern, env, callback) => {
+                callback(new Error("evaluation failed"));
+            });
+
+            const err = await rejection(runFilterEachPromise(engine, exists, [SOLUTION_A], input));
+
+            expect(err && err.message).toBe("evaluation failed");
         });
     });
 });

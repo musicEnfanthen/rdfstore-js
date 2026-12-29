@@ -45,6 +45,9 @@ const constructResult = function (engine, aqt, result, env, callback) {
     });
 };
 
+// A bound blank node of a CONSTRUCT solution, from the store or BNODE(), stays as it is (templateTerms' isNew)
+const neverNew = () => false;
+
 // The template of a CONSTRUCT built for each solution (templateTerms): a blank node of the template is one new blank
 // node per label and solution, _:b1, _:b2, … in the order they appear; a template triple with an unbound variable is
 // left out
@@ -52,14 +55,12 @@ const constructGraph = function (engine, aqt, denormBindings) {
     const graph = new RDFModel.Graph();
     let blankCount = 0;
     const newBlank = () => Terms.blank("_:b" + ++blankCount);
-    // a bound blank node, from the store or BNODE(), stays as it is
-    const isNew = () => false;
     const template = aqt.template.triplesContext.map((triple) => [triple.subject, triple.predicate, triple.object]);
     for (const bindings of denormBindings) {
         const fresh = new Map();
         for (const terms of template) {
             // its variables replaced by their values
-            const instance = engine.templateTerms(terms, bindings, fresh, newBlank, isNew);
+            const instance = engine.templateTerms(terms, bindings, fresh, newBlank, neverNew);
             if (instance != null) {
                 graph.add(new RDFModel.Triple(...instance.map((term) => RDFModel.buildRDFResource(term))));
             }
@@ -150,8 +151,14 @@ QueryEngineQuery.selectSolutions = function (unit, dataset, env, callback) {
             if (group != null) {
                 this.selectGroups(unit, group, result, dataset, env, callback);
             } else {
-                this.extendBindings(projection, result, dataset, env, (extendedBindings) => {
-                    this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderedBindings) => {
+                this.extendBindings(projection, result, dataset, env, (extendErr, extendedBindings) => {
+                    if (extendErr != null) {
+                        return callback(extendErr);
+                    }
+                    this.applyOrderBy(unit.order, extendedBindings, dataset, env, (orderErr, orderedBindings) => {
+                        if (orderErr != null) {
+                            return callback(orderErr);
+                        }
                         const projectedBindings = this.projectBindings(unit, orderedBindings);
                         const modifiedBindings = this.applyModifier(unit.modifier, projectedBindings);
                         const limitedBindings = this.applyLimitOffset(unit.offset, unit.limit, modifiedBindings);
