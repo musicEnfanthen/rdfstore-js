@@ -85,6 +85,10 @@ const subscribePromise = (backend, s, p, o, g, listener) =>
     new Promise((resolve) => {
         backend.subscribe(s, p, o, g, listener, resolve);
     });
+const registerQueryPatternsPromise = (backend, id, quads) =>
+    new Promise((resolve) => {
+        backend._registerQueryPatterns(id, quads, resolve);
+    });
 
 describe("CallbacksBackend", () => {
     it("... should provide its functions", () => {
@@ -112,7 +116,11 @@ describe("CallbacksBackend", () => {
                     "subscribeEmpty",
                     "unsubscribe",
                     "unsubscribeEmpty",
+                    "_addToIndex",
+                    "_defaultGraphs",
                     "_indexForPattern",
+                    "_observedPatterns",
+                    "_registerQueryPatterns",
                     "_searchCallbacksInIndex",
                     "_searchQueriesInIndex",
                     "_tokenizeComponents",
@@ -141,23 +149,21 @@ describe("CallbacksBackend", () => {
     });
 
     describe("#dispatchNotifications()", () => {
-        it("... should pass a listener its deleted quads before its other events", async () => {
+        it("... should pass each listener the event with its quads", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            const listener = jasmine.createSpy("listener");
-            backend.callbacksMap = { 1: listener };
-            const added = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o1"));
-            const deleted = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o2"));
+            const first = jasmine.createSpy("first listener");
+            const second = jasmine.createSpy("second listener");
+            backend.callbacksMap = { 1: first, 2: second };
+            const changed1 = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o1"));
+            const changed2 = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o2"));
 
-            backend.dispatchNotifications({ 1: { added: [added], deleted: [deleted] } });
-            const calls = listener.calls.allArgs();
+            backend.dispatchNotifications("deleted", { 1: [changed1, changed2], 2: [changed2] });
 
-            expect(calls).toEqual([
-                ["deleted", [deleted]],
-                ["added", [added]],
-            ]);
+            expect(first).toHaveBeenCalledOnceWith("deleted", [changed1, changed2]);
+            expect(second).toHaveBeenCalledOnceWith("deleted", [changed2]);
         });
 
-        it("... should pass on the events to the other listeners when one throws, and throw its exceptions asynchronously", async () => {
+        it("... should pass on the event to the other listeners when one throws, and throw its exception asynchronously", async () => {
             const backend = (await createEngine()).callbacksBackend;
             const error = new Error("thrown by the listener");
             const throwing = jasmine.createSpy("throwing listener").and.throwError(error);
@@ -166,15 +172,12 @@ describe("CallbacksBackend", () => {
             const changed = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), iri(NS.ex + "o"));
 
             const uncaught = await uncaughtExceptions(() =>
-                backend.dispatchNotifications({
-                    1: { added: [changed], deleted: [changed] },
-                    2: { added: [changed] },
-                }),
+                backend.dispatchNotifications("added", { 1: [changed], 2: [changed] }),
             );
 
-            expect(throwing).toHaveBeenCalledTimes(2);
+            expect(throwing).toHaveBeenCalledOnceWith("added", [changed]);
             expect(listener).toHaveBeenCalledOnceWith("added", [changed]);
-            expect(uncaught).toEqual([error, error]);
+            expect(uncaught).toEqual([error]);
         });
 
         describe("via a query", () => {
@@ -757,6 +760,11 @@ describe("CallbacksBackend", () => {
                     errorName: "SyntaxError",
                 },
                 {
+                    name: "for a BIND to a variable in scope in the pattern of an EXISTS",
+                    query: "SELECT ?o { ?s ?p ?o FILTER EXISTS { ?s ?p ?x BIND(1 AS ?x) } }",
+                    errorName: "SparqlParserError",
+                },
+                {
                     name: "for a SELECT that can't be grouped",
                     query: "SELECT ?o { ?s ?p ?o } GROUP BY ?s",
                     errorName: "SparqlParserError",
@@ -951,6 +959,48 @@ describe("CallbacksBackend", () => {
                         query: OBSERVED_A,
                         update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
                     },
+                    {
+                        name: "for a query with FROM, of a change in its graph",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for a query with two FROM, of a change in the second graph",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> FROM <http://example/h> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :h { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for a query with FROM and a union default graph, of a change in its graph",
+                        options: { unionDefaultGraph: true },
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for the pattern of a FILTER NOT EXISTS",
+                        options: {},
+                        query: "SELECT ?o { <http://example/a> <http://example/p> ?o FILTER NOT EXISTS { <http://example/a> <http://example/q> ?x } }",
+                        update: "INSERT DATA { :a :q :x }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS in the pattern of an EXISTS",
+                        options: {},
+                        query: "SELECT ?o { <http://example/a> <http://example/p> ?o FILTER EXISTS { ?o <http://example/q> ?x FILTER NOT EXISTS { ?x <http://example/r> ?y } } }",
+                        update: "INSERT DATA { :x :r :y }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS inside GRAPH, of a change in its graph",
+                        options: {},
+                        query: "SELECT * { GRAPH <http://example/g> { FILTER EXISTS { <http://example/a> <http://example/p> ?o } } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
+                    {
+                        name: "for the pattern of an EXISTS in a query with FROM, of a change in its graph",
+                        options: {},
+                        query: "SELECT * FROM <http://example/g> { FILTER NOT EXISTS { <http://example/a> <http://example/p> ?o } }",
+                        update: "INSERT DATA { GRAPH :g { :a :p :o1 } }",
+                    },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine(testCase.options);
@@ -994,6 +1044,37 @@ describe("CallbacksBackend", () => {
                     });
                 });
             });
+
+            // a change in the default graph; options: of createEngine
+            describe("... should not notify a query with a dataset of a change in the default graph", () => {
+                [
+                    {
+                        name: "for a query with FROM",
+                        options: {},
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                    {
+                        name: "for a query with FROM and a union default graph",
+                        options: { unionDefaultGraph: true },
+                        query: "SELECT ?o FROM <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                    {
+                        name: "for a query with only FROM NAMED, whose default graph is empty",
+                        options: {},
+                        query: "SELECT ?o FROM NAMED <http://example/g> { <http://example/a> <http://example/p> ?o }",
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await createEngine(testCase.options);
+                        const listener = jasmine.createSpy("listener");
+                        await observeQueryPromise(engine.callbacksBackend, testCase.query, listener);
+
+                        await queryResults(engine, INSERT_AB);
+
+                        expect(listener).toHaveBeenCalledTimes(1);
+                    });
+                });
+            });
         });
     });
 
@@ -1023,62 +1104,58 @@ describe("CallbacksBackend", () => {
     });
 
     describe("#sendEmptyNotification()", () => {
-        it("... should call each listener of the event with the event and the value, then the done callback", async () => {
+        it("... should call each listener of the event with the event and the value", async () => {
             const backend = (await createEngine()).callbacksBackend;
             const first = jasmine.createSpy("first listener");
             const second = jasmine.createSpy("second listener");
             const other = jasmine.createSpy("listener of another event");
-            const done = jasmine.createSpy("done");
             backend.subscribeEmpty("eventsFlushed", first);
             backend.subscribeEmpty("eventsFlushed", second);
             backend.subscribeEmpty("other", other);
 
-            backend.sendEmptyNotification("eventsFlushed", "value", done);
+            backend.sendEmptyNotification("eventsFlushed", "value");
 
             expect(first).toHaveBeenCalledOnceWith("eventsFlushed", "value");
             expect(second).toHaveBeenCalledOnceWith("eventsFlushed", "value");
             expect(other).not.toHaveBeenCalled();
-            expect(done).toHaveBeenCalledOnceWith();
         });
 
-        it("... should only call the done callback for an event without listeners", async () => {
+        it("... should do nothing for an event without listeners", async () => {
             const backend = (await createEngine()).callbacksBackend;
-            const done = jasmine.createSpy("done");
 
-            backend.sendEmptyNotification("eventsFlushed", null, done);
+            const send = () => backend.sendEmptyNotification("eventsFlushed", null);
 
-            expect(done).toHaveBeenCalledOnceWith();
+            expect(send).not.toThrow();
         });
     });
 
     describe("#sendNotification()", () => {
-        it("... should notify the listeners whose pattern the quad matches, then call the done callback", async () => {
+        it("... should notify the listeners whose pattern the quad matches", async () => {
             const engine = await engineWith(":a :p :o . :b :p :o");
             const backend = engine.callbacksBackend;
             const matching = jasmine.createSpy("matching listener");
             const other = jasmine.createSpy("other listener");
-            const done = jasmine.createSpy("done");
             await subscribePromise(backend, NS.ex + "a", null, null, null, matching);
             await subscribePromise(backend, NS.ex + "b", null, null, null, other);
             const pair = await quadPair(engine);
 
-            backend.sendNotification("added", [pair], done);
+            backend.sendNotification("added", [pair]);
 
             expect(matching).toHaveBeenCalledOnceWith("added", [pair[0]]);
             expect(other).not.toHaveBeenCalled();
-            expect(done).toHaveBeenCalledOnceWith(true);
         });
 
-        it("... should notify the listeners without a done callback", async () => {
-            const engine = await engineWith(":a :p :o");
+        it("... should pass a listener the quads its pattern matches in one call", async () => {
+            const engine = await engineWith(":a :p :o , :o2");
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            await subscribePromise(backend, null, null, null, null, listener);
-            const pair = await quadPair(engine);
+            await subscribePromise(backend, null, NS.ex + "p", null, null, listener);
+            const pair1 = await quadPair(engine);
+            const pair2 = await quadPair(engine, "o2");
 
-            backend.sendNotification("deleted", [pair]);
+            backend.sendNotification("deleted", [pair1, pair2]);
 
-            expect(listener).toHaveBeenCalledOnceWith("deleted", [pair[0]]);
+            expect(listener).toHaveBeenCalledOnceWith("deleted", [pair1[0], pair2[0]]);
         });
 
         it("... should move the pending queries the quad matches to the matched ones", async () => {
@@ -1089,7 +1166,7 @@ describe("CallbacksBackend", () => {
             const pair = await quadPair(engine);
             backend.startGraphModification();
 
-            backend.sendNotification("added", [pair], () => {});
+            backend.sendNotification("added", [pair]);
 
             expect(backend.pendingQueries).toEqual([1]);
             expect(backend.matchedQueries).toEqual([0]);
@@ -1481,6 +1558,95 @@ describe("CallbacksBackend", () => {
         });
     });
 
+    describe("#_addToIndex()", () => {
+        // normalized: the OIDs of the pattern, a variable as its name; indexKey: the index it goes into; index: that
+        // index afterwards
+        describe("... should add the id along the bound components, up to the first variable", () => {
+            [
+                {
+                    name: "for a pattern of variables only, at the root",
+                    normalized: { subject: "_", predicate: "_", object: "_", graph: "_" },
+                    indexKey: "SPOG",
+                    index: { _: [9] },
+                },
+                {
+                    name: "for a bound subject and predicate, in the order of SPOG",
+                    normalized: { subject: 5, predicate: 6, object: "o", graph: "_" },
+                    indexKey: "SPOG",
+                    index: { 5: { 6: { _: [9] } } },
+                },
+                {
+                    name: "for a bound object and graph, in the order of OGS",
+                    normalized: { subject: "s", predicate: "_", object: 7, graph: 0 },
+                    indexKey: "OGS",
+                    index: { 7: { 0: { _: [9] } } },
+                },
+                {
+                    name: "for a pattern without variables, at the end of the path",
+                    normalized: { subject: 5, predicate: 6, object: 7, graph: 0 },
+                    indexKey: "SPOG",
+                    index: { 5: { 6: { 7: { 0: { _: [9] } } } } },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const backend = (await createEngine()).callbacksBackend;
+                    const indexMap = { SPOG: {}, GP: {}, OGS: {}, POG: {}, GSP: {}, OS: {} };
+
+                    backend._addToIndex(indexMap, testCase.normalized, 9);
+
+                    expect(indexMap[testCase.indexKey]).toEqual(testCase.index);
+                });
+            });
+        });
+
+        it("... should add the id to those of the node", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            const indexMap = { SPOG: { 5: { _: [1] } } };
+
+            backend._addToIndex(indexMap, { subject: 5, predicate: "_", object: "_", graph: "_" }, 9);
+
+            expect(indexMap.SPOG).toEqual({ 5: { _: [1, 9] } });
+        });
+    });
+
+    describe("#_defaultGraphs()", () => {
+        it("... should give the FROM graphs", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [iri(NS.ex + "g"), iri(NS.ex + "h")], named: [iri(NS.ex + "n")] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([iri(NS.ex + "g"), iri(NS.ex + "h")]);
+        });
+
+        it("... should give no graph for only FROM NAMED", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [], named: [iri(NS.ex + "n")] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([]);
+        });
+
+        it("... should give the default graph of the store without a dataset", async () => {
+            const engine = await createEngine();
+            const dataset = { implicit: [], named: [] };
+
+            const graphs = engine.callbacksBackend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([engine.lexicon.defaultGraphUriTerm]);
+        });
+
+        it("... should give a variable, which matches every graph, without a dataset in a store with a union default graph", async () => {
+            const backend = (await createEngine({ unionDefaultGraph: true })).callbacksBackend;
+            const dataset = { implicit: [], named: [] };
+
+            const graphs = backend._defaultGraphs(dataset);
+
+            expect(graphs).toEqual([variable("_")]);
+        });
+    });
+
     describe("#_indexForPattern()", () => {
         // bound: the components of the pattern bound to an OID, as its indexKey lists them
         describe("... should give the index whose order starts with the bound components", () => {
@@ -1517,6 +1683,83 @@ describe("CallbacksBackend", () => {
         });
     });
 
+    describe("#_observedPatterns()", () => {
+        it("... should give the triple patterns of the query with their IRIs resolved, in the default graph", async () => {
+            const engine = await createEngine();
+            const query = "PREFIX ex: <http://example/> SELECT * { ex:a ex:p ?o }";
+
+            const patterns = engine.callbacksBackend._observedPatterns(query);
+
+            expect(patterns).toEqual([
+                quad(iri(NS.ex + "a"), iri(NS.ex + "p"), variable("o"), engine.lexicon.defaultGraphUriTerm),
+            ]);
+        });
+
+        it("... should give a pattern outside GRAPH once for each FROM graph, and one inside GRAPH with its graph", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            const query = `SELECT * FROM <${NS.ex}g> FROM <${NS.ex}h> { ?s <${NS.ex}p> ?o GRAPH <${NS.ex}n> { ?s <${NS.ex}q> ?o } }`;
+
+            const patterns = backend._observedPatterns(query);
+
+            expect(patterns).toEqual([
+                quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g")),
+                quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "h")),
+                quad(variable("s"), iri(NS.ex + "q"), variable("o"), iri(NS.ex + "n")),
+            ]);
+        });
+
+        it("... should give a blank node of a pattern as a variable that matches anything", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+            const query = `SELECT * FROM <${NS.ex}g> { _:x <${NS.ex}p> [] }`;
+
+            const patterns = backend._observedPatterns(query);
+
+            expect(patterns).toEqual([quad(variable("_"), iri(NS.ex + "p"), variable("_"), iri(NS.ex + "g"))]);
+        });
+
+        it("... should throw for an update", async () => {
+            const backend = (await createEngine()).callbacksBackend;
+
+            const observe = () => backend._observedPatterns(`INSERT DATA { <${NS.ex}a> <${NS.ex}p> <${NS.ex}o> }`);
+
+            expect(observe).toThrowError("Only queries can be observed, not updates");
+        });
+    });
+
+    describe("#_registerQueryPatterns()", () => {
+        it("... should add the id to the index for each pattern and keep the terms of the patterns, then call back", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            backend.queriesMap[7] = OBSERVED_A;
+            const pattern = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), variable("o"), engine.lexicon.defaultGraphUriTerm);
+
+            await registerQueryPatternsPromise(backend, 7, [pattern]);
+            const key = backend.queriesTerms[7][0].key;
+
+            expect(backend.queriesTerms[7]).toEqual([{ quad: pattern, key: key }]);
+            expect(key).toEqual({
+                subject: jasmine.any(Number),
+                predicate: jasmine.any(Number),
+                object: "o",
+                graph: 0,
+            });
+            // subject, predicate and graph bound: in GP
+            expect(backend.queriesIndexMap.GP).toEqual({ 0: { [key.predicate]: { [key.subject]: { _: [7] } } } });
+            expect(backend.termsToRelease).toEqual([]);
+        });
+
+        it("... should give the terms of a query stopped meanwhile to the next release", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const pattern = quad(iri(NS.ex + "a"), iri(NS.ex + "p"), variable("o"), engine.lexicon.defaultGraphUriTerm);
+
+            await registerQueryPatternsPromise(backend, 7, [pattern]);
+
+            expect(backend.queriesTerms[7]).toBe(undefined);
+            expect(backend.termsToRelease).toEqual([{ quad: pattern, key: jasmine.any(Object) }]);
+        });
+    });
+
     describe("#_searchCallbacksInIndex()", () => {
         it("... should collect the quad for the listeners on the path of its OIDs", async () => {
             const backend = (await createEngine()).callbacksBackend;
@@ -1525,13 +1768,13 @@ describe("CallbacksBackend", () => {
             const index = { _: [1], 5: { _: [2], 6: { _: [3], 7: { 0: { _: [4] } } } }, 8: { _: [5] } };
             const notifications = {};
 
-            backend._searchCallbacksInIndex(index, SPOG_ORDER, "added", [SEARCHED_QUAD, SEARCHED_OIDS], notifications);
+            backend._searchCallbacksInIndex(index, SPOG_ORDER, [SEARCHED_QUAD, SEARCHED_OIDS], notifications);
 
             expect(notifications).toEqual({
-                1: { added: [SEARCHED_QUAD] },
-                2: { added: [SEARCHED_QUAD] },
-                3: { added: [SEARCHED_QUAD] },
-                4: { added: [SEARCHED_QUAD] },
+                1: [SEARCHED_QUAD],
+                2: [SEARCHED_QUAD],
+                3: [SEARCHED_QUAD],
+                4: [SEARCHED_QUAD],
             });
         });
 
@@ -1539,29 +1782,24 @@ describe("CallbacksBackend", () => {
             const backend = (await createEngine()).callbacksBackend;
             backend.callbacksMap = { 1: () => {} };
             const earlier = quad(iri(NS.ex + "b"), iri(NS.ex + "p"), iri(NS.ex + "o"));
-            const notifications = { 1: { deleted: [earlier], added: [earlier] } };
+            const notifications = { 1: [earlier] };
 
-            backend._searchCallbacksInIndex(
-                { _: [1] },
-                SPOG_ORDER,
-                "added",
-                [SEARCHED_QUAD, SEARCHED_OIDS],
-                notifications,
-            );
+            backend._searchCallbacksInIndex({ _: [1] }, SPOG_ORDER, [SEARCHED_QUAD, SEARCHED_OIDS], notifications);
 
-            expect(notifications).toEqual({ 1: { deleted: [earlier], added: [earlier, SEARCHED_QUAD] } });
+            expect(notifications).toEqual({ 1: [earlier, SEARCHED_QUAD] });
         });
 
         it("... should drop the IDs of removed listeners from the index", async () => {
             const backend = (await createEngine()).callbacksBackend;
             backend.callbacksMap = { 2: () => {} };
-            const index = { _: [1, 2] };
+            // 1 and 2 for any quad, 1 for subject 5
+            const index = { _: [1, 2], 5: { _: [1] } };
             const notifications = {};
 
-            backend._searchCallbacksInIndex(index, SPOG_ORDER, "added", [SEARCHED_QUAD, SEARCHED_OIDS], notifications);
+            backend._searchCallbacksInIndex(index, SPOG_ORDER, [SEARCHED_QUAD, SEARCHED_OIDS], notifications);
 
-            expect(index).toEqual({ _: [2] });
-            expect(notifications).toEqual({ 2: { added: [SEARCHED_QUAD] } });
+            expect(index).toEqual({ _: [2], 5: { _: [] } });
+            expect(notifications).toEqual({ 2: [SEARCHED_QUAD] });
         });
     });
 
