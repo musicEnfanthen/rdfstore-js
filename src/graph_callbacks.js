@@ -22,6 +22,15 @@ const throwLater = (err) => {
     });
 };
 
+// Passes err to the ready callback, or throws it later without one
+const callBackOrThrow = (callback, err) => {
+    if (callback == null) {
+        throwLater(err);
+    } else {
+        callback(err);
+    }
+};
+
 // Calls a listener with args; an exception of it is thrown later
 const callListener = (listener, ...args) => {
     try {
@@ -237,7 +246,7 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
     this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
         if (subscription.cancelled) {
             this.termsToRelease.push({ quad: quad, key: normalized });
-            if (doneCallback != null) doneCallback(true);
+            if (doneCallback != null) doneCallback(null);
             return;
         }
         // registers the subscription in the index node's list of ids
@@ -269,7 +278,7 @@ Callbacks.CallbacksBackend.prototype.subscribe = function (s, p, o, g, callback,
                 index = index[quadValue];
             }
         }
-        if (doneCallback != null) doneCallback(true);
+        if (doneCallback != null) doneCallback(null);
     });
 };
 
@@ -310,10 +319,9 @@ Callbacks.CallbacksBackend.prototype.releasePendingTerms = function (callback) {
 Callbacks.CallbacksBackend.prototype._tokenizeComponents = function (s, p, o, g) {
     const pattern = {};
 
-    if (s == null) {
+    // a blank node label matches any subject, as a blank node of a query pattern does
+    if (s == null || s.startsWith("_:")) {
         pattern["subject"] = Callbacks.ANYTHING;
-    } else if (s.startsWith("_:")) {
-        pattern["subject"] = Terms.blank(s);
     } else {
         pattern["subject"] = Terms.iri(s);
     }
@@ -358,19 +366,14 @@ Callbacks.CallbacksBackend.prototype._indexForPattern = function (pattern) {
     return "SPOG"; // If no other match, we return the most generic index
 };
 
-Callbacks.CallbacksBackend.prototype.observeNode = function () {
-    let uri, graphUri, callback, doneCallback;
-
-    if (arguments.length === 4) {
-        uri = arguments[0];
-        graphUri = arguments[1];
-        callback = arguments[2];
-        doneCallback = arguments[3];
-    } else {
-        uri = arguments[0];
-        graphUri = this.engine.lexicon.defaultGraphUri;
-        callback = arguments[1];
-        doneCallback = arguments[2];
+// (uri, callback[, doneCallback]) or (uri, graphUri, callback[, doneCallback])
+Callbacks.CallbacksBackend.prototype.observeNode = function (uri, ...args) {
+    const [graphUri, callback, doneCallback] =
+        typeof args[0] === "function" ? [this.engine.lexicon.defaultGraphUri, ...args] : args;
+    // a blank node label would subscribe to any subject (see _tokenizeComponents)
+    if (uri.startsWith("_:")) {
+        callBackOrThrow(doneCallback, new TypeError("A blank node can't be observed as a node: " + uri));
+        return;
     }
     const bindings = [];
     this.engine.tripleGraph(uri, graphUri, (err, graph) => {
@@ -402,9 +405,11 @@ Callbacks.CallbacksBackend.prototype.observeNode = function () {
             this.subscribeEmpty(Callbacks["eventsFlushed"], observer);
             this.subscribe(uri, null, null, null, observer, () => {
                 callListener(callback, node);
-                if (doneCallback) doneCallback(true);
+                if (doneCallback) doneCallback(null);
             });
-        } else if (doneCallback) doneCallback(false);
+        } else {
+            callBackOrThrow(doneCallback, err);
+        }
     });
 };
 
@@ -461,6 +466,10 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             if (quad.graph == null) {
                 quad.graph = union ? Terms.variable("graph:union") : this.engine.lexicon.defaultGraphUriTerm;
             }
+            // a blank node of a pattern matches like a variable, as in the query; none is registered for it
+            for (const component of ["subject", "object"]) {
+                if (quad[component].token === "blank") quad[component] = Callbacks.ANYTHING;
+            }
 
             this.engine.normalizeQuad(quad, queryEnv, true, (normalized) => {
                 if (this.queriesMap[counter] != null) {
@@ -503,11 +512,7 @@ Callbacks.CallbacksBackend.prototype.observeQuery = function (query, callback, e
             this.engine.execute(query, (err, results) => {
                 if (err) {
                     this._unregisterQuery(counter);
-                    if (endCallback == null) {
-                        throwLater(err);
-                    } else {
-                        endCallback(err);
-                    }
+                    callBackOrThrow(endCallback, err);
                     return;
                 }
                 callListener(callback, results);
@@ -572,21 +577,26 @@ Callbacks.CallbacksBackend.prototype._searchQueriesInIndex = function (index, or
     }
 };
 
+// Runs each matched query again and passes its result to its listener; a query stopped by an earlier listener is
+// skipped, the error of a failing run is thrown asynchronously, as a listener's exception is
 Callbacks.CallbacksBackend.prototype.dispatchQueries = function (callback) {
-    let query, queryCallback;
     const toDispatchMap = {};
 
     Utils.eachSeries(
         this.matchedQueries,
         (queryId, k) => {
+            const query = this.queriesMap[queryId];
             // avoid duplicate notifications
-            if (toDispatchMap[queryId] == null) {
+            if (toDispatchMap[queryId] == null && query != null) {
                 toDispatchMap[queryId] = true;
-                query = this.queriesMap[queryId];
-                queryCallback = this.queriesCallbacksMap[queryId];
+                const queryCallback = this.queriesCallbacksMap[queryId];
 
                 this.engine.execute(query, (err, results) => {
-                    if (!err) callListener(queryCallback, results);
+                    if (err) {
+                        throwLater(err);
+                    } else {
+                        callListener(queryCallback, results);
+                    }
                     k();
                 });
             } else {

@@ -2,10 +2,10 @@ const Callbacks = require("../src/graph_callbacks");
 const Utils = require("../src/utils");
 
 const { createEngine, engineWith, queryResults } = require("./helpers/engine_helper");
-const { lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
+const { blankOids, lexiconTermCount, resolveUri } = require("./helpers/lexicon_helper");
 const { moduleNames } = require("./helpers/module_helper");
 const { rejection, settle } = require("./helpers/promises_helper");
-const { blank, iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
+const { iri, literal, NS, quad, unknownTerm, variable } = require("./helpers/term_helper");
 const { synchronously, uncaughtExceptions } = require("./helpers/utils_helper");
 
 // the queries the specs observe, the objects of :a :p and of :b :p; with full IRIs, as observeQuery gets the query as
@@ -210,20 +210,26 @@ describe("CallbacksBackend", () => {
             expect(values).toEqual([[NS.ex + "o"]]);
         });
 
-        it("... should skip a query that fails when it runs", async () => {
+        it("... should run the other queries when one fails, and throw its error asynchronously", async () => {
             const engine = await engineWith(":a :p :o");
             const backend = engine.callbacksBackend;
+            const error = new Error("failed run");
+            const failing = jasmine.createSpy("failing listener");
             const listener = jasmine.createSpy("listener");
-            await observeQueryPromise(backend, OBSERVED_A, listener);
+            await observeQueryPromise(backend, OBSERVED_A, failing);
+            await observeQueryPromise(backend, "SELECT ?s { ?s <http://example/p> <http://example/o> }", listener);
+            failing.calls.reset();
             listener.calls.reset();
             const pair = await quadPair(engine);
             backend.startGraphModification();
             backend.sendNotification("added", [pair]);
-            failNextRun(engine, new Error("failed run"));
+            failNextRun(engine, error);
 
-            await dispatchQueriesPromise(backend);
+            const uncaught = await uncaughtExceptions(() => dispatchQueriesPromise(backend));
 
-            expect(listener).not.toHaveBeenCalled();
+            expect(failing).not.toHaveBeenCalled();
+            expect(listener).toHaveBeenCalledTimes(1);
+            expect(uncaught).toEqual([error]);
         });
 
         it("... should run the other queries when a listener throws, and throw its exception asynchronously", async () => {
@@ -381,7 +387,7 @@ describe("CallbacksBackend", () => {
 
     describe("#observeNode()", () => {
         // args: the arguments before the listener
-        describe("... should pass the listener the node with its triples in the graph, then call back true", () => {
+        describe("... should pass the listener the node with its triples in the graph, then call back null", () => {
             [
                 { name: "for the default graph", args: [NS.ex + "a"], objects: [NS.ex + "o1"] },
                 { name: "for a named graph", args: [NS.ex + "a", NS.ex + "g"], objects: [NS.ex + "o2"] },
@@ -393,7 +399,7 @@ describe("CallbacksBackend", () => {
                     const result = await observeNodePromise(engine.callbacksBackend, ...testCase.args, listener);
                     const objects = nodeObjects(listener);
 
-                    expect(result).toBe(true);
+                    expect(result).toBe(null);
                     expect(listener).toHaveBeenCalledTimes(1);
                     expect(objects).toEqual(testCase.objects);
                 });
@@ -411,19 +417,59 @@ describe("CallbacksBackend", () => {
             const result = await observeNodePromise(engine.callbacksBackend, NS.ex + "a", NS.ex + "g>h", listener);
             const objects = nodeObjects(listener);
 
-            expect(result).toBe(true);
+            expect(result).toBe(null);
             expect(objects).toEqual([NS.ex + "o1"]);
         });
 
-        it("... should call back false and register nothing when the node's query fails", async () => {
+        it("... should call back the error and register nothing when the node's query fails", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
             const listener = jasmine.createSpy("listener");
-            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(new Error("failed")));
+            const error = new Error("failed");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
 
             const result = await observeNodePromise(backend, NS.ex + "a", listener);
 
-            expect(result).toBe(false);
+            expect(result).toBe(error);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
+        });
+
+        it("... should call back a TypeError and register nothing for a blank node", async () => {
+            const engine = await engineWith("_:b :p :o");
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+
+            const result = await observeNodePromise(backend, "_:b", listener);
+
+            expect(result).toEqual(jasmine.any(TypeError));
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
+            expect(backend.callbacksMap).toEqual({});
+        });
+
+        it("... should throw the error of the node's query asynchronously without a done callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+            const error = new Error("failed");
+            spyOn(engine, "tripleGraph").and.callFake((subject, graph, callback) => callback(error));
+
+            const uncaught = await uncaughtExceptions(() => backend.observeNode(NS.ex + "a", listener));
+
+            expect(uncaught).toEqual([error]);
+            expect(listener).not.toHaveBeenCalled();
+            expect(backend.observersMap.size).toBe(0);
+        });
+
+        it("... should throw a TypeError for a blank node asynchronously without a done callback and register nothing", async () => {
+            const engine = await createEngine();
+            const backend = engine.callbacksBackend;
+            const listener = jasmine.createSpy("listener");
+
+            const uncaught = await uncaughtExceptions(() => backend.observeNode("_:b", listener));
+
+            expect(uncaught).toEqual([jasmine.any(TypeError)]);
             expect(listener).not.toHaveBeenCalled();
             expect(backend.observersMap.size).toBe(0);
         });
@@ -542,7 +588,7 @@ describe("CallbacksBackend", () => {
                     engine.callbacksBackend.observeNode(NS.ex + "a", listener, ready),
                 );
 
-                expect(ready).toHaveBeenCalledOnceWith(true);
+                expect(ready).toHaveBeenCalledOnceWith(null);
                 expect(registered).toEqual([error]);
 
                 const updated = await uncaughtExceptions(() => queryResults(engine, "INSERT DATA { :a :p :o2 }"));
@@ -587,6 +633,16 @@ describe("CallbacksBackend", () => {
             await observeQueryPromise(engine.callbacksBackend, query, listener);
 
             expect(listener).toHaveBeenCalledOnceWith([{ v: literal("x") }]);
+        });
+
+        it("... should register no blank node for the blank nodes of its patterns", async () => {
+            const engine = await createEngine();
+            const query = "SELECT ?o { _:x <http://example/p> [ <http://example/q> ?o ] }";
+
+            await observeQueryPromise(engine.callbacksBackend, query, () => {});
+            const blanks = await blankOids(engine.lexicon);
+
+            expect(blanks).toEqual([]);
         });
 
         it("... should call the ready callback after the initial result", async () => {
@@ -864,6 +920,24 @@ describe("CallbacksBackend", () => {
                         options: {},
                         query: "SELECT * { <http://example/a> <http://example/p> <http://example/o1> }",
                         update: INSERT_AB,
+                    },
+                    {
+                        name: "for a pattern with a blank node, like a variable",
+                        options: {},
+                        query: "SELECT ?o { _:x <http://example/p> ?o }",
+                        update: INSERT_AB,
+                    },
+                    {
+                        name: "for a blank node property list",
+                        options: {},
+                        query: "SELECT ?o { <http://example/s> <http://example/p> [ <http://example/q> ?o ] }",
+                        update: "INSERT DATA { :s :p [ :q :o1 ] }",
+                    },
+                    {
+                        name: "for a collection",
+                        options: {},
+                        query: "SELECT ?o { <http://example/s> <http://example/p> ( ?o ) }",
+                        update: "INSERT DATA { :s :p ( :o1 ) }",
                     },
                     {
                         name: "for a GRAPH pattern, of a change in its graph",
@@ -1189,6 +1263,23 @@ describe("CallbacksBackend", () => {
             expect(oid).not.toBe(-1);
         });
 
+        it("... should call back null once the subscription is registered", async () => {
+            const engine = await createEngine();
+
+            const result = await subscribePromise(engine.callbacksBackend, NS.ex + "a", null, null, null, () => {});
+
+            expect(result).toBe(null);
+        });
+
+        it("... should register no blank node for a blank node subject", async () => {
+            const engine = await createEngine();
+
+            await subscribePromise(engine.callbacksBackend, "_:b", null, null, null, () => {});
+            const blanks = await blankOids(engine.lexicon);
+
+            expect(blanks).toEqual([]);
+        });
+
         it("... should subscribe without a done callback", async () => {
             const engine = await createEngine();
             const backend = engine.callbacksBackend;
@@ -1218,11 +1309,12 @@ describe("CallbacksBackend", () => {
                 const listener = jasmine.createSpy("listener");
                 const subscribed = subscribePromise(backend, NS.ex + "a", null, null, null, listener);
                 backend.unsubscribe(listener);
-                await subscribed;
+                const result = await subscribed;
 
                 await releasePendingTermsPromise(backend);
                 const count = await lexiconTermCount(engine.lexicon);
 
+                expect(result).toBe(null);
                 expect(backend.callbacksMap).toEqual({});
                 expect(count).toBe(0);
             });
@@ -1272,6 +1364,7 @@ describe("CallbacksBackend", () => {
                     { name: "for the graph", pattern: [null, null, null, NS.ex + "g"] },
                     { name: "for subject and object", pattern: [NS.ex + "a", null, NS.ex + "o", null] },
                     { name: "for the whole quad", pattern: [NS.ex + "a", NS.ex + "p", NS.ex + "o", NS.ex + "g"] },
+                    { name: "for a blank node subject, like any subject", pattern: ["_:b", NS.ex + "p", null, null] },
                 ].forEach((testCase) => {
                     it(testCase.name, async () => {
                         const engine = await createEngine();
@@ -1523,10 +1616,10 @@ describe("CallbacksBackend", () => {
                     },
                 },
                 {
-                    name: "for a subject with a blank node label, a blank node",
+                    name: "for a subject with a blank node label, a variable that matches anything",
                     args: ["_:b", null, null, null],
                     pattern: {
-                        subject: blank("_:b"),
+                        subject: variable("_"),
                         predicate: variable("_"),
                         object: variable("_"),
                         graph: variable("_"),
