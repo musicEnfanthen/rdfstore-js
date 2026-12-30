@@ -130,7 +130,7 @@ This is a list of the different kind of queries currently implemented:
 - FILTER IN / NOT IN operators
 - property paths: sequence `/`, inverse `^`, alternative `|`, and the modifiers `*`, `+`, `?`. Negated property sets (`!`) and `{n,m}` are not supported.
 
-Not supported: DESCRIBE and SERVICE.
+Not supported: DESCRIBE, SERVICE, and the update operations ADD, MOVE and COPY.
 
 Built-in functions: `STR`, `LANG`, `LANGMATCHES`, `DATATYPE`, `BOUND`, `BNODE`, `sameTerm`, `isIRI`/`isURI`, `isBLANK`, `isLITERAL`, `REGEX`, `EXISTS`/`NOT EXISTS`, and the aggregates `COUNT`, `SUM`, `MIN`, `MAX`, `AVG`, `GROUP_CONCAT`.
 
@@ -152,7 +152,7 @@ The SPARQL 1.1 string functions are supported: `STRLEN`, `SUBSTR`, `UCASE`, `LCA
 
 The aggregate `SAMPLE` is supported. Aggregates skip unbound values. `COUNT`, `MIN`, `MAX` and `SAMPLE` also skip values whose expression is an error; `SUM`, `AVG` and `GROUP_CONCAT` leave their variable unbound for such a value, as they do for a value they don't take: a value that is no number for `SUM` and `AVG`, one that is no string literal (an IRI, a blank node, a number) for `GROUP_CONCAT`. To concatenate such values, convert them first: `GROUP_CONCAT(STR(?v))`.
 
-DESCRIBE, SERVICE and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
+DESCRIBE, SERVICE, ADD, MOVE, COPY and unsupported property paths also fail with `NonSupportedSparqlFeatureError` before the query runs. An update with one of them changes nothing, even if it is in a later operation.
 
 Variables in `INSERT DATA` and `DELETE DATA`, and blank nodes in `DELETE DATA`, `DELETE WHERE` and a `DELETE` template, are syntax errors. To delete triples with a blank node, match it with a variable: `DELETE WHERE { ?b ex:name "Anna" ; ?p ?o }`.
 
@@ -168,6 +168,8 @@ In a grouped query, `HAVING` sees the group variables and the aggregates, as in 
 `GROUP BY` and `HAVING` work in `CONSTRUCT` and `ASK` queries as in `SELECT`. A grouped `CONSTRUCT` builds its template once per group that passes `HAVING`. A template can't hold an aggregate, so it sees only the group variables and the variables of the `VALUES` after the query. Unlike SPARQL 1.1, which leaves out every triple with another variable, such a variable fails the query with a `SparqlParserError` (`Variable ?o of the template is neither grouped nor bound by VALUES`), as it is unbound in every group. To put an aggregate into the template, bind it in a subquery: `CONSTRUCT { ?s :count ?n } WHERE { { SELECT ?s (COUNT(?o) AS ?n) { ?s :p ?o } GROUP BY ?s } }`.
 
 A grouped `ASK` is true if a group passes `HAVING`. SPARQL 1.1 gives `ASK` the solution modifiers, but also says that it does not include `ORDER BY`, `LIMIT` or `OFFSET`; these fail an `ASK` with a `SparqlParserError`.
+
+Aggregates can be used in `SELECT`, `HAVING` and `ORDER BY`, as SPARQL 1.1 says. An aggregate in `FILTER`, `BIND` or `GROUP BY`, or inside another aggregate, fails the request with a `SparqlParserError` before it runs (`Aggregates are not allowed in FILTER`), also inside `EXISTS` and subqueries. To filter on an aggregate, use `HAVING`, or a subquery that binds it.
 
 
 ## Installation
@@ -428,6 +430,10 @@ The triples of a named graph in a TriG, N-Quads or JSON-LD document go into the 
 The `Accept` header of a request lists the media types of the parsers registered at that moment: the built-in ones, then those of `registerParser` in the order of registration. The response is read by the parser registered for its media type, else for a known alias of it (`application/x-turtle`, `text/rdf+n3`, `text/x-nquads`), else by the first parser registered as `type/*` or as a name without a slash that is the subtype or its suffix after `+` (`json` for `application/ld+json`). Any other media type fails the load with `Unknown media type`. Relative IRIs in the document resolve against its URL, after a redirect against the URL of the target, or against the `baseURI` option of `store.load('remote', uri, { baseURI }, callback)`. A transport set with `store.setNetworkTransport` can give the URL it loaded as `uri` in its result (`{ headers, data, uri }`); without it, relative IRIs resolve against the requested URL.
 
 The built-in transport follows at most three redirects and refuses one from HTTPS to HTTP. It follows redirects to any other host, also to addresses in a local network: a server that runs `LOAD` with URLs from its users should remove the transport with `store.setNetworkTransport(null)`, or set one that checks every URL it requests, redirect targets included.
+
+*Since v0.9.18-alpha.29.*
+
+`LOAD SILENT <uri>` succeeds also when the document can't be loaded or stored, so the operations after it in the same request run.
 
 ### High level interface
 

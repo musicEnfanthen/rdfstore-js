@@ -915,6 +915,7 @@ describe("AbstractQueryTree", () => {
                 [
                     { name: "for a negated IRI", pattern: "?s !:p ?o" },
                     { name: "for a negated property set", pattern: "?s !(:p|^:q) ?o" },
+                    { name: "for a negated property set with whitespace", pattern: "?s ! ( :p | ^ :q ) ?o" },
                     { name: "for a {n} modifier", pattern: "?s :p{2} ?o" },
                     { name: "for a {n,m} modifier", pattern: "?s :p{1,2} ?o" },
                     { name: "for a {n,m} modifier of a sequence", pattern: "?s (:p/:p){1,2} ?o" },
@@ -1072,6 +1073,43 @@ describe("AbstractQueryTree", () => {
                     const call = () => aqt.parseQueryString(testCase.query);
 
                     expect(call).toThrowError(NonSupportedSparqlFeatureError, "DESCRIBE is not supported");
+                });
+            });
+        });
+
+        // not as a syntax error; message: the error's message
+        describe("... should reject ADD, MOVE and COPY as unsupported", () => {
+            [
+                {
+                    name: "for ADD",
+                    query: "ADD <http://example/a> TO <http://example/b>",
+                    message: "ADD is not supported",
+                },
+                {
+                    name: "for MOVE from the default graph, with GRAPH",
+                    query: "MOVE DEFAULT TO GRAPH <http://example/b>",
+                    message: "MOVE is not supported",
+                },
+                {
+                    name: "for COPY SILENT into the default graph",
+                    query: "COPY SILENT GRAPH <http://example/a> TO DEFAULT",
+                    message: "COPY is not supported",
+                },
+                {
+                    name: "for prefixed names with the prefixes SILENT and GRAPH",
+                    query: "PREFIX SILENT: <http://example/> PREFIX GRAPH: <http://example/> ADD SILENT:a TO GRAPH:b",
+                    message: "ADD is not supported",
+                },
+                {
+                    name: "for a later operation of an update",
+                    query: "INSERT DATA { <http://example/s> <http://example/p> 1 } ; MOVE <http://example/a> TO DEFAULT",
+                    message: "MOVE is not supported",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const call = () => aqt.parseQueryString(testCase.query);
+
+                    expect(call).toThrowError(NonSupportedSparqlFeatureError, testCase.message);
                 });
             });
         });

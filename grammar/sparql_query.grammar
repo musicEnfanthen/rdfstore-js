@@ -33,6 +33,39 @@
 	return tmp.toUpperCase();
     }
 
+    // the dataset of the FROM and FROM NAMED clauses of a query
+    var buildDataset = function(clauses) {
+	var dataset = {'named':[], 'implicit':[]};
+	for(var i=0; i<clauses.length; i++) {
+	    if(clauses[i].kind === 'default') {
+		dataset['implicit'].push(clauses[i].graph);
+	    } else {
+		dataset['named'].push(clauses[i].graph);
+	    }
+	}
+
+	return dataset;
+    }
+
+    // copies the clauses of a SolutionModifier into the query
+    var applySolutionModifier = function(query, sm) {
+	if(sm.limit != null) {
+	    query.limit = sm.limit;
+	}
+	if(sm.offset != null) {
+	    query.offset = sm.offset;
+	}
+	if(sm.order != null && sm.order != "") {
+	    query.order = sm.order;
+	}
+	if(sm.group != null) {
+	    query.group = sm.group;
+	}
+	if(sm.having != null) {
+	    query.having = sm.having;
+	}
+    }
+
     // in place, as a concat per list takes quadratic time
     var appendTriples = function(target, triples) {
 	for(var i=0; i<triples.length; i++) {
@@ -198,7 +231,7 @@ QueryUnit
     = Query
 
 /*
- [2]	Query	  ::=	Prologue ( SelectQuery | ConstructQuery | DescribeQuery | AskQuery )
+ [2]	Query	  ::=	Prologue ( SelectQuery | ConstructQuery | DescribeQuery | AskQuery ) ValuesClause
  */
 Query
     = p:Prologue q:( SelectQuery / ConstructQuery / DescribeQuery / AskQuery ) v:ValuesClause WS* {
@@ -251,48 +284,18 @@ PrefixDecl
 
 
 /*
- @todo
- @incomplete
- @semantics
  [7]	SelectQuery	  ::=	SelectClause DatasetClause* WhereClause SolutionModifier
  */
 SelectQuery
     = s:SelectClause WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier WS* {
-
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'select';
     query.token = 'executableunit';
-    query.dataset = dataset;
+    query.dataset = buildDataset(gs);
     query.projection = s.vars;
     query.modifier = s.modifier;
     query.pattern = w;
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
 }
@@ -314,25 +317,9 @@ SubSelect
     if(v != null) {
 	query.values = v;
     }
-
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
     return query;
-
 }
 
 /*
@@ -359,62 +346,24 @@ SelectClause
 }
 
 /*
- [10]	ConstructQuery	  ::=	'CONSTRUCT' ConstructTemplate DatasetClause* WhereClause SolutionModifier
-				'CONSTRUCT' ( ConstructTemplate DatasetClause* WhereClause SolutionModifier | DatasetClause* 'WHERE' '{' TriplesTemplate? '}' SolutionModifier )
+ [10]	ConstructQuery	  ::=	'CONSTRUCT' ( ConstructTemplate DatasetClause* WhereClause SolutionModifier | DatasetClause* 'WHERE' '{' TriplesTemplate? '}' SolutionModifier )
  */
 ConstructQuery
     = WS* 'CONSTRUCT'i WS* t:ConstructTemplate WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     query.pattern = w;
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
-
+    return query;
 } / WS* 'CONSTRUCT'i WS* gs:DatasetClause* WS* 'WHERE'i WS* t:ConstructTemplate WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'construct';
-    query.token = 'executableunit'
-    query.dataset = dataset;
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
     query.template = t;
     if(t.triplesContext.length > 0) {
 	query.pattern = {token: 'basicgraphpattern', triplesContext: t.triplesContext};
@@ -422,23 +371,9 @@ ConstructQuery
 	// the empty group, as in SELECT * {}
 	query.pattern = {token: 'groupgraphpattern', patterns: [], filters: []};
     }
+    applySolutionModifier(query, sm);
 
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
-    return query
+    return query;
 }
 
 /*
@@ -455,41 +390,15 @@ DescribeQuery
  */
 AskQuery
     = WS* 'ASK'i WS* gs:DatasetClause* WS* w:WhereClause WS* sm:SolutionModifier {
-    var dataset = {'named':[], 'implicit':[]};
-    for(var i=0; i<gs.length; i++) {
-	var g = gs[i];
-	if(g.kind === 'default') {
-	    dataset['implicit'].push(g.graph);
-	} else {
-	    dataset['named'].push(g.graph)
-	}
-    }
-
-
     var query = {};
     query.kind = 'ask';
-    query.token = 'executableunit'
-    query.dataset = dataset;
-    query.pattern = w
-
+    query.token = 'executableunit';
+    query.dataset = buildDataset(gs);
+    query.pattern = w;
     // ORDER BY, LIMIT and OFFSET are kept so that AbstractQueryTree.parseSelect can reject them (SPARQL 1.1 15.1)
-    if(sm!=null && sm.limit!=null) {
-	query.limit = sm.limit;
-    }
-    if(sm!=null && sm.offset!=null) {
-	query.offset = sm.offset;
-    }
-    if(sm!=null && (sm.order!=null && sm.order!="")) {
-	query.order = sm.order;
-    }
-    if(sm!=null && sm.group!=null) {
-	query.group = sm.group;
-    }
-    if(sm!=null && sm.having!=null) {
-	query.having = sm.having;
-    }
+    applySolutionModifier(query, sm);
 
-    return query
+    return query;
 }
 
 /*
@@ -566,7 +475,7 @@ GroupClause
 }
 
 /*
- [20]	GroupCondition	  ::=	( BuiltInCall | FunctionCall | '(' Expression ( 'AS' Var )? ')' | Var )
+ [20]	GroupCondition	  ::=	BuiltInCall | FunctionCall | '(' Expression ( 'AS' Var )? ')' | Var
  */
 GroupCondition
     = WS* b:BuiltInCall WS* {
@@ -630,7 +539,7 @@ return { direction: 'ASC', expression:e };
 }
 
 /*
- [25]	LimitOffsetClauses	  ::=	( LimitClause OffsetClause? | OffsetClause LimitClause? )
+ [25]	LimitOffsetClauses	  ::=	LimitClause OffsetClause? | OffsetClause LimitClause?
  */
 LimitOffsetClauses
     = cls:( LimitClause OffsetClause? / OffsetClause LimitClause? ) {
@@ -682,7 +591,7 @@ UpdateUnit
     = Update
 
 /*
- [29]	Update	  ::=	Prologue ( Update1 ( ';' Update? )? )?
+ [29]	Update	  ::=	Prologue ( Update1 ( ';' Update )? )?
  */
 Update
     = p:Prologue ops:( WS* @Update1 @( WS* ';' @Prologue WS* @Update1 )* ( WS* ';' Prologue )? )? WS* {
@@ -708,25 +617,36 @@ Update
 
 
 /*
- [30]	Update1	  ::=	Load | Clear | Drop | Create | InsertData | DeleteData | DeleteWhere | Modify
+ [30]	Update1	  ::=	Load | Clear | Drop | Add | Move | Copy | Create | InsertData | DeleteData | DeleteWhere | Modify
  */
 Update1
-    = Load / Clear / Drop / Create / InsertData / DeleteData / DeleteWhere / Modify
+    = Load / Clear / Drop / Add / Move / Copy / Create / InsertData / DeleteData / DeleteWhere / Modify
 
 /*
- [31]	Load	  ::=	'LOAD' iri ( 'INTO' GraphRef )?
+ [31]	Load	  ::=	'LOAD' 'SILENT'? iri ( 'INTO' GraphRef )?
  */
 Load
-    = 'LOAD'i WS* sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
+    = 'LOAD'i WS* silent:Silent? sg:iri WS* dg:( 'INTO'i WS* GraphRef)? {
     var query = {};
-query.kind = 'load';
-query.token = 'executableunit';
-query.sourceGraph = sg;
-if(dg != null) {
-    query.destinyGraph = dg[2];
+    query.kind = 'load';
+    query.token = 'executableunit';
+    query.sourceGraph = sg;
+    if(dg != null) {
+	query.destinyGraph = dg[2];
+    }
+    if(silent != null) {
+	query.silent = true;
+    }
+    return query;
 }
-return query;
-}
+
+Silent
+    = 'SILENT'i KeywordEnd WS*
+
+// the end of a keyword before an IRI: a keyword followed by a name character or ':' starts a prefixed name, so
+// LOAD SILENT:x loads the IRI SILENT:x
+KeywordEnd
+    = !( PN_CHARS / [.:] )
 
 
 /*
@@ -769,7 +689,41 @@ Create
 }
 
 /*
- [38]	InsertData	  ::=	'INSERT' <WS*> ',DATA' QuadData
+ [35]	Add	  ::=	'ADD' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ [36]	Move	  ::=	'MOVE' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ [37]	Copy	  ::=	'COPY' 'SILENT'? GraphOrDefault 'TO' GraphOrDefault
+ Parsed only to be rejected as unsupported (AbstractQueryTree.parseQueryString).
+ */
+Add
+    = 'ADD'i WS* GraphTransfer {
+    return { kind: 'add', token: 'executableunit' };
+}
+
+Move
+    = 'MOVE'i WS* GraphTransfer {
+    return { kind: 'move', token: 'executableunit' };
+}
+
+Copy
+    = 'COPY'i WS* GraphTransfer {
+    return { kind: 'copy', token: 'executableunit' };
+}
+
+// what follows ADD, MOVE and COPY
+GraphTransfer
+    = Silent? GraphOrDefault WS* 'TO'i WS* GraphOrDefault
+
+/*
+ [45]	GraphOrDefault	  ::=	'DEFAULT' | 'GRAPH'? iri
+ */
+GraphOrDefault
+    = 'DEFAULT'i KeywordEnd
+    / ( 'GRAPH'i KeywordEnd WS* )? iri
+
+/*
+ [38]	InsertData	  ::=	'INSERT DATA' QuadData
+ The tokens INSERT DATA, DELETE DATA and DELETE WHERE "allow any amount of white space between the words"
+ (SPARQL 1.1 19.8).
  */
 InsertData
     = 'INSERT'i WS* 'DATA'i &{ return forbidTerms({clause: "INSERT DATA", variables: true}); } qs:QuadData {
@@ -784,7 +738,7 @@ InsertData
 }
 
 /*
- [39]	DeleteData	  ::=	'DELETE' <WS*> 'DATA' QuadData
+ [39]	DeleteData	  ::=	'DELETE DATA' QuadData
  */
 DeleteData
     =  'DELETE'i WS* 'DATA'i &{ return forbidTerms({clause: "DELETE DATA", variables: true, blankNodes: true}); } qs:QuadData {
@@ -799,43 +753,41 @@ DeleteData
 }
 
 /*
- [40]	DeleteWhere	  ::=	'DELETE' <WS*> 'WHERE' QuadPattern
+ [40]	DeleteWhere	  ::=	'DELETE WHERE' QuadPattern
  */
 DeleteWhere
-    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } WS* p:GroupGraphPattern {
+    = 'DELETE'i WS* 'WHERE'i &{ return forbidTerms({clause: "DELETE WHERE", blankNodes: true}); } quads:QuadPattern {
     allowTerms();
+
+    // the pattern of the quads: their triples in the default graph, then those of each graph inside GRAPH
+    var defaultTriples = [];
+    var graphs = new Map();
+    for(var i=0; i<quads.length; i++) {
+	var triple = {subject: quads[i].subject, predicate: quads[i].predicate, object: quads[i].object};
+	if(quads[i].graph == null) {
+	    defaultTriples.push(triple);
+	} else {
+	    var key = JSON.stringify(quads[i].graph);
+	    if(!graphs.has(key)) {
+		graphs.set(key, {graph: quads[i].graph, triples: []});
+	    }
+	    graphs.get(key).triples.push(triple);
+	}
+    }
+    var bgp = function(triples) {
+	return {token: 'basicgraphpattern', triplesContext: triples};
+    };
+    var patterns = defaultTriples.length > 0 ? [bgp(defaultTriples)] : [];
+    graphs.forEach(function(entry) {
+	patterns.push({token: 'graphgraphpattern', graph: entry.graph,
+	    value: {token: 'groupgraphpattern', patterns: [bgp(entry.triples)], filters: []}});
+    });
 
     var query = {};
     query.kind = 'modify';
-    query.pattern = p;
+    query.pattern = {token: 'groupgraphpattern', patterns: patterns, filters: []};
     query.with = null;
     query.using = null;
-
-    // the template: the triple patterns of the group and of its GRAPH blocks (a QuadPattern); nested groups
-    // are accepted as before
-    var quads = [];
-    var collectQuads = function(group, graph) {
-	if(group.patterns == null || group.filters.length > 0) {
-	    error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	}
-	for(var i=0; i<group.patterns.length; i++) {
-	    var pattern = group.patterns[i];
-	    if(pattern.token === 'basicgraphpattern') {
-		for(var j=0; j<pattern.triplesContext.length; j++) {
-		    var triple = pattern.triplesContext[j];
-		    quads.push({subject: triple.subject, predicate: triple.predicate, object: triple.object, graph: graph});
-		}
-	    } else if(pattern.token === 'graphgraphpattern') {
-		collectQuads(pattern.value, pattern.graph);
-	    } else if(pattern.token === 'groupgraphpattern') {
-		collectQuads(pattern, graph);
-	    } else {
-		error("DELETE WHERE takes only triple patterns and GRAPH blocks");
-	    }
-	}
-    };
-    collectQuads(p, null);
-
     query.delete = quads;
 
     return query;
@@ -1005,8 +957,6 @@ TriplesTemplate
 }
 
 /*
- @todo
- @incomplete
  [53]	GroupGraphPattern	  ::=	'{' ( SubSelect | GroupGraphPatternSub ) '}'
  */
 GroupGraphPattern
@@ -1087,8 +1037,6 @@ GroupGraphPatternSub
 }
 
 /*
- @warning
- @rewritten
  [55]	TriplesBlock	  ::=	TriplesSameSubjectPath ( '.' TriplesBlock? )?
  */
 TriplesBlock
@@ -1097,7 +1045,7 @@ TriplesBlock
 }
 
 /*
- [56]	GraphPatternNotTriples	  ::=	GroupOrUnionGraphPattern | OptionalGraphPattern | MinusGraphPattern | GraphGraphPattern | ServiceGraphPattern | Filter
+ [56]	GraphPatternNotTriples	  ::=	GroupOrUnionGraphPattern | OptionalGraphPattern | MinusGraphPattern | GraphGraphPattern | ServiceGraphPattern | Filter | Bind | InlineData
  */
 GraphPatternNotTriples
     = GroupOrUnionGraphPattern
@@ -1150,9 +1098,6 @@ MinusGraphPattern
 }
 
 /*
- @todo
- @incomplete
- @semantics
  [67]	GroupOrUnionGraphPattern	  ::=	GroupGraphPattern ( 'UNION' GroupGraphPattern )*
  */
 GroupOrUnionGraphPattern
@@ -1284,7 +1229,7 @@ FunctionCall
 }
 
 /*
- [71]	ArgList	  ::=	( NIL | '(' 'DISTINCT'? Expression ( ',' Expression )* ')' )
+ [71]	ArgList	  ::=	NIL | '(' 'DISTINCT'? Expression ( ',' Expression )* ')'
  */
 ArgList
     = NIL  {
@@ -1293,7 +1238,7 @@ ArgList
     args.value = [];
     return args;
 }
-/ '(' WS* d:'DISTINCT'i? WS* e:Expression WS* es:( ',' WS* Expression)* ')' {
+/ '(' WS* d:'DISTINCT'i? WS* e:Expression WS* es:( ',' WS* Expression WS* )* ')' {
     var cleanEx = [];
 
     for(var i=0; i<es.length; i++) {
@@ -1313,7 +1258,7 @@ ArgList
 }
 
 /*
- [72]	ExpressionList	  ::=	( NIL | '(' Expression ( WS* ',' WS* Expression )* ')' )
+ [72]	ExpressionList	  ::=	NIL | '(' Expression ( ',' Expression )* ')'
  */
 ExpressionList
     = NIL {
@@ -1322,7 +1267,7 @@ ExpressionList
     args.value = [];
     return args;
 }
-/ '(' WS* e:Expression WS* es:( ',' WS* Expression)* ')' {
+/ '(' WS* e:Expression WS* es:( ',' WS* Expression WS* )* ')' {
     var cleanEx = [];
 
     for(var i=0; i<es.length; i++) {
@@ -1337,7 +1282,8 @@ ExpressionList
 
 /*
  [73]	ConstructTemplate	  ::=	'{' ConstructTriples? '}'
- [74]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?	(the same as TriplesTemplate)
+ [74]	ConstructTriples	  ::=	TriplesSameSubject ( '.' ConstructTriples? )?
+ ConstructTemplate parses a TriplesTemplate, which is the same as ConstructTriples.
  */
 ConstructTemplate
     = '{' WS* ts:TriplesTemplate? WS* '}' {
@@ -1473,8 +1419,6 @@ VerbSimple
 
 /*
  [88]	Path	  ::=	PathAlternative
- @todo
- @fix
  */
 Path
     = PathAlternative
@@ -1561,20 +1505,26 @@ PathEltOrInverse
 }
 
 /*
- [93]	PathMod	  ::=	( '*' | '?' | '+' | '{' ( Integer ( ',' ( '}' | Integer '}' ) | '}' ) | ',' Integer '}' ) )
+ [93]	PathMod	  ::=	'?' | '*' | '+'
+ A '?' or '+' that starts a longer token is not one: "the longest match is chosen" (SPARQL 1.1 19.8), so ?s :p?o
+ has the object ?o and ?s :p+1 the object +1. Unlike 1.1, the {n,m} of the draft parse too, to be rejected as
+ unsupported (AbstractQueryTree.normalizePath).
  */
 PathMod
-    = ( '*' / '?' / '+' / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' ) )
+    = '*'
+    / @'?' !VARNAME
+    / @'+' !NumericLiteralUnsigned
+    / '{' ( Integer ( ',' ( '}' / Integer '}' ) / '}' ) / ',' Integer '}' )
 
 /*
- [94]	PathPrimary	  ::=	( iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')' )
+ [94]	PathPrimary	  ::=	iri | 'a' | '!' PathNegatedPropertySet | '(' Path ')'
  */
 PathPrimary
     =  iri
 / 'a' {
     return rdfTerm("type");
 }
-/ '!' s:PathNegatedPropertySet {
+/ '!' WS* s:PathNegatedPropertySet {
     return {token: 'path', kind: 'negatedPropertySet', value: s};
 }
 / '(' WS* p:Path WS* ')' {
@@ -1582,16 +1532,16 @@ PathPrimary
 }
 
 /*
- [95]	PathNegatedPropertySet	  ::=	( PathOneInPropertySet | '(' ( PathOneInPropertySet ( '|' PathOneInPropertySet )* )? ')' )
+ [95]	PathNegatedPropertySet	  ::=	PathOneInPropertySet | '(' ( PathOneInPropertySet ( '|' PathOneInPropertySet )* )? ')'
  */
 PathNegatedPropertySet
-    = ( PathOneInPropertySet / '(' ( PathOneInPropertySet	 ('|' PathOneInPropertySet)* )? ')' )
+    = ( PathOneInPropertySet / '(' WS* ( PathOneInPropertySet ( WS* '|' WS* PathOneInPropertySet )* )? WS* ')' )
 
 /*
- [96]	PathOneInPropertySet	  ::=	( iri | 'a' | '^' ( iri | 'a' ) )
+ [96]	PathOneInPropertySet	  ::=	iri | 'a' | '^' ( iri | 'a' )
  */
 PathOneInPropertySet
-    = ( iri / 'a' / '^' (iri / 'a') )
+    = ( iri / 'a' / '^' WS* (iri / 'a') )
 
 /*
  [97]	Integer	  ::=	INTEGER
@@ -1609,8 +1559,6 @@ TriplesNodePath
 / BlankNodePropertyListPath
 
 /*
- @todo
- // finish semantic
  [98]	TriplesNode	  ::=	Collection |	BlankNodePropertyList
  */
 TriplesNode
@@ -1703,50 +1651,6 @@ Var "[108] Var"
 GraphTerm
     = iri /	RDFLiteral /	NumericLiteral /	BooleanLiteral /	BlankNode /	NIL
 /*
- = t:iri {
- var term = {};
- term.token = 'graphterm';
- term.term = 'iri';
- term.value = t;
- return term;
- }
- / t:RDFLiteral {
- var term = {};
- term.token = 'graphterm'
- term.term = 'literal'
- term.value = t
- return term;
- }
- / t:NumericLiteral {
- var term = {};
- term.token = 'graphterm'
- term.term = 'numericliteral'
- term.value = t
- return term;
- }
- / t:BooleanLiteral  {
- var term = {};
- term.token = 'graphterm'
- term.term = 'booleanliteral'
- term.value = t
- return term;
- }
- / t:BlankNode {
- var term = {};
- term.token = 'graphterm'
- term.term = 'blanknode'
- term.value = t
- return term;
- }
- / t:NIL {
- var term = {};
- term.token = 'graphterm'
- term.term = 'nil'
- term.value = t
- return term;
- }
- */
-/*
  [110]	Expression	  ::=	ConditionalOrExpression
  */
 Expression
@@ -1804,7 +1708,7 @@ ValueLogical
     = RelationalExpression
 
 /*
- [114]	RelationalExpression	  ::=	NumericExpression ( '=' NumericExpression | '!=' NumericExpression | '<' NumericExpression | '>' NumericExpression | '<=' NumericExpression | '>=' NumericExpression | 'IN' ExpressionList | 'NOT IN' ExpressionList )?
+ [114]	RelationalExpression	  ::=	NumericExpression ( '=' NumericExpression | '!=' NumericExpression | '<' NumericExpression | '>' NumericExpression | '<=' NumericExpression | '>=' NumericExpression | 'IN' ExpressionList | 'NOT' 'IN' ExpressionList )?
  */
 RelationalExpression
     = op1:NumericExpression op2:(
@@ -1861,12 +1765,13 @@ NumericExpression
     = AdditiveExpression
 
 /*
- [116]		AdditiveExpression	  ::=	MultiplicativeExpression ( '+' MultiplicativeExpression |
- '-' MultiplicativeExpression |
- ( NumericLiteralPositive | NumericLiteralNegative ) ( ( '*' UnaryExpression ) | ( '/' UnaryExpression ) )? )*
+ [116]	AdditiveExpression	  ::=	MultiplicativeExpression ( '+' MultiplicativeExpression | '-' MultiplicativeExpression | ( NumericLiteralPositive | NumericLiteralNegative ) ( ( '*' UnaryExpression ) | ( '/' UnaryExpression ) )* )*
+ The third alternative is for a tokenizer, which reads "?x -1" as ?x followed by the number -1 (SPARQL 1.1 19.8).
+ This parser has none: '+' and '-' with the MultiplicativeExpression after them cover it, and ?x -1*2 is
+ ?x - (1*2), the same value as ?x + (-1*2).
  */
 AdditiveExpression
-    = op1:MultiplicativeExpression ops:( WS* '+' WS* MultiplicativeExpression / WS* '-' WS* MultiplicativeExpression / ( NumericLiteralNegative / NumericLiteralNegative ) ( (WS* '*' WS* UnaryExpression) / (WS* '/' WS* UnaryExpression))? )* {
+    = op1:MultiplicativeExpression ops:( WS* @'+' WS* @MultiplicativeExpression / WS* @'-' WS* @MultiplicativeExpression )* {
     if(ops.length === 0) {
 	return op1;
     }
@@ -1878,31 +1783,7 @@ AdditiveExpression
     ex.summands = [];
 
     for(var i=0; i<ops.length; i++) {
-	var summand = ops[i];
-	var sum = {};
-	if(summand.length == 4 && typeof(summand[1]) === "string") {
-	    sum.operator = summand[1];
-	    sum.expression = summand[3];
-	} else {
-	    var subexp = {}
-	    var firstFactor = sum[0];
-	    var operator = sum[1][1];
-	    var secondFactor = sum[1][3];
-	    var operator = null;
-	    if(firstFactor.value < 0) {
-		sum.operator = '-';
-		firstFactor.value = - firstFactor.value;
-	    } else {
-		sum.operator = '+';
-	    }
-	    subexp.token = 'expression';
-	    subexp.expressionType = 'multiplicativeexpression';
-	    subexp.operator = firstFactor;
-	    subexp.factors = [{operator: operator, expression: secondFactor}];
-
-	    sum.expression = subexp;
-	}
-	ex.summands.push(sum);
+	ex.summands.push({operator: ops[i][0], expression: ops[i][1]});
     }
 
     return ex;
@@ -1967,7 +1848,8 @@ UnaryExpression
 }
 / PrimaryExpression
 
-/*  [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | iriOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var | Aggregate
+/*
+ [119]	PrimaryExpression	  ::=	BrackettedExpression | BuiltInCall | iriOrFunction | RDFLiteral | NumericLiteral | BooleanLiteral | Var
  */
 PrimaryExpression
     = BrackettedExpression
@@ -2000,7 +1882,6 @@ PrimaryExpression
 
     return ex;
 }
-/ Aggregate
 / v:Var {
     var ex = {};
     ex.token = 'expression';
@@ -2020,41 +1901,70 @@ BrackettedExpression
 }
 
 /*
- Every builtin of SPARQL 1.1 (its rule [121]) parses; AbstractQueryTree.parseQueryString rejects the ones
- QueryFilters.runBuiltInCall does not implement as NonSupportedSparqlFeatureError.
- Below the draft rule this grammar started from; SPARQL 1.1 adds
- |  'RAND' NIL  |  'NOW' NIL  |  'UUID' NIL  |  'STRUUID' NIL
- |  'STRLEN' | 'UCASE' | 'LCASE' | 'ENCODE_FOR_URI' | 'ABS' | 'CEIL' | 'FLOOR' | 'ROUND'
-    | 'YEAR' | 'MONTH' | 'DAY' | 'HOURS' | 'MINUTES' | 'SECONDS' | 'TIMEZONE' | 'TZ'
-    | 'MD5' | 'SHA1' | 'SHA256' | 'SHA384' | 'SHA512'  '(' Expression ')'
- |  'STRSTARTS' | 'STRENDS' | 'CONTAINS' | 'STRBEFORE' | 'STRAFTER'  '(' Expression ',' Expression ')'
- |  'CONCAT' ExpressionList
- |  'SUBSTR' '(' Expression ',' Expression ( ',' Expression )? ')'
- |  'REPLACE' '(' Expression ',' Expression ',' Expression ( ',' Expression )? ')'
- [121]		BuiltInCall	  ::=	  'STR' '(' Expression ')'
- |  'LANG' '(' Expression ')'
- |  'LANGMATCHES' '(' Expression ',' Expression ')'
- |  'DATATYPE' '(' Expression ')'
- |  'BOUND' '(' Var ')'
- |  'IRI' '(' Expression ')'
- |  'URI' '(' Expression ')'
- |  'BNODE' ( '(' Expression ')' | NIL )
- |  'COALESCE' ExpressionList
- |  'IF' '(' Expression ',' Expression ',' Expression ')'
- |  'STRLANG' '(' Expression ',' Expression ')'
- |  'STRDT' '(' Expression ',' Expression ')'
- |  'sameTerm' '(' Expression ',' Expression ')'
- |  'isIRI' '(' Expression ')'
- |  'isURI' '(' Expression ')'
- |  'isBLANK' '(' Expression ')'
- |  'isLITERAL' '(' Expression ')'
- |  'isNUMERIC' '(' Expression ')'
- |  RegexExpression
- |  ExistsFunc
- |  NotExistsFunc
+ [121]	BuiltInCall	  ::=	Aggregate
+ |	'STR' '(' Expression ')'
+ |	'LANG' '(' Expression ')'
+ |	'LANGMATCHES' '(' Expression ',' Expression ')'
+ |	'DATATYPE' '(' Expression ')'
+ |	'BOUND' '(' Var ')'
+ |	'IRI' '(' Expression ')'
+ |	'URI' '(' Expression ')'
+ |	'BNODE' ( '(' Expression ')' | NIL )
+ |	'RAND' NIL
+ |	'ABS' '(' Expression ')'
+ |	'CEIL' '(' Expression ')'
+ |	'FLOOR' '(' Expression ')'
+ |	'ROUND' '(' Expression ')'
+ |	'CONCAT' ExpressionList
+ |	SubstringExpression
+ |	'STRLEN' '(' Expression ')'
+ |	StrReplaceExpression
+ |	'UCASE' '(' Expression ')'
+ |	'LCASE' '(' Expression ')'
+ |	'ENCODE_FOR_URI' '(' Expression ')'
+ |	'CONTAINS' '(' Expression ',' Expression ')'
+ |	'STRSTARTS' '(' Expression ',' Expression ')'
+ |	'STRENDS' '(' Expression ',' Expression ')'
+ |	'STRBEFORE' '(' Expression ',' Expression ')'
+ |	'STRAFTER' '(' Expression ',' Expression ')'
+ |	'YEAR' '(' Expression ')'
+ |	'MONTH' '(' Expression ')'
+ |	'DAY' '(' Expression ')'
+ |	'HOURS' '(' Expression ')'
+ |	'MINUTES' '(' Expression ')'
+ |	'SECONDS' '(' Expression ')'
+ |	'TIMEZONE' '(' Expression ')'
+ |	'TZ' '(' Expression ')'
+ |	'NOW' NIL
+ |	'UUID' NIL
+ |	'STRUUID' NIL
+ |	'MD5' '(' Expression ')'
+ |	'SHA1' '(' Expression ')'
+ |	'SHA256' '(' Expression ')'
+ |	'SHA384' '(' Expression ')'
+ |	'SHA512' '(' Expression ')'
+ |	'COALESCE' ExpressionList
+ |	'IF' '(' Expression ',' Expression ',' Expression ')'
+ |	'STRLANG' '(' Expression ',' Expression ')'
+ |	'STRDT' '(' Expression ',' Expression ')'
+ |	'sameTerm' '(' Expression ',' Expression ')'
+ |	'isIRI' '(' Expression ')'
+ |	'isURI' '(' Expression ')'
+ |	'isBLANK' '(' Expression ')'
+ |	'isLITERAL' '(' Expression ')'
+ |	'isNUMERIC' '(' Expression ')'
+ |	RegexExpression
+ |	ExistsFunc
+ |	NotExistsFunc
+ [123]	SubstringExpression	  ::=	'SUBSTR' '(' Expression ',' Expression ( ',' Expression )? ')'
+ [124]	StrReplaceExpression	  ::=	'REPLACE' '(' Expression ',' Expression ',' Expression ( ',' Expression )? ')'
+ SUBSTR and REPLACE are alternatives of BuiltInCall here. Every builtin parses; AbstractQueryTree.parseQueryString
+ rejects the ones QueryFilters.runBuiltInCall does not implement as NonSupportedSparqlFeatureError. Unlike 1.1,
+ custom:name( … ) calls a function registered with registerCustomFunction.
  */
 BuiltInCall
-    = 'STR'i WS* '(' WS* e:Expression WS* ')' {
+    = Aggregate
+/ 'STR'i WS* '(' WS* e:Expression WS* ')' {
     var ex = {};
     ex.token = 'expression'
     ex.expressionType = 'builtincall'
@@ -2245,7 +2155,7 @@ BuiltInCall
 
     return ex;
 }
-/ ('custom:'/'CUSTOM:') fnname:[a-zA-Z0-9_]+ WS* '(' alter:(WS* Expression ',')* WS* finalarg:Expression WS* ')'  {
+/ ('custom:'/'CUSTOM:') fnname:[a-zA-Z0-9_]+ WS* '(' alter:(WS* Expression WS* ',')* WS* finalarg:Expression WS* ')'  {
     var ex = {};
     ex.token = 'expression';
     ex.expressionType = 'custom';
@@ -2294,7 +2204,7 @@ ExistsFunc
 }
 
 /*
- [126]		NotExistsFunc	  ::=	'NOT EXISTS' GroupGraphPattern
+ [126]	NotExistsFunc	  ::=	'NOT' 'EXISTS' GroupGraphPattern
  */
 NotExistsFunc
     = 'NOT'i WS* 'EXISTS'i WS* ggp:GroupGraphPattern {
@@ -2308,13 +2218,13 @@ NotExistsFunc
 }
 
 /*
- [127]		Aggregate	  ::=	( 'COUNT' '(' 'DISTINCT'? ( '*' | Expression ) ')' |
- 'SUM' '(' 'DISTINCT'? Expression ')' |
- 'MIN' '(' 'DISTINCT'? Expression ')' |
- 'MAX' '(' 'DISTINCT'? Expression ')' |
- 'AVG' '(' 'DISTINCT'? Expression ')' |
- 'SAMPLE' '(' 'DISTINCT'? Expression ')' |
- 'GROUP_CONCAT' '(' 'DISTINCT'? Expression ( ';' 'SEPARATOR' '=' String )? ')' )
+ [127]	Aggregate	  ::=	'COUNT' '(' 'DISTINCT'? ( '*' | Expression ) ')'
+ |	'SUM' '(' 'DISTINCT'? Expression ')'
+ |	'MIN' '(' 'DISTINCT'? Expression ')'
+ |	'MAX' '(' 'DISTINCT'? Expression ')'
+ |	'AVG' '(' 'DISTINCT'? Expression ')'
+ |	'SAMPLE' '(' 'DISTINCT'? Expression ')'
+ |	'GROUP_CONCAT' '(' 'DISTINCT'? Expression ( ';' 'SEPARATOR' '=' String )? ')'
  */
 Aggregate
     =   'COUNT'i WS* '(' WS* d:'DISTINCT'i? WS* e:('*'/Expression) WS* ')' WS* {
@@ -2328,7 +2238,7 @@ exp.expression = e;
 return exp;
 
 }
-/ 'GROUP_CONCAT'i WS* '(' WS* d:'DISTINCT'i? WS* e:Expression s:(';' WS* 'separator'i WS* '=' WS* sep:String WS* { return sep.value; })? ')' WS*  {
+/ 'GROUP_CONCAT'i WS* '(' WS* d:'DISTINCT'i? WS* e:Expression WS* s:(';' WS* 'separator'i WS* '=' WS* sep:String WS* { return sep.value; })? ')' WS*  {
     var exp = {};
     exp.token = 'expression';
     exp.expressionType = 'aggregate';
@@ -2397,9 +2307,6 @@ return exp
 }
 
 /*
- @error
- Something has gone wrong with numeration in the rules!!
-
  [128]		iriOrFunction	  ::=	iri ArgList?
  */
 iriOrFunction
@@ -2417,17 +2324,11 @@ return fcall;
  [129]		RDFLiteral	  ::=	String ( LANGTAG | ( '^^' iri ) )?
  */
 RDFLiteral
-    = s:String e:( LANGTAG / ('^^' iri) )? {
-    if(typeof(e) === "string" && e.length > 0) {
-    return {token:'literal', value:s.value, lang:e.slice(1), type:null}
-} else {
-    if(e != null && typeof(e) === "object") {
-	e.shift(); // remove the '^^' char
-	return {token:'literal', value:s.value, lang:null, type:e[0] }
-    } else {
-	return { token:'literal', value:s.value, lang:null, type:null }
+    = s:String e:( WS* @LANGTAG / WS* '^^' WS* @iri )? {
+    if(typeof(e) === "string") {
+	return {token:'literal', value:s.value, lang:e.slice(1), type:null}
     }
-}
+    return {token:'literal', value:s.value, lang:null, type:e}
 }
 
 /*
@@ -2515,8 +2416,7 @@ BlankNode "[138] BlankNode"
 
 /*
  [139]		IRIREF	  ::=	'<' ([^<>"{}|^`\]-[#x00-#x20])* '>'
- @todo check this rule
- @incomplete
+ Unlike 1.1, the characters #x00-#x20 are not excluded, so an IRI with spaces parses.
  */
 IRIREF "[139] IRIREF"
     = '<' iri_ref:[^<>\"\{\}|^`\\]* '>' { return iri_ref.join('') }
@@ -2574,24 +2474,16 @@ IRIREF "[139] IRIREF"
     }
 
     /*
-     [147]	DECIMAL	  ::=	[0-9]+ '.' [0-9]* | '.' [0-9]+
+     [147]	DECIMAL	  ::=	[0-9]* '.' [0-9]+
+     A point after an integer without a digit after it ends the triple: "1." is 1 and '.'.
      */
     DECIMAL "[147] DECIMAL"
-    = a:[0-9]+ b:'.' c:[0-9]* {
-
+    = a:[0-9]* b:'.' c:[0-9]+ {
     var lit = {};
     lit.token = "literal";
     lit.lang = null;
     lit.type = "http://www.w3.org/2001/XMLSchema#decimal";
     lit.value = flattenString([a,b,c]);
-    return lit;
-    }
-    / a:'.' b:[0-9]+ {
-    var lit = {};
-    lit.token = "literal";
-    lit.lang = null;
-    lit.type = "http://www.w3.org/2001/XMLSchema#decimal";
-    lit.value = flattenString([a,b]);
     return lit;
     }
 
@@ -2750,7 +2642,8 @@ IRIREF "[139] IRIREF"
     / [\u3001-\uD7FF]
     / [\uF900-\uFDCF]
     / [\uFDF0-\uFFFD]
-    / [\u1000-\uEFFF]
+    // [#x10000-#xEFFFF]: JavaScript strings hold these characters as a surrogate pair
+    / $([\uD800-\uDB7F] [\uDC00-\uDFFF])
 
     /*
      [165]	PN_CHARS_U	  ::=	PN_CHARS_BASE | '_'

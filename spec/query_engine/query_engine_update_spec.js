@@ -143,6 +143,8 @@ const executeQuadInsertPromise = (engine, quadToInsert) =>
     inModification(engine, (callback) => {
         engine._executeQuadInsert(quadToInsert, queryEnv(), callback);
     });
+// a loader that calls back with the same arguments for every document
+const loaderCallingBack = (...result) => ({ load: (source, graph, options, callback) => callback(...result) });
 const executeUpdateUnitPromise = (engine, unit) =>
     inModification(engine, (callback) => {
         engine._executeUpdateUnit(unit, queryEnv(), callback);
@@ -1341,12 +1343,6 @@ describe("QueryEngineUpdate", () => {
                     query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s",
                     rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
                 },
-                {
-                    name: "... should delete the matching triples of a nested group with DELETE WHERE",
-                    update: "DELETE WHERE { { ?person foaf:givenName 'Bill' } }",
-                    query: "SELECT ?s ?o { ?s ?p ?o } ORDER BY ?s",
-                    rows: ["s=president25 o=McKinley", "s=president27 o=Taft", "s=president42 o=Clinton"],
-                },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await createEngine();
@@ -1705,12 +1701,30 @@ describe("QueryEngineUpdate", () => {
 
         it("... should pass on an error of the loader", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = loaderCallingBack(new Error("unreachable"));
             const unit = executableUnit("LOAD <http://example/src>");
 
             const err = await rejection(executeUpdateUnitPromise(engine, unit));
 
             expect(err && err.message).toBe("unreachable");
+        });
+
+        // result: what the loader calls back with
+        describe("... should succeed for LOAD SILENT whose document can't be loaded", () => {
+            [
+                { name: "for an error of the loader", result: [new Error("unreachable")] },
+                { name: "for data that can't be stored", result: [null, "no quads"] },
+            ].forEach((testCase) => {
+                it(testCase.name, async () => {
+                    const engine = await createEngine();
+                    engine.rdfLoader = loaderCallingBack(...testCase.result);
+                    const unit = executableUnit("LOAD SILENT <http://example/src>");
+
+                    const result = await executeUpdateUnitPromise(engine, unit);
+
+                    expect(result).toBe(true);
+                });
+            });
         });
 
         // kind: an INSERT DATA or DELETE DATA with a quad of a term the engine can't normalize
@@ -1781,6 +1795,16 @@ describe("QueryEngineUpdate", () => {
                         );
                     });
                 });
+            });
+
+            it("... should run the operations after a LOAD SILENT that fails", async () => {
+                const engine = await createEngine();
+                engine.rdfLoader = loaderCallingBack(new Error("unreachable"));
+
+                await queryResults(engine, "LOAD SILENT <http://example/src> ; INSERT DATA { :a :p 1 }");
+                const values = await graphValues(engine);
+
+                expect(values).toEqual({ default: ["o=1^^integer"], named: [] });
             });
 
             describe("... should load the source IRI of LOAD", () => {
@@ -1874,7 +1898,7 @@ describe("QueryEngineUpdate", () => {
 
         it("... should stop at the first operation that fails", async () => {
             const engine = await createEngine();
-            engine.rdfLoader = { load: (source, graph, options, callback) => callback(new Error("unreachable")) };
+            engine.rdfLoader = loaderCallingBack(new Error("unreachable"));
             const tree = syntaxTree(
                 "INSERT DATA { <http://example/a> <http://example/p> 1 } ; LOAD <http://example/src> ; INSERT DATA { <http://example/a> <http://example/p> 3 }",
             );

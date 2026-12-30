@@ -161,6 +161,11 @@ describe("SparqlParser", () => {
                 { name: "for a double with an exponent after an integer", number: "1e0", type: NS.xsd + "double" },
                 { name: "for a double with an exponent after a decimal", number: "1.5E2", type: NS.xsd + "double" },
                 {
+                    name: "for a double with an exponent right after the point",
+                    number: "1.e5",
+                    type: NS.xsd + "double",
+                },
+                {
                     name: "for a double with a negative exponent and no digit before the point",
                     number: ".5e-3",
                     type: NS.xsd + "double",
@@ -181,6 +186,29 @@ describe("SparqlParser", () => {
                         lang: null,
                         type: testCase.type,
                     });
+                });
+            });
+        });
+
+        // a DECIMAL has a digit after the point (SPARQL 1.1 [147]); objects: the objects of the triples
+        describe("... should read a point right after an integer as the end of a triple", () => {
+            [
+                {
+                    name: "before another triple",
+                    query: "SELECT * { ?s ?p 30. ?s ?q ?o }",
+                    objects: [{ token: "literal", value: "30", lang: null, type: NS.xsd + "integer" }, variable("o")],
+                },
+                {
+                    name: "at the end of the group",
+                    query: "SELECT * { ?s ?p 1. }",
+                    objects: [{ token: "literal", value: "1", lang: null, type: NS.xsd + "integer" }],
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query).units[0];
+                    const objects = result.pattern.patterns[0].triplesContext.map((triple) => triple.object);
+
+                    expect(objects).toEqual(testCase.objects);
                 });
             });
         });
@@ -337,6 +365,11 @@ describe("SparqlParser", () => {
                     pattern: "?s ?p _:b. ?s ?q ?o",
                     object: blank("b"),
                 },
+                {
+                    name: "for characters beyond the Basic Multilingual Plane",
+                    pattern: "?s ?p ex\u{10000}:a\u{EFFFF}",
+                    object: { token: "uri", prefix: "ex\u{10000}", suffix: "a\u{EFFFF}", value: null },
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const query = "SELECT ?s { " + testCase.pattern + " }";
@@ -449,6 +482,74 @@ describe("SparqlParser", () => {
             });
         });
 
+        // the parser keeps no form of the set, which the AQT rejects as unsupported
+        describe("... should parse a negated property set with whitespace", () => {
+            [
+                { name: "after the '!'", path: "! :p" },
+                { name: "inside its brackets", path: "!( :p | ^ :q )" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse("SELECT * { ?s " + testCase.path + " ?o }").units[0];
+                    const predicate = result.pattern.patterns[0].triplesContext[0].predicate;
+
+                    expect(predicate.kind).toBe("negatedPropertySet");
+                });
+            });
+        });
+
+        // query: the query with whitespace between the tokens; compact: the same query without it
+        describe("... should ignore whitespace between the tokens of an expression or a literal", () => {
+            [
+                {
+                    name: "after an argument of a function call",
+                    query: "SELECT * { ?s ?p ?o FILTER(:f(?o, STR(?o) )) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(:f(?o,STR(?o))) }",
+                },
+                {
+                    name: "after an argument of CONCAT",
+                    query: "SELECT (CONCAT('a' , 'b' ) AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (CONCAT('a','b') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "after a value of IN",
+                    query: "SELECT * { ?s ?p ?o FILTER(?o IN (1 , 2 )) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(?o IN (1,2)) }",
+                },
+                {
+                    name: "after an argument of a custom function",
+                    query: "SELECT * { ?s ?p ?o FILTER(custom:f(STR(?o) , ?o)) }",
+                    compact: "SELECT * { ?s ?p ?o FILTER(custom:f(STR(?o),?o)) }",
+                },
+                {
+                    name: "after the expression of GROUP_CONCAT, before its separator",
+                    query: "SELECT (GROUP_CONCAT(STR(?o) ; SEPARATOR = ',') AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (GROUP_CONCAT(STR(?o);SEPARATOR=',') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "after the expression of GROUP_CONCAT, without a separator",
+                    query: "SELECT (GROUP_CONCAT('a' ) AS ?c) { ?s ?p ?o }",
+                    compact: "SELECT (GROUP_CONCAT('a') AS ?c) { ?s ?p ?o }",
+                },
+                {
+                    name: "before a language tag",
+                    query: "SELECT * { ?s ?p 'a' @en }",
+                    compact: "SELECT * { ?s ?p 'a'@en }",
+                },
+                {
+                    name: "around the ^^ of a datatype",
+                    query: "SELECT * { ?s ?p '1' ^^ :t }",
+                    compact: "SELECT * { ?s ?p '1'^^:t }",
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query);
+                    const expected = SparqlParser.parse(testCase.compact);
+
+                    expect(result).toEqual(expected);
+                });
+            });
+        });
+
         it("... should parse a triple pattern before another one and a FILTER without taking them for a path", () => {
             const query = "SELECT * { ?s :p ?o . ?o :q ?x FILTER(?x = :c) }";
 
@@ -457,6 +558,42 @@ describe("SparqlParser", () => {
 
             expect(predicates).toEqual(["uri", "uri"]);
             expect(result.pattern.filters.length).toBe(1);
+        });
+
+        // the longest match is chosen (SPARQL 1.1 19.8); modifier: the path modifier of the predicate, null for no path
+        describe("... should read a '?' or '+' after a predicate as a path modifier unless a longer token starts there", () => {
+            [
+                { name: "for a variable", pattern: "?s :p?o", modifier: null, object: variable("o") },
+                {
+                    name: "for a positive integer",
+                    pattern: "?s :p+1",
+                    modifier: null,
+                    object: { token: "literal", value: "+1", lang: null, type: NS.xsd + "integer" },
+                },
+                {
+                    name: "for a positive decimal",
+                    pattern: "?s :p+.5",
+                    modifier: null,
+                    object: { token: "literal", value: "+.5", lang: null, type: NS.xsd + "decimal" },
+                },
+                { name: "for '?' before whitespace", pattern: "?s :p? ?o", modifier: "?", object: variable("o") },
+                {
+                    name: "for '+' before whitespace",
+                    pattern: "?s :p+ 1",
+                    modifier: "+",
+                    object: { token: "literal", value: "1", lang: null, type: NS.xsd + "integer" },
+                },
+                { name: "for '*' before a variable", pattern: "?s :p*?o", modifier: "*", object: variable("o") },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse("SELECT * { " + testCase.pattern + " }").units[0];
+                    const triple = result.pattern.patterns[0].triplesContext[0];
+                    const modifier = triple.predicate.token === "path" ? triple.predicate.modifier : null;
+
+                    expect(modifier).toBe(testCase.modifier);
+                    expect(triple.object).toEqual(testCase.object);
+                });
+            });
         });
 
         // upper: the same query with its keywords in upper case
@@ -1057,7 +1194,7 @@ describe("SparqlParser", () => {
             });
         });
 
-        // DELETE WHERE takes a QuadPattern
+        // DELETE WHERE takes a QuadPattern (SPARQL 1.1 [40]): triple patterns without paths, and GRAPH blocks of them
         describe("... should reject a DELETE WHERE with more than triple patterns and GRAPH blocks", () => {
             [
                 { name: "for a FILTER", query: "DELETE WHERE { ?s <http://example/p> ?o FILTER(?o > 1) }" },
@@ -1065,25 +1202,85 @@ describe("SparqlParser", () => {
                     name: "for an OPTIONAL",
                     query: "DELETE WHERE { ?s <http://example/p> ?o OPTIONAL { ?s <http://example/q> ?x } }",
                 },
+                { name: "for a nested group", query: "DELETE WHERE { { ?s <http://example/p> ?o } }" },
+                {
+                    name: "for GRAPH inside GRAPH",
+                    query: "DELETE WHERE { GRAPH <http://example/g> { GRAPH <http://example/h> { ?s ?p ?o } } }",
+                },
+                {
+                    name: "for a property path",
+                    query: "DELETE WHERE { ?s <http://example/p>/<http://example/q> ?o }",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const call = () => SparqlParser.parse(testCase.query);
+                    const error = thrown(() => SparqlParser.parse(testCase.query));
 
-                    expect(call).toThrowError(
-                        SparqlParser.SyntaxError,
-                        "DELETE WHERE takes only triple patterns and GRAPH blocks",
-                    );
+                    expect(error && error.name).toBe("SyntaxError");
                 });
             });
         });
 
-        // more lenient than SPARQL, whose QuadPattern has no nested groups
-        it("... should take the triple patterns of a nested group in DELETE WHERE", () => {
-            const query = "DELETE WHERE { { <http://example/s> <http://example/p> ?o } }";
+        // the default graph's triples in one basic graph pattern, the triples of each graph in one GRAPH block
+        it("... should build the pattern of a DELETE WHERE from its quads", () => {
+            const query =
+                "BASE <http://example/> DELETE WHERE { ?s <p> ?o . GRAPH ?g { ?s <q> ?x } ?s <r> ?y GRAPH ?g { ?x <q> ?z } GRAPH <h> { ?z <p> ?s } }";
+            const bgp = (...triples) => ({ token: "basicgraphpattern", triplesContext: triples });
+            const graph = (term, ...triples) => ({
+                token: "graphgraphpattern",
+                graph: term,
+                value: { token: "groupgraphpattern", patterns: [bgp(...triples)], filters: [] },
+            });
+            const triple = (s, p, o) => ({ subject: variable(s), predicate: parsedIri(p), object: variable(o) });
 
             const result = SparqlParser.parse(query).units[0];
 
-            expect(result.delete).toEqual([quad(parsedIri(NS.ex + "s"), parsedIri(NS.ex + "p"), variable("o"))]);
+            expect(result.pattern).toEqual({
+                token: "groupgraphpattern",
+                patterns: [
+                    bgp(triple("s", "p", "o"), triple("s", "r", "y")),
+                    graph(variable("g"), triple("s", "q", "x"), triple("x", "q", "z")),
+                    graph(parsedIri("h"), triple("z", "p", "s")),
+                ],
+                filters: [],
+            });
+            expect(result.delete.length).toBe(5);
+        });
+
+        // silent: the mark of the unit, set only for SILENT; source: its source IRI
+        describe("... should parse the SILENT of LOAD", () => {
+            [
+                {
+                    name: "for SILENT",
+                    query: "LOAD SILENT <http://example/src>",
+                    silent: true,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for SILENT in lower case before INTO GRAPH, without whitespace before the IRI",
+                    query: "load silent<http://example/src> INTO GRAPH <http://example/g>",
+                    silent: true,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for no SILENT",
+                    query: "LOAD <http://example/src>",
+                    silent: undefined,
+                    source: parsedIri(NS.ex + "src"),
+                },
+                {
+                    name: "for a prefixed name with the prefix SILENT",
+                    query: "LOAD SILENT:src",
+                    silent: undefined,
+                    source: { token: "uri", prefix: "SILENT", suffix: "src", value: null },
+                },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const result = SparqlParser.parse(testCase.query).units[0];
+
+                    expect(result.silent).toBe(testCase.silent);
+                    expect(result.sourceGraph).toEqual(testCase.source);
+                });
+            });
         });
 
         // kinds: the kind of each operation
@@ -1363,6 +1560,10 @@ describe("SparqlParser", () => {
                     { name: "for a colon in a blank node label", query: "SELECT * { _:a:b ?p ?o }" },
                     { name: "for a percent escape in a blank node label", query: "SELECT * { _:a%20b ?p ?o }" },
                     { name: "for a prefix that ends in a dot", query: "PREFIX ex.: <http://example/> SELECT * {}" },
+                    { name: "for an em space in a variable", query: "SELECT ?a\u2003b {}" },
+                    { name: "for an ideographic space in a variable", query: "SELECT * { ?s ?p ?a\u3000b }" },
+                    { name: "for a private use character in a variable", query: "SELECT ?a\uE000 {}" },
+                    { name: "for a lone surrogate in a variable", query: "SELECT ?a\uD800 {}" },
                 ].forEach((testCase) => {
                     it(testCase.name, () => {
                         const error = thrown(() => SparqlParser.parse(testCase.query));
@@ -1370,6 +1571,12 @@ describe("SparqlParser", () => {
                         expect(error && error.name).toBe("SyntaxError");
                     });
                 });
+            });
+
+            it("... should reject a number with a point but no digit after it", () => {
+                const error = thrown(() => SparqlParser.parse("SELECT * { ?s ?p ?o FILTER(?o = 1.) }"));
+
+                expect(error && error.name).toBe("SyntaxError");
             });
 
             describe("... should reject a string that SPARQL doesn't allow", () => {
