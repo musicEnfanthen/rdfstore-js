@@ -367,7 +367,7 @@ function peg$parse(input, options) {
   const peg$e55 = peg$literalExpectation("!", false);
   const peg$e56 = peg$literalExpectation("]", false);
   const peg$e57 = peg$literalExpectation("[", false);
-  const peg$e58 = peg$otherExpectation("[93] Var");
+  const peg$e58 = peg$otherExpectation("[108] Var");
   const peg$e59 = peg$literalExpectation("||", false);
   const peg$e60 = peg$literalExpectation("&&", false);
   const peg$e61 = peg$literalExpectation("=", false);
@@ -445,79 +445,79 @@ function peg$parse(input, options) {
   const peg$e133 = peg$literalExpectation("AVG", true);
   const peg$e134 = peg$literalExpectation("SAMPLE", true);
   const peg$e135 = peg$literalExpectation("^^", false);
-  const peg$e136 = peg$otherExpectation("[113] NumericLiteral");
-  const peg$e137 = peg$otherExpectation("[114] NumericLiteralUnsigned");
-  const peg$e138 = peg$otherExpectation("[115] NumericLiteralPositive");
-  const peg$e139 = peg$otherExpectation("[116] NumericLiteralNegative");
-  const peg$e140 = peg$otherExpectation("[117] BooleanLiteral");
+  const peg$e136 = peg$otherExpectation("[130] NumericLiteral");
+  const peg$e137 = peg$otherExpectation("[131] NumericLiteralUnsigned");
+  const peg$e138 = peg$otherExpectation("[132] NumericLiteralPositive");
+  const peg$e139 = peg$otherExpectation("[133] NumericLiteralNegative");
+  const peg$e140 = peg$otherExpectation("[134] BooleanLiteral");
   const peg$e141 = peg$literalExpectation("TRUE", true);
   const peg$e142 = peg$literalExpectation("FALSE", true);
-  const peg$e143 = peg$otherExpectation("[118] String");
-  const peg$e144 = peg$otherExpectation("[119] IRIref");
-  const peg$e145 = peg$otherExpectation("[120] PrefixedName");
-  const peg$e146 = peg$otherExpectation("[121] BlankNode");
-  const peg$e147 = peg$otherExpectation("[122] IRI_REF");
+  const peg$e143 = peg$otherExpectation("[135] String");
+  const peg$e144 = peg$otherExpectation("[136] iri");
+  const peg$e145 = peg$otherExpectation("[137] PrefixedName");
+  const peg$e146 = peg$otherExpectation("[138] BlankNode");
+  const peg$e147 = peg$otherExpectation("[139] IRIREF");
   const peg$e148 = peg$classExpectation(["<", ">", "\"", "{", "}", "|", "^", "`", "\\"], true, false, false);
-  const peg$e149 = peg$otherExpectation("[123] PNAME_NS");
+  const peg$e149 = peg$otherExpectation("[140] PNAME_NS");
   const peg$e150 = peg$literalExpectation(":", false);
-  const peg$e151 = peg$otherExpectation("[124] PNAME_LN");
-  const peg$e152 = peg$otherExpectation("[125] BLANK_NODE_LABEL");
+  const peg$e151 = peg$otherExpectation("[141] PNAME_LN");
+  const peg$e152 = peg$otherExpectation("[142] BLANK_NODE_LABEL");
   const peg$e153 = peg$literalExpectation("_:", false);
   const peg$e154 = peg$classExpectation([["0", "9"]], false, false, false);
-  const peg$e155 = peg$otherExpectation("[126] VAR1");
+  const peg$e155 = peg$otherExpectation("[143] VAR1");
   const peg$e156 = peg$literalExpectation("?", false);
-  const peg$e157 = peg$otherExpectation("[127] VAR2");
+  const peg$e157 = peg$otherExpectation("[144] VAR2");
   const peg$e158 = peg$literalExpectation("$", false);
-  const peg$e159 = peg$otherExpectation("[128] LANGTAG");
+  const peg$e159 = peg$otherExpectation("[145] LANGTAG");
   const peg$e160 = peg$literalExpectation("@", false);
   const peg$e161 = peg$classExpectation([["a", "z"], ["A", "Z"]], false, false, false);
   const peg$e162 = peg$classExpectation([["a", "z"], ["A", "Z"], ["0", "9"]], false, false, false);
-  const peg$e163 = peg$otherExpectation("[129] INTEGER");
-  const peg$e164 = peg$otherExpectation("[130] DECIMAL");
-  const peg$e165 = peg$otherExpectation("[131] DOUBLE");
-  const peg$e166 = peg$otherExpectation("[132] INTEGER_POSITIVE");
-  const peg$e167 = peg$otherExpectation("[133] DECIMAL_POSITIVE");
-  const peg$e168 = peg$otherExpectation("[134] DOUBLE_POSITIVE");
-  const peg$e169 = peg$otherExpectation("[135] INTEGER_NEGATIVE");
-  const peg$e170 = peg$otherExpectation("[136] DECIMAL_NEGATIVE");
-  const peg$e171 = peg$otherExpectation("[137] DOUBLE_NEGATIVE");
-  const peg$e172 = peg$otherExpectation("[138] EXPONENT");
+  const peg$e163 = peg$otherExpectation("[146] INTEGER");
+  const peg$e164 = peg$otherExpectation("[147] DECIMAL");
+  const peg$e165 = peg$otherExpectation("[148] DOUBLE");
+  const peg$e166 = peg$otherExpectation("[149] INTEGER_POSITIVE");
+  const peg$e167 = peg$otherExpectation("[150] DECIMAL_POSITIVE");
+  const peg$e168 = peg$otherExpectation("[151] DOUBLE_POSITIVE");
+  const peg$e169 = peg$otherExpectation("[152] INTEGER_NEGATIVE");
+  const peg$e170 = peg$otherExpectation("[153] DECIMAL_NEGATIVE");
+  const peg$e171 = peg$otherExpectation("[154] DOUBLE_NEGATIVE");
+  const peg$e172 = peg$otherExpectation("[155] EXPONENT");
   const peg$e173 = peg$classExpectation(["e", "E"], false, false, false);
   const peg$e174 = peg$classExpectation(["+", "-"], false, false, false);
-  const peg$e175 = peg$otherExpectation("[139] STRING_LITERAL1");
+  const peg$e175 = peg$otherExpectation("[156] STRING_LITERAL1");
   const peg$e176 = peg$literalExpectation("'", false);
   const peg$e177 = peg$classExpectation(["'", "\\", "\n", "\r"], true, false, false);
-  const peg$e178 = peg$otherExpectation("[140] STRING_LITERAL2");
+  const peg$e178 = peg$otherExpectation("[157] STRING_LITERAL2");
   const peg$e179 = peg$literalExpectation("\"", false);
   const peg$e180 = peg$classExpectation(["\"", "\\", "\n", "\r"], true, false, false);
-  const peg$e181 = peg$otherExpectation("[141] STRING_LITERAL_LONG1");
+  const peg$e181 = peg$otherExpectation("[158] STRING_LITERAL_LONG1");
   const peg$e182 = peg$literalExpectation("'''", false);
   const peg$e183 = peg$classExpectation(["'", "\\"], true, false, false);
   const peg$e184 = peg$literalExpectation("''", false);
-  const peg$e185 = peg$otherExpectation("[142] STRING_LITERAL_LONG2");
+  const peg$e185 = peg$otherExpectation("[159] STRING_LITERAL_LONG2");
   const peg$e186 = peg$literalExpectation("\"\"\"", false);
   const peg$e187 = peg$classExpectation(["\"", "\\"], true, false, false);
   const peg$e188 = peg$literalExpectation("\"\"", false);
-  const peg$e189 = peg$otherExpectation("[143] ECHAR");
+  const peg$e189 = peg$otherExpectation("[160] ECHAR");
   const peg$e190 = peg$literalExpectation("\\", false);
   const peg$e191 = peg$classExpectation(["t", "b", "n", "r", "f", "\\", "\"", "'"], false, false, false);
-  const peg$e192 = peg$otherExpectation("[144] NIL");
-  const peg$e193 = peg$otherExpectation("[145] WS");
+  const peg$e192 = peg$otherExpectation("[161] NIL");
+  const peg$e193 = peg$otherExpectation("[162] WS");
   const peg$e194 = peg$classExpectation([["\t", "\n"], "\r", " "], false, false, false);
   const peg$e195 = peg$otherExpectation(" COMMENT");
   const peg$e196 = peg$literalExpectation("#", false);
   const peg$e197 = peg$classExpectation(["\n", "\r"], true, false, false);
-  const peg$e198 = peg$otherExpectation("[146] ANON");
-  const peg$e199 = peg$otherExpectation("[147] PN_CHARS_BASE");
+  const peg$e198 = peg$otherExpectation("[163] ANON");
+  const peg$e199 = peg$otherExpectation("[164] PN_CHARS_BASE");
   const peg$e200 = peg$classExpectation([["A", "Z"], ["a", "z"], ["\xC0", "\xD6"], ["\xD8", "\xF6"], ["\xF8", "\u02FF"], ["\u0370", "\u037D"], ["\u037F", "\uEFFF"], ["\uF900", "\uFDCF"], ["\uFDF0", "\uFFFD"]], false, false, false);
-  const peg$e201 = peg$otherExpectation("[148] PN_CHARS_U");
+  const peg$e201 = peg$otherExpectation("[165] PN_CHARS_U");
   const peg$e202 = peg$literalExpectation("_", false);
-  const peg$e203 = peg$otherExpectation("[149] VARNAME");
+  const peg$e203 = peg$otherExpectation("[166] VARNAME");
   const peg$e204 = peg$classExpectation([["0", "9"], "\xB7", ["\u0300", "\u036F"], ["\u203F", "\u2040"]], false, false, false);
-  const peg$e205 = peg$otherExpectation("[150] PN_CHARS");
+  const peg$e205 = peg$otherExpectation("[167] PN_CHARS");
   const peg$e206 = peg$classExpectation(["-", ["0", "9"], "\xB7", ["\u0300", "\u036F"], ["\u203F", "\u2040"]], false, false, false);
-  const peg$e207 = peg$otherExpectation("[151] PN_PREFIX");
-  const peg$e208 = peg$otherExpectation("[152] PN_LOCAL");
+  const peg$e207 = peg$otherExpectation("[168] PN_PREFIX");
+  const peg$e208 = peg$otherExpectation("[169] PN_LOCAL");
   const peg$e209 = peg$classExpectation([["0", ":"]], false, false, false);
   const peg$e210 = peg$otherExpectation("[170] PLX");
   const peg$e211 = peg$otherExpectation("[171] PERCENT");
@@ -2345,7 +2345,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRI_REF();
+      s4 = peg$parseIRIREF();
       if (s4 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f2(s4);
@@ -2393,7 +2393,7 @@ return fcall;
           if (s6 === peg$FAILED) { break; }
           s5.push(s6);
         }
-        s6 = peg$parseIRI_REF();
+        s6 = peg$parseIRIREF();
         if (s6 !== peg$FAILED) {
           peg$savedPos = s0;
           s0 = peg$f3(s4, s6);
@@ -2871,7 +2871,7 @@ return fcall;
       s4 = [];
       for (;;) {
         s5 = peg$currPos;
-        s6 = peg$parseVarOrIRIref();
+        s6 = peg$parseVarOrIri();
         if (s6 !== peg$FAILED) {
           s7 = [];
           for (;;) {
@@ -3045,7 +3045,7 @@ return fcall;
       if (s2 === peg$FAILED) { break; }
       s1.push(s2);
     }
-    s2 = peg$parseIRIref();
+    s2 = peg$parseiri();
     if (s2 !== peg$FAILED) {
       peg$savedPos = s0;
       s0 = peg$f12(s2);
@@ -3075,7 +3075,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f13(s3);
@@ -3883,7 +3883,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         s4 = [];
         for (;;) {
@@ -4284,7 +4284,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRIref();
+      s4 = peg$parseiri();
       if (s4 !== peg$FAILED) {
         s2 = [s2, s3, s4];
         s1 = s2;
@@ -4478,7 +4478,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseIRIref();
+      s4 = peg$parseiri();
       if (s4 === peg$FAILED) {
         s4 = peg$currPos;
         s5 = input.substr(peg$currPos, 5);
@@ -4495,7 +4495,7 @@ return fcall;
             if (s7 === peg$FAILED) { break; }
             s6.push(s7);
           }
-          s7 = peg$parseIRIref();
+          s7 = peg$parseiri();
           if (s7 !== peg$FAILED) {
             s5 = [s5, s6, s7];
             s4 = s5;
@@ -4541,7 +4541,7 @@ return fcall;
         if (s3 === peg$FAILED) { break; }
         s2.push(s3);
       }
-      s3 = peg$parseIRIref();
+      s3 = peg$parseiri();
       if (s3 !== peg$FAILED) {
         peg$savedPos = s0;
         s0 = peg$f46(s3);
@@ -4800,7 +4800,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5275,7 +5275,7 @@ return fcall;
         if (s4 === peg$FAILED) { break; }
         s3.push(s4);
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5345,7 +5345,7 @@ return fcall;
       if (s3 === peg$FAILED) {
         s3 = null;
       }
-      s4 = peg$parseVarOrIRIref();
+      s4 = peg$parseVarOrIri();
       if (s4 !== peg$FAILED) {
         s5 = [];
         for (;;) {
@@ -5911,7 +5911,7 @@ return fcall;
       if (s2 === peg$FAILED) { break; }
       s1.push(s2);
     }
-    s2 = peg$parseIRIref();
+    s2 = peg$parseiri();
     if (s2 === peg$FAILED) {
       s2 = peg$parseRDFLiteral();
       if (s2 === peg$FAILED) {
@@ -5957,7 +5957,7 @@ return fcall;
     let s0, s1, s2, s3;
 
     s0 = peg$currPos;
-    s1 = peg$parseIRIref();
+    s1 = peg$parseiri();
     if (s1 !== peg$FAILED) {
       s2 = [];
       for (;;) {
@@ -6585,7 +6585,7 @@ return fcall;
   function peg$parseVerb() {
     let s0, s1;
 
-    s0 = peg$parseVarOrIRIref();
+    s0 = peg$parseVarOrIri();
     if (s0 === peg$FAILED) {
       s0 = peg$currPos;
       if (input.charCodeAt(peg$currPos) === 97) {
@@ -6986,7 +6986,7 @@ return fcall;
   function peg$parsePathPrimary() {
     let s0, s1, s2, s3, s4, s5;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       s0 = peg$currPos;
       if (input.charCodeAt(peg$currPos) === 97) {
@@ -7154,7 +7154,7 @@ return fcall;
   function peg$parsePathOneInPropertySet() {
     let s0, s1, s2;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       if (input.charCodeAt(peg$currPos) === 97) {
         s0 = peg$c50;
@@ -7173,7 +7173,7 @@ return fcall;
           if (peg$silentFails === 0) { peg$fail(peg$e53); }
         }
         if (s1 !== peg$FAILED) {
-          s2 = peg$parseIRIref();
+          s2 = peg$parseiri();
           if (s2 === peg$FAILED) {
             if (input.charCodeAt(peg$currPos) === 97) {
               s2 = peg$c50;
@@ -7678,12 +7678,12 @@ return fcall;
     return s0;
   }
 
-  function peg$parseVarOrIRIref() {
+  function peg$parseVarOrIri() {
     let s0;
 
     s0 = peg$parseVar();
     if (s0 === peg$FAILED) {
-      s0 = peg$parseIRIref();
+      s0 = peg$parseiri();
     }
 
     return s0;
@@ -7729,7 +7729,7 @@ return fcall;
   function peg$parseGraphTerm() {
     let s0;
 
-    s0 = peg$parseIRIref();
+    s0 = peg$parseiri();
     if (s0 === peg$FAILED) {
       s0 = peg$parseRDFLiteral();
       if (s0 === peg$FAILED) {
@@ -8537,7 +8537,7 @@ return fcall;
     if (s0 === peg$FAILED) {
       s0 = peg$parseBuiltInCall();
       if (s0 === peg$FAILED) {
-        s0 = peg$parseIRIrefOrFunction();
+        s0 = peg$parseiriOrFunction();
         if (s0 === peg$FAILED) {
           s0 = peg$currPos;
           s1 = peg$parseRDFLiteral();
@@ -11480,11 +11480,11 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRIrefOrFunction() {
+  function peg$parseiriOrFunction() {
     let s0, s1, s2, s3;
 
     s0 = peg$currPos;
-    s1 = peg$parseIRIref();
+    s1 = peg$parseiri();
     if (s1 !== peg$FAILED) {
       s2 = [];
       for (;;) {
@@ -11523,7 +11523,7 @@ return fcall;
           if (peg$silentFails === 0) { peg$fail(peg$e135); }
         }
         if (s3 !== peg$FAILED) {
-          s4 = peg$parseIRIref();
+          s4 = peg$parseiri();
           if (s4 !== peg$FAILED) {
             s3 = [s3, s4];
             s2 = s3;
@@ -11717,12 +11717,12 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRIref() {
+  function peg$parseiri() {
     let s0, s1;
 
     peg$silentFails++;
     s0 = peg$currPos;
-    s1 = peg$parseIRI_REF();
+    s1 = peg$parseIRIREF();
     if (s1 !== peg$FAILED) {
       peg$savedPos = s0;
       s1 = peg$f161(s1);
@@ -11804,7 +11804,7 @@ return fcall;
     return s0;
   }
 
-  function peg$parseIRI_REF() {
+  function peg$parseIRIREF() {
     let s0, s1, s2, s3;
 
     peg$silentFails++;
