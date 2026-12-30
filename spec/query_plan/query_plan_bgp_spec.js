@@ -1,7 +1,7 @@
 const { QueryPlan } = require("../../src/query_plan/query_plan");
 const QueryPlanBgp = require("../../src/query_plan/query_plan_bgp");
 
-const { engineWith, patternInput, queryResults, solutionRows } = require("../helpers/engine_helper");
+const { engineWith, patternInput, queryResults, queryRows, solutionRows } = require("../helpers/engine_helper");
 const { moduleNames } = require("../helpers/module_helper");
 const { blank, iri, NS, quad, unknownTerm, variable } = require("../helpers/term_helper");
 
@@ -173,17 +173,15 @@ describe("QueryPlanBgp", () => {
             });
         });
 
-        // the FROM clauses of the dataset; union: the dataset of a store with the union default graph
+        // from: the FROM clauses of the dataset
         describe("... should match the pattern in a graph IRI", () => {
             [
-                { name: "for a dataset without FROM NAMED graphs", from: "", union: false },
-                { name: "for a graph among the FROM NAMED graphs", from: G1, union: false },
-                { name: "for a graph outside the FROM NAMED graphs of a union dataset", from: G2, union: true },
+                { name: "for a query without a dataset, whose named graphs are those of the store", from: "" },
+                { name: "for a graph among the FROM NAMED graphs", from: G1 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
                     const engine = await engineWith(DATA);
                     const input = await patternInput(engine, "SELECT * " + testCase.from + " {}");
-                    input.dataset.union = testCase.union;
                     const bgp = quad(variable("s"), iri(NS.ex + "p"), variable("o"), iri(NS.ex + "g1"));
 
                     const solutions = await executeBGPDatasetsPromise(engine, bgp, input);
@@ -203,8 +201,8 @@ describe("QueryPlanBgp", () => {
                     bgp: quad(variable("s"), unknownTerm(), variable("o")),
                 },
                 {
-                    name: "for a graph variable without FROM NAMED graphs",
-                    from: "",
+                    name: "for a graph variable and FROM alone, which gives no named graphs",
+                    from: "FROM <http://example/g1>",
                     bgp: quad(variable("s"), iri(NS.ex + "p"), variable("o"), variable("g")),
                 },
                 {
@@ -249,6 +247,41 @@ describe("QueryPlanBgp", () => {
                     await executeBGPDatasetsPromise(engine, bgp, input);
 
                     expect(bgp.graph).toEqual(testCase.graph);
+                });
+            });
+        });
+
+        describe("via a query", () => {
+            // the named graphs of a query without a dataset are all graphs of the store; rows: sorted
+            describe("... should match a triple pattern in GRAPH only in a named graph of the dataset", () => {
+                [
+                    {
+                        name: "for a graph variable without a dataset, in every graph of the store",
+                        query: "SELECT ?g ?o { GRAPH ?g { :a :p ?o } }",
+                        variables: ["g", "o"],
+                        rows: ["g=g1 o=c", "g=g1 o=d", "g=g2 o=d", "g=g2 o=e"],
+                    },
+                    {
+                        name: "for a graph IRI and FROM only, which gives no named graphs",
+                        query: "SELECT ?o FROM :g2 { GRAPH :g1 { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                    {
+                        name: "for the IRI of the store's default graph, which is no named graph",
+                        query: "SELECT ?o { GRAPH <https://github.com/antoniogarrote/rdfstore-js#default_graph> { :a :p ?o } }",
+                        variables: ["o"],
+                        rows: [],
+                    },
+                ].forEach((testCase) => {
+                    it(testCase.name, async () => {
+                        const engine = await engineWith(DATA);
+
+                        const rows = await queryRows(engine, testCase.query, testCase.variables);
+                        const sorted = [...rows].sort();
+
+                        expect(sorted).toEqual(testCase.rows);
+                    });
                 });
             });
         });

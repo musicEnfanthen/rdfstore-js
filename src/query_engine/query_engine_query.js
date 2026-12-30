@@ -3,6 +3,7 @@
 const RDFModel = require("../rdf/rdf_model");
 const GroupCheck = require("../sparql/group_check");
 const Terms = require("../terms");
+const Utils = require("../utils");
 
 const QueryEngineQuery = {};
 
@@ -57,35 +58,87 @@ const constructGraph = function (engine, aqt, denormBindings) {
 };
 
 // Calls back with the triples of a graph, or only those of a subject (null: all), as an RDFModel.Graph. Both are IRIs.
-// The tree is the parser's for CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <graph> { ?s ?p ?o } }, with the subject in ?s.
+// The tree is the parser's for CONSTRUCT { ?s ?p ?o } FROM <graph> WHERE { ?s ?p ?o }, with the subject in ?s; as
+// FROM, the graph may also be the store's default graph.
 QueryEngineQuery.tripleGraph = function (subject, graph, callback) {
     const triple = () => ({
         subject: subject == null ? Terms.variable("s") : Terms.iri(subject),
         predicate: Terms.variable("p"),
         object: Terms.variable("o"),
     });
-    const graphPattern = {
-        token: "graphgraphpattern",
-        graph: Terms.iri(graph),
-        value: {
+    const unit = {
+        kind: "construct",
+        token: "executableunit",
+        dataset: { named: [], implicit: [Terms.iri(graph)] },
+        template: { token: "triplestemplate", triplesContext: [triple()] },
+        pattern: {
             token: "groupgraphpattern",
             patterns: [{ token: "basicgraphpattern", triplesContext: [triple()] }],
             filters: [],
         },
     };
-    const unit = {
-        kind: "construct",
-        token: "executableunit",
-        dataset: { named: [], implicit: [] },
-        template: { token: "triplestemplate", triplesContext: [triple()] },
-        pattern: { token: "groupgraphpattern", patterns: [graphPattern], filters: [] },
-    };
     const prologue = { token: "prologue", declarations: [] };
     this.executeTree({ token: "query", kind: "query", prologue: prologue, units: [unit] }, callback);
 };
 
-// Evaluates a unit (SELECT, ASK, CONSTRUCT or the WHERE part of an update) over its dataset, or over the graphs passed
-// in place of it; a query without a dataset reads the default graph of the store (with unionDefaultGraph all graphs)
+/**
+ * Where the RDF dataset of a unit comes from: "given" by the unit (FROM, FROM NAMED, USING, USING NAMED or the graphs
+ * passed to execute), else the dataset of the store: "union" for a query of a store with unionDefaultGraph, whose
+ * default graph is the merge of all graphs, "store" otherwise (and for the WHERE of an update, kind "modify"). The
+ * engine (completeDataset) and the observed queries (CallbacksBackend._defaultGraphs) choose by it.
+ */
+QueryEngineQuery.datasetChoice = function (dataset, unionDefaultGraph, kind) {
+    if (dataset.implicit.length > 0 || dataset.named.length > 0) {
+        return "given";
+    }
+    return unionDefaultGraph && kind !== "modify" ? "union" : "store";
+};
+
+// The graphs of a list with their OIDs, each once, without the IRIs the lexicon doesn't know (OID -1)
+const knownGraphs = (graphs) =>
+    Utils.distinctBy(
+        graphs.filter((graph) => graph.oid !== -1),
+        (graph) => graph.oid,
+    );
+
+/**
+ * Completes the RDF dataset of a unit and gives its graphs their OIDs (normalizeDatasets), each graph once, then calls
+ * back. A dataset the unit gives stays as it is, but for the graphs the store doesn't hold, which it drops: its named
+ * graphs are those of its FROM NAMED IRIs that are graphs of the store (Lexicon.registeredGraphs), and FROM alone gives
+ * none (SPARQL 1.1 13.2.1). The dataset of the store has all its graphs as named graphs, and as default graph the
+ * store's default graph, which is no named graph, the WITH graph of an update (SPARQL 1.1 Update 3.1.3, the other
+ * graphs of the store stay named graphs), or with "union" the merge of all graphs. Every GRAPH reads only the named
+ * graphs (QueryEngineTerms.activeGraphs).
+ */
+QueryEngineQuery.completeDataset = function (unit, env, callback) {
+    const dataset = unit.dataset;
+    // storeGraphs: the OIDs of the graphs of the store, to keep only those of the given named graphs (null: keep all)
+    const normalize = (storeGraphs) => {
+        this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
+            dataset.implicit = knownGraphs(dataset.implicit);
+            dataset.named = knownGraphs(dataset.named).filter((graph) => storeGraphs?.has(graph.oid) ?? true);
+            callback();
+        });
+    };
+    const choice = this.datasetChoice(dataset, this.unionDefaultGraph, unit.kind);
+    if (choice === "given") {
+        if (dataset.named.length === 0) {
+            return normalize(null);
+        }
+        return this.lexicon.registeredGraphs(false, (oids) => normalize(new Set(oids)));
+    }
+    this.lexicon.registeredGraphs(true, (uris) => {
+        const graphs = uris.map((uri) => Terms.iri(uri));
+        // only the unit of an update has a WITH graph
+        const defaultGraph = unit.with == null ? this.lexicon.defaultGraphUriTerm : { ...unit.with };
+        dataset.implicit = choice === "union" ? [defaultGraph, ...graphs] : [defaultGraph];
+        dataset.named = graphs;
+        normalize(null);
+    });
+};
+
+// Evaluates a unit (SELECT, ASK, CONSTRUCT or the WHERE part of an update) over its dataset (completeDataset), or over
+// the graphs passed in place of it
 QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDataset, callback) {
     if (unit.kind === "select" || unit.kind === "ask" || unit.kind === "construct" || unit.kind === "modify") {
         const dataset = unit.dataset;
@@ -95,30 +148,8 @@ QueryEngineQuery.executeSelect = function (unit, env, defaultDataset, namedDatas
             dataset.named = namedDataset || [];
         }
 
-        const completeDataset = (next) => {
-            if (dataset.implicit.length > 0 || dataset.named.length > 0) {
-                next();
-            } else if (this.unionDefaultGraph && unit.kind !== "modify") {
-                // a query (not an update) without a dataset: the default graph is the merge of all graphs, and the
-                // named graphs are all graphs of the store. As without FROM NAMED, GRAPH <iri> stays unrestricted
-                // (store.graph() reads the default graph by its IRI).
-                this.lexicon.registeredGraphs(true, (uris) => {
-                    const graphs = uris.map((uri) => Terms.iri(uri));
-                    dataset.implicit = [this.lexicon.defaultGraphUriTerm].concat(graphs);
-                    dataset.named = graphs;
-                    dataset.union = true;
-                    next();
-                });
-            } else {
-                dataset.implicit.push(this.lexicon.defaultGraphUriTerm);
-                next();
-            }
-        };
-
-        completeDataset(() => {
-            this.normalizeDatasets(dataset.implicit.concat(dataset.named), env, () => {
-                this.selectSolutions(unit, dataset, env, callback);
-            });
+        this.completeDataset(unit, env, () => {
+            this.selectSolutions(unit, dataset, env, callback);
         });
     } else {
         callback(new Error("Cannot execute " + unit.kind + " query as a select query"));

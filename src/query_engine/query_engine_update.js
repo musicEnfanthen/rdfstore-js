@@ -18,11 +18,13 @@ const anyTriple = function () {
     return { subject: Terms.variable("s"), predicate: Terms.variable("p"), object: Terms.variable("o") };
 };
 
-// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> for a graph given as a term
+// The syntax tree of DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }, with WITH <graph> USING <graph> for a graph given as a
+// term: USING names the dataset of WHERE, so the store's graphs aren't listed for it (QueryEngineQuery.completeDataset)
 const deleteAllTree = function (graph) {
     return updateTree({
         kind: "modify",
         with: graph,
+        ...(graph == null ? {} : { using: [{ kind: "default", uri: graph }] }),
         delete: [{ ...anyTriple(), graph: null }],
         insert: null,
         pattern: {
@@ -322,14 +324,13 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
         (k) => {
             // select query
 
-            // the dataset of WHERE: the USING and USING NAMED graphs if there are any, else the WITH graph
-            // (SPARQL 1.1 Update 3.1.3); WITH still names the graph of the templates
+            // the dataset of WHERE: the USING and USING NAMED graphs if there are any, else the graphs of the store,
+            // with the WITH graph as default graph (QueryEngineQuery.completeDataset, SPARQL 1.1 Update 3.1.3); WITH
+            // still names the graph of the templates
             const defaultGraph = [];
             const namedGraph = [];
 
-            if (aqt.using == null) {
-                if (aqt.with != null) defaultGraph.push(aqt.with);
-            } else {
+            if (aqt.using != null) {
                 for (const usingGraph of aqt.using) {
                     if (usingGraph.kind === "named") {
                         namedGraph.push(usingGraph.uri);
@@ -339,9 +340,9 @@ QueryEngineUpdate._executeModifyQuery = function (aqt, queryEnv, callback) {
                 }
             }
 
-            aqt.dataset = {};
+            aqt.dataset = { implicit: defaultGraph, named: namedGraph };
 
-            this.executeSelect(aqt, queryEnv, defaultGraph, namedGraph, (err, result) => {
+            this.executeSelect(aqt, queryEnv, null, null, (err, result) => {
                 if (err != null) {
                     error = err;
                     k();

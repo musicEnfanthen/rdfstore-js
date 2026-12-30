@@ -51,12 +51,13 @@ QueryPlanBgp.executeEmptyJoinBGP = function (bgp, dataset, queryEngine, queryEnv
     return QueryPlan.executeBGPDatasets(bgp, dataset, queryEngine, queryEnv, callback);
 };
 
-// Calls back with the solutions of a triple pattern in each graph, as one list per graph; each graph is matched with a
-// copy of the pattern, so the pattern keeps its graph, and a graph variable binds to the graph of each range key
+// Calls back with the solutions of a triple pattern in each graph (each listed once, QueryEngineQuery.completeDataset),
+// as one list per graph; each graph is matched with a copy of the pattern, so the pattern keeps its graph, and a graph
+// variable binds to the graph of each range key
 const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     const acum = [];
     Utils.eachSeries(
-        Utils.distinctBy(graphs, (graph) => graph.oid),
+        graphs,
         (graph, k) => {
             queryEngine.rangeQuery({ ...bgp, graph }, queryEnv, (results) => {
                 acum.push(QueryPlan.buildBindingsFromRange(results, bgp));
@@ -69,34 +70,20 @@ const matchInGraphs = function (bgp, graphs, queryEngine, queryEnv, callback) {
     );
 };
 
+// The solutions of a triple pattern: outside GRAPH in the default graph, inside GRAPH in each active graph
+// (QueryEngineTerms.activeGraphs)
 QueryPlanBgp.executeBGPDatasets = function (bgp, dataset, queryEngine, queryEnv, callback) {
     if (bgp.graph == null) {
         matchInGraphs(bgp, dataset.implicit, queryEngine, queryEnv, (acum) => {
             // the default graph is the RDF merge of these graphs: a triple in several of them counts once
             callback(acum.length > 1 ? QueryPlan.distinctUnionBindings(acum) : QueryPlan.unionManyBindings(acum));
         });
-    } else if (bgp.graph.token === "var") {
-        matchInGraphs(bgp, dataset.named, queryEngine, queryEnv, (acum) => {
-            callback(QueryPlan.unionManyBindings(acum));
-        });
     } else {
-        // a graph IRI: match it, if the query names named graphs only one of them
-        const match = function () {
-            queryEngine.rangeQuery(bgp, queryEnv, (results) => {
-                callback(QueryPlan.buildBindingsFromRange(results, bgp));
+        queryEngine.activeGraphs(bgp.graph, dataset, queryEnv, (graphs) => {
+            matchInGraphs(bgp, graphs, queryEngine, queryEnv, (acum) => {
+                callback(QueryPlan.unionManyBindings(acum));
             });
-        };
-        if (dataset.named == null || dataset.named.length === 0 || dataset.union === true) {
-            match();
-        } else {
-            queryEngine.isDatasetGraph(bgp.graph, dataset, queryEnv, (inDataset) => {
-                if (inDataset) {
-                    match();
-                } else {
-                    callback([]);
-                }
-            });
-        }
+        });
     }
 };
 

@@ -62,19 +62,11 @@ const announcements = (engine) =>
         );
     });
 
-// the values of :a and the predicate (:p if not given), as rows: in the default graph, and in the named graphs of the
-// specs, which a query must name with FROM NAMED for GRAPH ?g (without it, the dataset has no named graphs, #480)
-const graphValues = async (engine, predicate = ":p") => {
-    const named = ["d", "g", "g1", "g2", "g3", "h", "n"].map((graph) => "FROM NAMED :" + graph).join(" ");
-    return {
-        default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
-        named: await queryRows(
-            engine,
-            "SELECT ?g ?o " + named + " { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o",
-            ["g", "o"],
-        ),
-    };
-};
+// the values of :a and the predicate (:p if not given), as rows: in the default graph and in the named graphs
+const graphValues = async (engine, predicate = ":p") => ({
+    default: await queryRows(engine, "SELECT ?o { :a " + predicate + " ?o } ORDER BY ?o", ["o"]),
+    named: await queryRows(engine, "SELECT ?g ?o { GRAPH ?g { :a " + predicate + " ?o } } ORDER BY ?g ?o", ["g", "o"]),
+});
 
 // runs an update function as execute does: inside a graph modification, announced at its end, dropped on an error
 const inModification = (engine, run) =>
@@ -880,8 +872,8 @@ describe("QueryEngineUpdate", () => {
             [
                 { name: "for the default graph", update: "DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }" },
                 {
-                    name: "for a named graph, with WITH",
-                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } WHERE { ?s ?p ?o }",
+                    name: "for a named graph, with WITH and USING",
+                    update: "WITH <http://example/g> DELETE { ?s ?p ?o } USING <http://example/g> WHERE { ?s ?p ?o }",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, async () => {
@@ -927,6 +919,16 @@ describe("QueryEngineUpdate", () => {
                     expect(values).toEqual(testCase.values);
                 });
             });
+        });
+
+        // CLEAR NAMED and DROP ALL delete graph after graph: listing the store's graphs each time would be quadratic
+        it("... should not list the graphs of the store for a named graph", async () => {
+            const engine = await engineWith("GRAPH :g1 { :a :p 2 } GRAPH :g2 { :a :p 3 }");
+            const listGraphs = spyOn(engine.lexicon, "registeredGraphs").and.callThrough();
+
+            await deleteGraphTriplesPromise(engine, iri(NS.ex + "g1"));
+
+            expect(listGraphs).not.toHaveBeenCalled();
         });
 
         it("... should leave announcing its changes to the update around it", async () => {
