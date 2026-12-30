@@ -62,19 +62,13 @@ const IMPLEMENTED_BUILTINS = new Set([
 // The graph patterns the grammar parses but the store does not evaluate, by token: [feature, message]
 const UNSUPPORTED_PATTERNS = new Map([["servicegraphpattern", ["SERVICE", "SERVICE is not supported"]]]);
 
-// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE,
-// GROUP BY or HAVING in a CONSTRUCT, a graph pattern, property path or builtin and, given the registered custom
-// functions, a custom:name call not among them. So a request using one fails before it runs, whatever the data.
+// Throws NonSupportedSparqlFeatureError for the first part of the syntax tree the store does not evaluate: DESCRIBE, a
+// graph pattern, property path or builtin and, given the registered custom functions, a custom:name call not among
+// them. So a request using one fails before it runs, whatever the data.
 const rejectUnsupportedFeatures = function (node, customFns) {
     if (node == null || typeof node !== "object") return;
     if (UNSUPPORTED_PATTERNS.has(node.token)) {
         throw new NonSupportedSparqlFeatureError(...UNSUPPORTED_PATTERNS.get(node.token));
-    }
-    if (node.kind === "construct" && (node.group != null || node.having != null)) {
-        throw new NonSupportedSparqlFeatureError(
-            "GROUP BY in CONSTRUCT",
-            "GROUP BY and HAVING are not supported in CONSTRUCT queries",
-        );
     }
     if (node.token === "path") {
         // throws for an unsupported path
@@ -134,10 +128,18 @@ AbstractQueryTree.prototype.parseExecutableUnit = function (executableUnit) {
     }
 };
 
-// Throws a SparqlParserError for a SELECT that can't be grouped (GroupCheck.groupProblem, with the variables of the
-// built pattern; the VALUES after a grouped query isn't joined to it). Other units are left unchecked.
+// Throws a SparqlParserError for an ASK with ORDER BY, LIMIT or OFFSET: SPARQL 1.1 gives ASK a SolutionModifier ([12])
+// for GROUP BY and HAVING, but "An ASK query does not include ORDER BY, LIMIT or OFFSET" (15.1)
+const rejectAskModifiers = function (unit) {
+    if (unit.kind === "ask" && (unit.order != null || unit.limit != null || unit.offset != null)) {
+        throw new SparqlParserError("ASK does not take ORDER BY, LIMIT or OFFSET");
+    }
+};
+
+// Throws a SparqlParserError for a unit that can't be grouped (GroupCheck.groupProblem, with the variables of the
+// built pattern; the VALUES after a grouped query isn't joined to it)
 const rejectUngroupable = function (unit) {
-    if (unit.kind !== "select" || GroupCheck.implicitGroup(unit) == null) {
+    if (GroupCheck.implicitGroup(unit) == null) {
         return;
     }
     const problem = GroupCheck.groupProblem(unit, Object.keys(AbstractQueryTree.inScopeVariables(unit.pattern, {})));
@@ -192,13 +194,15 @@ const joinTrailingValues = function (unit) {
 };
 
 // The algebra of a unit with a pattern (SELECT, ASK, CONSTRUCT, the WHERE part of an update); a unit without a SELECT
-// list projects all variables. The EXISTS of its clauses are built without an active graph: inside GRAPH, a subquery
-// is evaluated with that graph as its default graph (see subselectPattern).
+// list (ASK, CONSTRUCT, an update) gets an empty one, as only SELECT has expressions to extend by (SPARQL 1.1 18.2.4.4)
+// and its solutions are not projected. The EXISTS of its clauses are built without an active graph: inside GRAPH, a
+// subquery is evaluated with that graph as its default graph (see subselectPattern).
 AbstractQueryTree.prototype.parseSelect = function (syntaxTree) {
     if (syntaxTree == null) {
         return null;
     }
-    syntaxTree.projection ??= [{ token: "variable", kind: "*" }];
+    rejectAskModifiers(syntaxTree);
+    syntaxTree.projection ??= [];
     syntaxTree.pattern = this.build(syntaxTree.pattern, {}, null);
     buildExists(this, unitClauses(syntaxTree), {}, null);
     joinTrailingValues(syntaxTree);
@@ -626,11 +630,12 @@ const subselectTriples = function (subselect, acum) {
     }
 };
 
-// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses (an ASK has none),
-// the filters of FILTER and LEFT_JOIN, the binds of EXTEND; those buildExists builds the EXISTS of
+// The expressions of a unit or pattern node itself, which may hold EXISTS calls: a unit's clauses, the filters of
+// FILTER and LEFT_JOIN, the binds of EXTEND; those buildExists builds the EXISTS of
 const nodeExpressions = function (aqt) {
     switch (aqt.kind) {
         case "select":
+        case "ask":
         case "construct":
             return unitClauses(aqt);
         case "FILTER":

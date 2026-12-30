@@ -631,6 +631,11 @@ describe("AbstractQueryTree", () => {
                 },
                 { name: "for the pattern of an ASK", query: "ASK { ?s :p ?o }", predicates: ["p"] },
                 {
+                    name: "for an EXISTS in HAVING of an ASK",
+                    query: "ASK { ?s :p ?o } GROUP BY ?s HAVING EXISTS { ?s :q ?x }",
+                    predicates: ["p", "q"],
+                },
+                {
                     name: "for an EXISTS in ORDER BY of a CONSTRUCT",
                     query: "CONSTRUCT { ?s :r ?o } WHERE { ?s :p ?o } ORDER BY EXISTS { ?s :q ?x }",
                     predicates: ["p", "q"],
@@ -1183,24 +1188,19 @@ describe("AbstractQueryTree", () => {
             });
         });
 
-        describe("... should reject GROUP BY and HAVING in a CONSTRUCT as unsupported", () => {
+        describe("... should accept GROUP BY and HAVING in a CONSTRUCT", () => {
             [
-                { name: "for GROUP BY", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s" },
-                { name: "for HAVING", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } HAVING (1 > 0)" },
+                { name: "for GROUP BY", query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s" },
+                { name: "for HAVING", query: "CONSTRUCT { :s :p :o } WHERE { ?s :p ?o } HAVING (COUNT(?o) > 1)" },
                 {
                     name: "for GROUP BY with HAVING",
                     query: "CONSTRUCT { ?s :p ?s } WHERE { ?s :p ?o } GROUP BY ?s HAVING (COUNT(?o) > 1)",
                 },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
-                    const call = () => aqt.parseQueryString(testCase.query);
+                    const result = aqt.parseQueryString(testCase.query);
 
-                    expect(call).toThrowMatching(
-                        (error) =>
-                            error.name === "NonSupportedSparqlFeatureError" &&
-                            error.feature === "GROUP BY in CONSTRUCT" &&
-                            error.message === "GROUP BY and HAVING are not supported in CONSTRUCT queries",
-                    );
+                    expect(result.units[0].kind).toBe("construct");
                 });
             });
         });
@@ -1383,28 +1383,6 @@ describe("AbstractQueryTree", () => {
                 expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
             });
 
-            describe("... should reject GROUP BY in CONSTRUCT (GroupByInvalidQueries)", () => {
-                [
-                    {
-                        name: "for GROUP BY with HAVING",
-                        query: "CONSTRUCT { ?class a ?class } WHERE { ?s a ?class } GROUP BY ?class HAVING (COUNT(?s) > 100)",
-                    },
-                    {
-                        name: "for GROUP BY alone",
-                        query: "CONSTRUCT { ?class a ?class } WHERE { ?s a ?class } GROUP BY ?class",
-                    },
-                ].forEach((testCase) => {
-                    it(testCase.name, async () => {
-                        const engine = await engineWith(":s1 a :C1 . :s2 a :C2 . :s3 a :C2");
-
-                        const err = await rejection(queryResults(engine, testCase.query));
-
-                        expect(err && err.name).toBe("NonSupportedSparqlFeatureError");
-                        expect(err && err.message).toBe("GROUP BY and HAVING are not supported in CONSTRUCT queries");
-                    });
-                });
-            });
-
             it("... should run no operation of an update with an unsupported pattern in a later one", async () => {
                 const engine = await createEngine();
 
@@ -1520,7 +1498,7 @@ describe("AbstractQueryTree", () => {
         });
 
         // query: a unit without a SELECT list
-        describe("... should project all variables of a unit without a SELECT list", () => {
+        describe("... should give a unit without a SELECT list an empty one", () => {
             [
                 { name: "for an ASK", query: "ASK { ?s :p ?o }" },
                 { name: "for a CONSTRUCT", query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o }" },
@@ -1531,7 +1509,7 @@ describe("AbstractQueryTree", () => {
 
                     const result = aqt.parseSelect(unit);
 
-                    expect(result.projection).toEqual([{ token: "variable", kind: "*" }]);
+                    expect(result.projection).toEqual([]);
                 });
             });
         });
@@ -1628,7 +1606,7 @@ describe("AbstractQueryTree", () => {
         });
 
         // message: the problem GroupCheck.groupProblem names
-        describe("... should throw a SparqlParserError for a SELECT that can't be grouped", () => {
+        describe("... should throw a SparqlParserError for a query that can't be grouped", () => {
             [
                 {
                     name: "for a projected variable that is not grouped",
@@ -1660,6 +1638,26 @@ describe("AbstractQueryTree", () => {
                     query: "SELECT * { ?x :q ?y { SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x)) } }",
                     message: "Variable ?x is not bound before HAVING",
                 },
+                {
+                    name: "for a variable of a CONSTRUCT template that is not grouped",
+                    query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } GROUP BY ?s",
+                    message: "Variable ?o of the template is neither grouped nor bound by VALUES",
+                },
+                {
+                    name: "for a CONSTRUCT grouped by an aggregate in ORDER BY",
+                    query: "CONSTRUCT { ?s :p ?o } WHERE { ?s :p ?o } ORDER BY (COUNT(?o))",
+                    message: "Variable ?s of the template is neither grouped nor bound by VALUES",
+                },
+                {
+                    name: "for a variable of HAVING in a CONSTRUCT that is not in the pattern",
+                    query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x))",
+                    message: "Variable ?x is not bound before HAVING",
+                },
+                {
+                    name: "for a variable of HAVING in an ASK that is not in the pattern",
+                    query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?x))",
+                    message: "Variable ?x is not bound before HAVING",
+                },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1679,6 +1677,11 @@ describe("AbstractQueryTree", () => {
                     name: "for a subquery",
                     query: "SELECT * { { SELECT ?s { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o)) ORDER BY ?o } }",
                 },
+                {
+                    name: "for a CONSTRUCT",
+                    query: "CONSTRUCT { ?s :p :o } WHERE { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o)) ORDER BY ?o",
+                },
+                { name: "for an ASK (HAVING only)", query: "ASK { ?s :p ?o } GROUP BY ?s HAVING (BOUND(?o))" },
             ].forEach((testCase) => {
                 it(testCase.name, () => {
                     const unit = selectUnit(testCase.query);
@@ -1690,13 +1693,24 @@ describe("AbstractQueryTree", () => {
             });
         });
 
-        // parsed without the AQT, which rejects GROUP BY in a CONSTRUCT
-        it("... should leave the groups of a CONSTRUCT unchecked", () => {
-            const unit = SparqlParser.parse("CONSTRUCT { ?s ?p ?o } WHERE { ?s ?p ?o } GROUP BY ?s").units[0];
+        // SPARQL 1.1 gives ASK a SolutionModifier ([12]), but "An ASK query does not include ORDER BY, LIMIT or
+        // OFFSET" (15.1)
+        describe("... should throw a SparqlParserError for an ASK with ORDER BY, LIMIT or OFFSET", () => {
+            [
+                { name: "for ORDER BY", query: "ASK { ?s :p ?o } ORDER BY ?o" },
+                { name: "for an aggregate in ORDER BY", query: "ASK { ?s :p ?o } ORDER BY (COUNT(?o))" },
+                { name: "for LIMIT", query: "ASK { ?s :p ?o } LIMIT 1" },
+                { name: "for OFFSET", query: "ASK { ?s :p ?o } OFFSET 1" },
+                { name: "for ORDER BY after GROUP BY", query: "ASK { ?s :p ?o } GROUP BY ?s ORDER BY ?s" },
+            ].forEach((testCase) => {
+                it(testCase.name, () => {
+                    const unit = selectUnit(testCase.query);
 
-            const result = aqt.parseSelect(unit);
+                    const call = () => aqt.parseSelect(unit);
 
-            expect(result).toBe(unit);
+                    expect(call).toThrowError(SparqlParserError, "ASK does not take ORDER BY, LIMIT or OFFSET");
+                });
+            });
         });
 
         describe("via a query", () => {
